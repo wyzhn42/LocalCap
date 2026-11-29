@@ -1,0 +1,33 @@
+plugins {
+    alias(libs.plugins.android.application)
+}
+
+android {
+    namespace 'org.offlinecaptions'
+    compileSdk libs.versions.android.compile.get().toInteger()
+    buildToolsVersion libs.versions.android.build.tools.get()
+
+    defaultConfig {
+        applicationId 'org.offlinecaptions'
+        minSdk libs.versions.android.min.get().toInteger()
+        targetSdk libs.versions.android.target.get().toInteger()
+        versionCode providers.gradleProperty('appVersionCode').get().toInteger()
+        versionName providers.gradleProperty('appVersionName').get()
+        ndk {
+            abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86', 'x86_64'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    androidResources.noCompress += 'zip'
+}
+
+dependencies {
+    implementation project(':caption-core')
+    implementation project(':playback-capture')
+    implementation project(':vosk-recognition')
+}

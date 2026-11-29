@@ -1,0 +1,12 @@
+.gradle/
+.idea/
+**/build/
+local.properties
+*.iml
+
+# Local release signing material and packaged release outputs.
+*.jks
+*.keystore
+*.p12
+*.pfx
+/dist/

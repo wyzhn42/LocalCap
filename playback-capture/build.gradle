@@ -1,0 +1,22 @@
+plugins {
+    alias(libs.plugins.android.library)
+}
+
+android {
+    namespace 'org.offlinecaptions.capture'
+    compileSdk libs.versions.android.compile.get().toInteger()
+    buildToolsVersion libs.versions.android.build.tools.get()
+
+    defaultConfig {
+        minSdk libs.versions.android.min.get().toInteger()
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    api project(':caption-core')
+}

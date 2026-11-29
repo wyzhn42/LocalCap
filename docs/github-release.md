@@ -1,0 +1,53 @@
+# GitHub Actions 发版
+
+GitHub 托管的 Linux runner 可以编译并签署本项目的 APK。Git 推送 `vX.Y.Z` 标签时，工作流从标签指向的提交检出源码，运行字幕核心测试和 Android Lint，编译 APK。签名脚本核对 APK 的应用标识及版本，并生成已签名 APK 和 SHA-256 文件。发布任务收到产物后重新校验散列，再创建同名 GitHub Release，附上两个文件。
+
+发版工作流位于 [release.yml](../.github/workflows/release.yml)。首次推标签前，确认仓库已配置签名，且标签的目标提交包含该工作流和签名脚本。项目维护者推送单个标签即可触发。标签来自一次真实的 Git 推送，GitHub 会为工作流自动提供当前仓库的 `GITHUB_TOKEN`。
+
+## 所需材料
+
+| 材料 | 用途 |
+| --- | --- |
+| 当前项目的 GitHub 仓库地址，例如 `OWNER/REPO` | 代码和 Release 的存放位置。确认仓库允许 Actions 和 GitHub 托管 runner。私有仓库的下载者需要该仓库的读取权限。 |
+| 版本号和递增的版本码 | 写入 `gradle.properties`。例如应用版本名 `0.1.0` 对应标签 `v0.1.0`。之后发版递增 `appVersionCode`。 |
+| 一份长期用于这个应用的 Android 正式签名 keystore | 每次安装升级需使用相同应用标识和兼容的签名证书。首个正式版本可由维护者创建密钥，并保存加密备份。 |
+| 当前仓库的 Actions Secrets | `ANDROID_KEYSTORE_BASE64` 为 keystore 文件内容的 Base64。另设 `ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_PASSWORD`。在当前仓库的 Settings → Secrets and variables → Actions 写入，避免将材料发送到聊天或提交进 Git。Secrets 单项上限为 48 KB，计算大小时使用 Base64 编码后的值。 |
+| 当前仓库的 Actions Variable | 设置 `ANDROID_KEY_ALIAS` 为 keystore 中用于签署 APK 的密钥别名。 |
+
+直接从 GitHub Release 下载 APK 的用户用的是你签署的证书。现有试用 APK 使用调试签名。若平板已安装试用包，首次改用正式签名时，Android 会要求先卸载同包名的试用包，届时应用内设置也会清除。后续正式版沿用同一正式签名，版本码持续递增，就可原地升级。保管好原始 keystore 和密码，GitHub 中的副本供构建使用。[Android 签名和升级](https://developer.android.com/studio/publish/app-signing)
+
+如果这是第一个正式版，可以在自己的电脑上运行 JDK 的 `keytool`，按交互提示设置密码。
+
+```sh
+keytool -genkeypair -storetype PKCS12 -keystore offline-captions-release.p12 \
+  -alias offline-captions -keyalg RSA -keysize 2048 -validity 10000
+```
+
+对 PKCS12 密钥可在两个密码 Secret 中填相同的密码，别名填 `offline-captions`。将 keystore 的 Base64 内容直接写入当前仓库的签名 Secret。
+
+## 当前仓库内的权限
+
+- 构建任务只给 `GITHUB_TOKEN` 当前仓库的 `contents: read`。只有发布任务需要 `contents: write`。两个任务之间传递 APK 和校验文件。当前流程使用内置 Token 即可发布 Release。
+- 你可以自行提交代码、设置 Secrets 和推标签，此时无需授权代理访问 GitHub。如果以后交给代理提交，GitHub App 或细粒度令牌仅选择这个项目的仓库，并授予提交所需的 `Contents` 读写。若使用细粒度令牌提交 `.github/workflows/`，还需该仓库的 `Workflows` 读写。签名材料由有权限的维护者在仓库设置中录入。
+- 能推发布标签的人员也能选择工作流运行的提交。有多位协作者时，可用仓库规则限制谁创建 `v*` 发布标签。
+
+## 发版步骤
+
+1. 确认版本、测试及工作流已经提交，并把提交推到当前仓库。
+2. 将该提交标记为新版本并推送该标签。以下命令对应 `appVersionName=0.1.0`。
+
+   ```sh
+   git tag -a v0.1.0 -m "OfflineCaptions 0.1.0"
+   git push origin v0.1.0
+   ```
+
+3. 到 Actions 查看构建，到 Releases 查看 `OfflineCaptions-v0.1.0.apk` 和 `.apk.sha256`。失败时先确认该标签是否已经有 Release 或草稿，检查日志后再重跑。工作流的创建操作会拒绝覆盖已有 Release。
+
+编译采用 Gradle Wrapper、Temurin 17、版本目录指定的 Android SDK 和 Build Tools。首次构建还需要访问模型的官方下载地址，Gradle 会校验固定的 SHA-256。APK 安装后已带模型。首次真正跑 GitHub Actions 时，再验证仓库设置、签名材料和 runner 的可用性。
+
+本地可以运行 `./gradlew :caption-core:test :app:lintRelease :app:assembleRelease` 检查构建。签名脚本可在 Linux 上用 Python 3.11+、相同版本的 Android Build Tools 和临时测试密钥验证，文件路径见工作流。
+
+- [GitHub 标签过滤与触发](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushbranchestagsbranches-ignoretags-ignore)
+- [GitHub Actions 的 GITHUB_TOKEN 权限](https://docs.github.com/en/actions/tutorials/authenticate-with-github_token)
+- [仓库 Secrets 和变量](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets)
+- [GitHub CLI 创建 Release](https://cli.github.com/manual/gh_release_create)
