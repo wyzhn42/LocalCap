@@ -1,0 +1,50 @@
+name: Retry unpublished v0.1.0
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-bootstrap.yml']
+permissions: {}
+concurrency:
+  group: retry-unpublished-v0.1.0
+  cancel-in-progress: false
+jobs:
+  retry-tag:
+    if: github.repository == 'wyzhn42/TonSentence-Subtitle' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Update the unpublished tag with the fixed SDK setup
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.TONSENTENCE_GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          : "${GH_TOKEN:?The repository release token is required}"
+          tag=v0.1.0
+          ref="refs/tags/$tag"
+          old_commit=8dbb037a335e5ad1849c0e9d57f9fd91fb3c686f
+          fixed_commit=2d40523625263a5fd713b996e138570a90e33649
+          test "$(gh api "repos/$GH_REPO" --jq '.full_name == "wyzhn42/TonSentence-Subtitle" and .private')" = true
+          current=$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq '.object.sha')
+          if [[ "$current" == "$fixed_commit" ]]; then
+            echo "The corrected tag is already in place."
+            exit 0
+          fi
+          test "$current" = "$old_commit"
+          existing_release=$(gh api --paginate "repos/$GH_REPO/releases" \
+            --jq ".[] | select(.tag_name == \"$tag\") | .id")
+          test -z "$existing_release"
+
+          workdir=$(mktemp -d)
+          trap 'rm -rf -- "$workdir"' EXIT
+          git init -q "$workdir"
+          git_with_auth() {
+            GIT_TERMINAL_PROMPT=0 git -C "$workdir" \
+              -c credential.helper= -c 'credential.helper=!gh auth git-credential' "$@"
+          }
+          git_with_auth remote add origin "https://github.com/$GH_REPO.git"
+          git_with_auth fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
+          git_with_auth merge-base --is-ancestor "$old_commit" "$fixed_commit"
+          git_with_auth merge-base --is-ancestor "$fixed_commit" refs/remotes/origin/main
+          git_with_auth tag "$tag" "$fixed_commit"
+          git_with_auth push --force-with-lease="$ref:$old_commit" origin "$ref:$ref"
