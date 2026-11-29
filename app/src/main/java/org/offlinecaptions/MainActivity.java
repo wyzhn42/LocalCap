@@ -1,7 +1,6 @@
 package org.offlinecaptions;
 
 import android.Manifest;
-import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -13,13 +12,17 @@ import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 
+import androidx.appcompat.app.AppCompatActivity;
+
+import com.google.android.material.color.DynamicColors;
+
 import org.offlinecaptions.settings.CaptionSettings;
 import org.offlinecaptions.ui.settings.SettingsScreen;
 
 import java.util.ArrayList;
 import java.util.List;
 
-public final class MainActivity extends Activity {
+public final class MainActivity extends AppCompatActivity {
     private static final int REQUEST_OVERLAY = 1;
     private static final int REQUEST_PERMISSIONS = 2;
     private static final int REQUEST_PROJECTION = 3;
@@ -37,13 +40,13 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        DynamicColors.applyToActivityIfAvailable(this);
         super.onCreate(savedInstanceState);
         preferences = CaptionSettings.preferences(this);
         if (savedInstanceState != null) {
             localStatus = savedInstanceState.getInt("local_status");
         }
-        screen = new SettingsScreen(this, CaptionSettings.fontSize(preferences), this::toggleCaptions,
-                value -> preferences.edit().putInt(CaptionSettings.FONT_SIZE, value).apply());
+        screen = new SettingsScreen(this, preferences, this::toggleCaptions);
         setContentView(screen.view());
         updateStatus();
     }

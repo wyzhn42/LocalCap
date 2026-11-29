@@ -1,0 +1,9 @@
+<resources>
+    <item name="settings_column" type="id" />
+    <item name="font_size_slider" type="id" />
+    <item name="overlay_width_slider" type="id" />
+    <item name="overlay_opacity_slider" type="id" />
+    <item name="overlay_lines_slider" type="id" />
+    <item name="show_stop_switch" type="id" />
+    <item name="caption_preview" type="id" />
+</resources>

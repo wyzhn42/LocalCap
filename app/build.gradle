@@ -23,11 +23,19 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
-    androidResources.noCompress += 'zip'
+    androidResources.noCompress += 'onnx'
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            // The Java bindings load sherpa-onnx-jni and its ONNX Runtime dependency.
+            excludes += ['**/libsherpa-onnx-c-api.so', '**/libsherpa-onnx-cxx-api.so']
+        }
+    }
 }
 
 dependencies {
+    implementation libs.material
     implementation project(':caption-core')
     implementation project(':playback-capture')
-    implementation project(':vosk-recognition')
+    implementation project(':speech-recognition')
 }

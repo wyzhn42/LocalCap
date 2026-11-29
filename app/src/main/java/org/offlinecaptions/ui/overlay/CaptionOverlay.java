@@ -5,14 +5,17 @@ import static org.offlinecaptions.ui.Views.dp;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.Insets;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.text.LineBreaker;
 import android.hardware.display.DisplayManager;
 import android.os.Build;
+import android.text.Layout;
 import android.text.StaticLayout;
 import android.text.TextPaint;
+import android.text.TextUtils;
 import android.util.DisplayMetrics;
 import android.view.Display;
 import android.view.Gravity;
@@ -28,12 +31,12 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import org.offlinecaptions.R;
+import org.offlinecaptions.settings.CaptionSettings.Appearance;
 import org.offlinecaptions.ui.Views;
 
 import java.util.Locale;
 
 public final class CaptionOverlay {
-    private static final int MAX_LINES = 3;
     private static final int WINDOW_TYPE = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY;
 
     private final Context context;
@@ -41,6 +44,9 @@ public final class CaptionOverlay {
     private final WindowManager.LayoutParams params;
     private final LinearLayout root;
     private final TextView caption;
+    private final Button stopButton;
+    private final GradientDrawable background;
+    private Appearance appearance;
     private boolean attached;
     private float downY;
     private int downPosition;
@@ -50,7 +56,7 @@ public final class CaptionOverlay {
 
     // This listener handles vertical dragging. The adjacent button handles taps.
     @SuppressLint("ClickableViewAccessibility")
-    public CaptionOverlay(Context serviceContext, Runnable stop, int fontSize) {
+    public CaptionOverlay(Context serviceContext, Runnable stop, Appearance appearance) {
         DisplayManager displays = serviceContext.getSystemService(DisplayManager.class);
         Context displayContext = serviceContext.createDisplayContext(displays.getDisplay(Display.DEFAULT_DISPLAY));
         context = Build.VERSION.SDK_INT >= 30
@@ -65,25 +71,21 @@ public final class CaptionOverlay {
         root = new LinearLayout(context);
         root.setGravity(Gravity.CENTER_VERTICAL);
         root.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        root.setPadding(dp(context, 14), dp(context, 8), dp(context, 6), dp(context, 8));
-        root.setBackground(Views.rounded(context, Views.CAPTION_BACKGROUND, 14));
+        root.setPadding(dp(context, 8), dp(context, 3), dp(context, 8), dp(context, 3));
+        background = Views.rounded(context, 0, 9);
+        root.setBackground(background);
 
         caption = new TextView(context);
         caption.setTextColor(Color.WHITE);
-        caption.setTextSize(fontSize);
-        caption.setMaxLines(MAX_LINES);
+        caption.setGravity(Gravity.CENTER);
+        caption.setShadowLayer(dp(context, 2), 0, dp(context, 1), Color.BLACK);
+        caption.setIncludeFontPadding(false);
         caption.setBreakStrategy(LineBreaker.BREAK_STRATEGY_SIMPLE);
         caption.setOnTouchListener((view, event) -> drag(event));
-        caption.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop,
-                oldRight, oldBottom) -> {
-            if (right - left != oldRight - oldLeft && !fullText.isEmpty()) {
-                renderCaption();
-            }
-        });
         root.addView(caption, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
-        Button stopButton = new Button(context);
+        stopButton = new Button(context);
         stopButton.setAllCaps(false);
         stopButton.setText(R.string.overlay_stop);
         stopButton.setContentDescription(context.getString(R.string.stop));
@@ -95,12 +97,13 @@ public final class CaptionOverlay {
         stopButton.setStateListAnimator(null);
         stopButton.setBackground(Views.buttonBackground(context, 0x20ffffff, 0x33ffffff, 10));
         stopButton.setOnClickListener(view -> stop.run());
-        LinearLayout.LayoutParams stopParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        stopParams.leftMargin = dp(context, 10);
+        int buttonWidth = Math.max(dp(context, 48),
+                (int) Math.ceil(stopButton.getPaint().measureText(stopButton.getText().toString()))
+                        + dp(context, 18));
+        LinearLayout.LayoutParams stopParams = new LinearLayout.LayoutParams(buttonWidth, dp(context, 48));
+        stopParams.leftMargin = dp(context, 6);
         root.addView(stopButton, stopParams);
-        renderCaption();
-        positionWindow();
+        setAppearance(appearance);
     }
 
     public void show() {
@@ -116,14 +119,16 @@ public final class CaptionOverlay {
     }
 
     public void resize() {
-        positionWindow();
-        if (attached) {
-            manager.updateViewLayout(root, params);
-        }
+        renderCaption();
     }
 
-    public void setFontSize(int size) {
-        caption.setTextSize(size);
+    public void setAppearance(Appearance appearance) {
+        if (appearance.equals(this.appearance)) {
+            return;
+        }
+        this.appearance = appearance;
+        background.setColor(Views.captionBackground(appearance.opacityPercent()));
+        stopButton.setVisibility(appearance.showStopButton() ? View.VISIBLE : View.GONE);
         renderCaption();
     }
 
@@ -134,25 +139,46 @@ public final class CaptionOverlay {
     }
 
     private void renderCaption() {
-        if (fullText.isEmpty()) {
-            caption.setTextColor(0xffe0e9e4);
-            caption.setTextLocale(context.getResources().getConfiguration().getLocales().get(0));
-            caption.setText(emptyMessage);
-            return;
+        boolean hasCaption = !fullText.isEmpty();
+        caption.setTextColor(hasCaption ? Color.WHITE : 0xfff5edfa);
+        caption.setTextLocale(hasCaption ? Locale.US
+                : context.getResources().getConfiguration().getLocales().get(0));
+        caption.setTextSize(hasCaption ? appearance.fontSize() : Math.min(appearance.fontSize(), 14));
+        int maximumLines = hasCaption ? appearance.maxLines() : 1;
+        caption.setMaxLines(maximumLines);
+
+        String message = hasCaption ? fullText : context.getString(emptyMessage);
+        Rect area = availableDisplay();
+        int windowPadding = root.getPaddingLeft() + root.getPaddingRight();
+        if (appearance.showStopButton()) {
+            LinearLayout.LayoutParams buttonParams = (LinearLayout.LayoutParams) stopButton.getLayoutParams();
+            windowPadding += buttonParams.width + buttonParams.leftMargin;
         }
-        caption.setTextColor(Color.WHITE);
-        caption.setTextLocale(Locale.US);
-        int width = caption.getWidth() - caption.getTotalPaddingLeft() - caption.getTotalPaddingRight();
-        if (width <= 0) {
-            caption.setText(fullText);
-            return;
+        int available = Math.max(1, area.width() - dp(context, 16));
+        int widthLimit = Math.min(available, Math.max(windowPadding + dp(context, 54),
+                available * appearance.widthPercent() / 100));
+        TextPaint paint = caption.getPaint();
+        int naturalWidth = (int) Math.ceil(Layout.getDesiredWidth(message, paint));
+        int windowWidth = Math.max(1, Math.min(widthLimit, naturalWidth + windowPadding + 1));
+        int contentWidth = Math.max(1, windowWidth - windowPadding);
+        if (hasCaption) {
+            StaticLayout layout = StaticLayout.Builder.obtain(message, 0, message.length(), paint, contentWidth)
+                    .setBreakStrategy(LineBreaker.BREAK_STRATEGY_SIMPLE)
+                    .build();
+            int firstLine = Math.max(0, layout.getLineCount() - maximumLines);
+            caption.setText(message.substring(layout.getLineStart(firstLine)));
+        } else {
+            caption.setText(TextUtils.ellipsize(message, paint, contentWidth, TextUtils.TruncateAt.END));
         }
-        StaticLayout layout = StaticLayout.Builder
-                .obtain(fullText, 0, fullText.length(), new TextPaint(caption.getPaint()), width)
-                .setBreakStrategy(LineBreaker.BREAK_STRATEGY_SIMPLE)
-                .build();
-        int firstLine = Math.max(0, layout.getLineCount() - MAX_LINES);
-        caption.setText(fullText.substring(layout.getLineStart(firstLine)));
+
+        int y = clampPosition(params.y, area.height());
+        if (params.width != windowWidth || params.y != y) {
+            params.width = windowWidth;
+            params.y = y;
+            if (attached) {
+                manager.updateViewLayout(root, params);
+            }
+        }
     }
 
     private boolean drag(MotionEvent event) {
@@ -179,15 +205,8 @@ public final class CaptionOverlay {
         }
     }
 
-    private void positionWindow() {
-        Rect area = availableDisplay();
-        params.width = Math.max(dp(context, 160),
-                Math.min(area.width() - dp(context, 28), dp(context, 720)));
-        params.y = clampPosition(params.y, area.height());
-    }
-
     private int clampPosition(int position, int height) {
-        int windowHeight = Math.max(dp(context, 84), root.getHeight());
+        int windowHeight = Math.max(dp(context, 26), root.getHeight());
         return Math.max(dp(context, 8), Math.min(position, height - windowHeight - dp(context, 8)));
     }
 

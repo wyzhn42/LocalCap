@@ -7,13 +7,15 @@ import android.graphics.drawable.RippleDrawable;
 import android.util.TypedValue;
 
 public final class Views {
-    public static final int CAPTION_BACKGROUND = 0xf0222b27;
-
     private Views() {}
 
     public static int dp(Context context, int value) {
         return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP,
                 value, context.getResources().getDisplayMetrics()));
+    }
+
+    public static int captionBackground(int opacityPercent) {
+        return (Math.round(opacityPercent * 255f / 100) << 24) | 0x171321;
     }
 
     public static GradientDrawable rounded(Context context, int color, int radius) {

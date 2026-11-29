@@ -4,14 +4,16 @@ android-min = "29"
 android-compile = "36"
 android-target = "36"
 android-build-tools = "36.0.0"
-vosk = "0.3.75"
-jna = "5.18.1"
+sherpa = "2.0.3"
+kotlin-stdlib = "2.1.20"
 junit = "4.13.2"
+material = "1.13.0"
 
 [libraries]
-vosk = { module = "com.alphacephei:vosk-android", version.ref = "vosk" }
-jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
+sherpa = { module = "org.k2fsa:sherpa-onnx", version.ref = "sherpa" }
+kotlin-stdlib = { module = "org.jetbrains.kotlin:kotlin-stdlib", version.ref = "kotlin-stdlib" }
 junit = { module = "junit:junit", version.ref = "junit" }
+material = { module = "com.google.android.material:material", version.ref = "material" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

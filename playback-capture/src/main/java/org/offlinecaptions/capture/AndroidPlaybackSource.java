@@ -8,16 +8,29 @@ import android.media.AudioFormat;
 import android.media.AudioPlaybackCaptureConfiguration;
 import android.media.AudioRecord;
 import android.media.projection.MediaProjection;
+import android.os.Process;
 
 import org.offlinecaptions.core.PcmSource;
 
 import java.io.IOException;
+import java.util.Arrays;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.TimeUnit;
 
 public final class AndroidPlaybackSource implements PcmSource {
     private final AudioRecord audio;
+    private final ArrayBlockingQueue<short[]> frames;
+    private final Thread reader;
+    private volatile boolean closed;
+    private volatile IOException failure;
+    private short[] pendingFrame;
+    private int pendingOffset;
 
-    private AndroidPlaybackSource(AudioRecord audio) {
+    private AndroidPlaybackSource(AudioRecord audio, int chunkSamples) {
         this.audio = audio;
+        frames = new ArrayBlockingQueue<>(60);
+        reader = new Thread(() -> record(chunkSamples), "playback-audio");
+        reader.start();
     }
 
     public static AndroidPlaybackSource open(Context context, MediaProjection projection,
@@ -50,7 +63,7 @@ public final class AndroidPlaybackSource implements PcmSource {
             if (audio.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
                 throw new IOException("Playback capture did not enter recording state");
             }
-            return new AndroidPlaybackSource(audio);
+            return new AndroidPlaybackSource(audio, chunkSamples);
         } catch (IOException | RuntimeException error) {
             audio.release();
             throw error;
@@ -59,15 +72,83 @@ public final class AndroidPlaybackSource implements PcmSource {
 
     @Override
     public int read(short[] samples) throws IOException {
-        int count = audio.read(samples, 0, samples.length, AudioRecord.READ_BLOCKING);
-        if (count < 0) {
-            throw new IOException("Playback capture read failed: " + count);
+        if (failure != null) {
+            throw failure;
+        }
+        if (pendingFrame == null) {
+            try {
+                pendingFrame = frames.poll(100, TimeUnit.MILLISECONDS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return 0;
+            }
+            pendingOffset = 0;
+        }
+        if (pendingFrame == null) {
+            return 0;
+        }
+        int count = Math.min(samples.length, pendingFrame.length - pendingOffset);
+        System.arraycopy(pendingFrame, pendingOffset, samples, 0, count);
+        pendingOffset += count;
+        if (pendingOffset == pendingFrame.length) {
+            pendingFrame = null;
         }
         return count;
     }
 
+    private void record(int chunkSamples) {
+        try {
+            try {
+                Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO);
+            } catch (SecurityException ignored) {
+                // The queue still decouples audio reads from inference at normal priority.
+            }
+            while (!closed) {
+                short[] frame = new short[chunkSamples];
+                int count = audio.read(frame, 0, frame.length, AudioRecord.READ_BLOCKING);
+                if (count < 0) {
+                    if (!closed) {
+                        failure = new IOException("Playback capture read failed: " + count);
+                    }
+                    break;
+                }
+                if (count == 0) {
+                    Thread.sleep(10);
+                    continue;
+                }
+                short[] packet = count == frame.length ? frame : Arrays.copyOf(frame, count);
+                if (!frames.offer(packet)) {
+                    // Prefer current playback if the device cannot decode the backlog in time.
+                    frames.poll();
+                    frames.offer(packet);
+                }
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } catch (RuntimeException error) {
+            if (!closed) {
+                failure = new IOException("Playback capture stopped", error);
+            }
+        } finally {
+            synchronized (audio) {
+                audio.release();
+            }
+        }
+    }
+
     @Override
     public void close() {
-        audio.release();
+        closed = true;
+        synchronized (audio) {
+            if (audio.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) {
+                try {
+                    audio.stop();
+                } catch (IllegalStateException ignored) {
+                    // The platform may have stopped capture while closing the projection.
+                }
+            }
+        }
+        reader.interrupt();
+        frames.clear();
     }
 }

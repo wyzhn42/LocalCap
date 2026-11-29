@@ -4,10 +4,33 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 public final class CaptionSettings {
-    public static final String FONT_SIZE = "font_size";
-    public static final int MIN_FONT_SIZE = 16;
-    public static final int MAX_FONT_SIZE = 34;
-    private static final int DEFAULT_FONT_SIZE = 22;
+    public static final String SHOW_STOP = "overlay_show_stop";
+
+    public enum IntSetting {
+        FONT_SIZE("font_size", 12, 34, 22),
+        WIDTH("overlay_width_percent", 25, 100, 68),
+        OPACITY("overlay_opacity_percent", 0, 100, 65),
+        LINES("overlay_lines", 1, 4, 2);
+
+        public final String key;
+        public final int min;
+        public final int max;
+        private final int defaultValue;
+
+        IntSetting(String key, int min, int max, int defaultValue) {
+            this.key = key;
+            this.min = min;
+            this.max = max;
+            this.defaultValue = defaultValue;
+        }
+
+        public int read(SharedPreferences preferences) {
+            return Math.max(min, Math.min(max, preferences.getInt(key, defaultValue)));
+        }
+    }
+
+    public record Appearance(int fontSize, int widthPercent, int opacityPercent,
+                             int maxLines, boolean showStopButton) {}
 
     private CaptionSettings() {}
 
@@ -15,7 +38,21 @@ public final class CaptionSettings {
         return context.getSharedPreferences("captions", Context.MODE_PRIVATE);
     }
 
-    public static int fontSize(SharedPreferences preferences) {
-        return preferences.getInt(FONT_SIZE, DEFAULT_FONT_SIZE);
+    public static Appearance appearance(SharedPreferences settings) {
+        return new Appearance(IntSetting.FONT_SIZE.read(settings), IntSetting.WIDTH.read(settings),
+                IntSetting.OPACITY.read(settings), IntSetting.LINES.read(settings),
+                settings.getBoolean(SHOW_STOP, true));
+    }
+
+    public static boolean isAppearanceKey(String key) {
+        if (SHOW_STOP.equals(key)) {
+            return true;
+        }
+        for (IntSetting setting : IntSetting.values()) {
+            if (setting.key.equals(key)) {
+                return true;
+            }
+        }
+        return false;
     }
 }

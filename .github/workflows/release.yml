@@ -48,7 +48,7 @@ jobs:
         with:
           packages: ${{ steps.android-sdk.outputs.packages }}
       - name: Test, lint and build unsigned APK
-        run: ./gradlew --no-daemon :caption-core:test :app:lintRelease :app:assembleRelease
+        run: ./gradlew --no-daemon :caption-core:test :speech-recognition:testReleaseUnitTest :app:lintRelease :app:assembleRelease
       - name: Sign and verify APK
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}

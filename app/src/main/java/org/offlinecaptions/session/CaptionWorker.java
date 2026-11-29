@@ -12,7 +12,7 @@ import org.offlinecaptions.core.CaptionSession;
 import org.offlinecaptions.core.CaptionUpdate;
 import org.offlinecaptions.core.PcmSource;
 import org.offlinecaptions.core.SpeechRecognizer;
-import org.offlinecaptions.vosk.VoskSpeechRecognizer;
+import org.offlinecaptions.recognition.TwoPassSpeechRecognizer;
 
 import java.io.IOException;
 
@@ -42,7 +42,7 @@ public final class CaptionWorker implements Runnable {
     @Override
     public void run() {
         Failure failure = Failure.MODEL;
-        try (SpeechRecognizer recognizer = VoskSpeechRecognizer.open(context, SAMPLE_RATE)) {
+        try (SpeechRecognizer recognizer = TwoPassSpeechRecognizer.open(context.getAssets(), SAMPLE_RATE)) {
             if (Thread.currentThread().isInterrupted()) {
                 return;
             }

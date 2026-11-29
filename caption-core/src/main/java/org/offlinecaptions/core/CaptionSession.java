@@ -50,7 +50,7 @@ public final class CaptionSession {
                 String completed = recognizer.completedText().trim();
                 if (!completed.isEmpty()) {
                     finalText = completed;
-                    captionChangedAt = now;
+                    captionChangedAt = elapsedMillis.getAsLong();
                 }
             } else {
                 partial = recognizer.partialText().trim();

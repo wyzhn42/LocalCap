@@ -46,8 +46,8 @@ public final class CaptionService extends Service {
     private boolean stopping;
     private final SharedPreferences.OnSharedPreferenceChangeListener onPreferenceChanged =
             (settings, key) -> {
-                if (CaptionSettings.FONT_SIZE.equals(key) && overlay != null) {
-                    overlay.setFontSize(CaptionSettings.fontSize(settings));
+                if (CaptionSettings.isAppearanceKey(key) && overlay != null) {
+                    overlay.setAppearance(CaptionSettings.appearance(settings));
                 }
             };
     private final MediaProjection.Callback projectionCallback = new MediaProjection.Callback() {
@@ -125,7 +125,7 @@ public final class CaptionService extends Service {
         preferences = CaptionSettings.preferences(this);
         try {
             overlay = new CaptionOverlay(this, () -> endSession(R.string.status_off),
-                    CaptionSettings.fontSize(preferences));
+                    CaptionSettings.appearance(preferences));
             overlay.show();
         } catch (RuntimeException e) {
             Log.w(TAG, "Could not show caption overlay", e);
