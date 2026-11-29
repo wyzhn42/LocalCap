@@ -27,20 +27,26 @@ jobs:
           distribution: temurin
           java-version: '17'
           cache: gradle
-      - name: Set up Android SDK
+      - name: Read Android SDK package versions
+        id: android-sdk
         run: |
-          python3 - <<'PY'
-          import subprocess
+          python3 - <<'PYTHON'
+          import os
           import tomllib
 
           with open("gradle/libs.versions.toml", "rb") as catalog:
               versions = tomllib.load(catalog)["versions"]
-          subprocess.run([
-              "sdkmanager",
-              f"platforms;android-{versions['android-compile']}",
-              f"build-tools;{versions['android-build-tools']}",
-          ], check=True)
-          PY
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print(
+                  f"packages=platforms;android-{versions['android-compile']} "
+                  f"build-tools;{versions['android-build-tools']}",
+                  file=output,
+              )
+          PYTHON
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: ${{ steps.android-sdk.outputs.packages }}
       - name: Test, lint and build unsigned APK
         run: ./gradlew --no-daemon :caption-core:test :app:lintRelease :app:assembleRelease
       - name: Sign and verify APK
