@@ -1,0 +1,6 @@
+Licensed by NVIDIA Corporation under the NVIDIA Open Model License
+
+Nemotron Speech Streaming EN 0.6B
+https://huggingface.co/nvidia/nemotron-speech-streaming-en-0.6b
+Exported and quantized to ONNX by k2-fsa.
+https://huggingface.co/csukuangfj2/sherpa-onnx-nemotron-speech-streaming-en-0.6b-560ms-int8-2026-04-25

@@ -33,16 +33,16 @@ keytool -genkeypair -storetype PKCS12 -keystore offline-captions-release.p12 \
 ## 发版步骤
 
 1. 确认版本、测试及工作流已经提交，并把提交推到当前仓库。
-2. 将该提交标记为新版本并推送该标签。以下命令对应 `appVersionName=0.1.1`。
+2. 将该提交标记为新版本并推送该标签。以下命令对应 `appVersionName=0.1.2`。
 
    ```sh
-   git tag -a v0.1.1 -m "TonSentence 0.1.1"
-   git push origin v0.1.1
+   git tag -a v0.1.2 -m "TonSentence 0.1.2"
+   git push origin v0.1.2
    ```
 
-3. 到 Actions 查看构建，到 Releases 查看 `OfflineCaptions-v0.1.1.apk` 和 `.apk.sha256`。失败时先确认该标签是否已经有 Release 或草稿，检查日志后再重跑。工作流的创建操作会拒绝覆盖已有 Release。
+3. 到 Actions 查看构建，到 Releases 查看 `OfflineCaptions-v0.1.2.apk`、独立的模型 ZIP 和对应的 `.sha256` 文件。失败时先确认该标签是否已经有 Release 或草稿，检查日志后再重跑。工作流的创建操作会拒绝覆盖已有 Release。
 
-编译采用 Gradle Wrapper、Temurin 17、版本目录指定的 Android SDK 和 Build Tools。首次构建还需要访问模型清单中的上游下载地址，Gradle 会校验固定的 SHA-256。APK 安装后已带模型。发版后核对签名证书，确保用户可以覆盖安装。
+编译采用 Gradle Wrapper、Temurin 17、版本目录指定的 Android SDK 和 Build Tools。APK 构建无需访问模型下载地址。发布任务单独构建模型 ZIP，从目录中指定的上游版本取得模型并校验 SHA-256。用户安装 APK 后自行下载并导入模型 ZIP。发版后核对签名证书，确保用户可以覆盖安装。
 
 本地可以运行 `./gradlew :caption-core:test :speech-recognition:testReleaseUnitTest :app:lintRelease :app:assembleRelease` 检查构建。签名脚本可在 Linux 上用 Python 3.11+、相同版本的 Android Build Tools 和临时测试密钥验证，文件路径见工作流。
 

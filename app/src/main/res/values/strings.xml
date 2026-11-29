@@ -37,4 +37,14 @@ We can keep watching with captions.</string>
     <string name="privacy">系统会提示录音或屏幕共享。应用只读取设备内部播放的声音，全程在平板上识别。</string>
     <string name="channel_name">实时字幕</string>
     <string name="notification_text">正在为设备播放的声音生成字幕</string>
+    <string name="model_heading">识别模型</string>
+    <string name="model_choose">选择已导入的模型</string>
+    <string name="model_import">导入模型 ZIP</string>
+    <string name="model_required">请先下载模型包，再选择 ZIP 文件导入。导入后可离线使用。</string>
+    <string name="model_import_progress">正在导入和校验模型… %1$d%%</string>
+    <string name="model_imported">模型已导入，可以开始字幕。</string>
+    <string name="model_invalid">模型包不受支持或校验失败。请重新下载对应版本的 ZIP。</string>
+    <string name="model_no_space">存储空间不足。请释放空间后重新导入。</string>
+    <string name="model_import_failed">无法读取或写入模型包。请检查文件和剩余存储空间。</string>
+    <string name="model_picker_failed">无法打开系统文件选择器。</string>
 </resources>

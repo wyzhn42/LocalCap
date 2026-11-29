@@ -1,72 +1,7 @@
-import groovy.json.JsonSlurper
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 
 plugins {
     alias(libs.plugins.android.library)
-}
-
-abstract class PrepareSpeechModels extends DefaultTask {
-    @InputFile @PathSensitive(PathSensitivity.NONE)
-    abstract RegularFileProperty getManifest()
-
-    @InputDirectory @Optional @PathSensitive(PathSensitivity.RELATIVE)
-    abstract DirectoryProperty getLocalModels()
-
-    @OutputDirectory
-    abstract DirectoryProperty getOutputDirectory()
-
-    @TaskAction
-    void prepare() {
-        File output = outputDirectory.get().asFile
-        def assets = new JsonSlurper().parse(manifest.get().asFile)
-        Set<String> wanted = assets.collect { it.path } as Set
-        output.mkdirs()
-        output.eachFileRecurse(groovy.io.FileType.FILES) { file ->
-            if (!wanted.contains(output.toPath().relativize(file.toPath()).toString().replace(File.separator, '/'))) {
-                Files.delete(file.toPath())
-            }
-        }
-        assets.each { asset ->
-            File target = new File(output, asset.path as String)
-            if (target.isFile() && sha256(target) == asset.sha256) {
-                return
-            }
-            target.parentFile.mkdirs()
-            File staged = File.createTempFile('speech-model-', '.download', temporaryDir)
-            try {
-                if (localModels.isPresent()) {
-                    Files.copy(localModels.get().file(asset.path as String).asFile.toPath(),
-                            staged.toPath(), StandardCopyOption.REPLACE_EXISTING)
-                } else {
-                    def connection = URI.create(asset.url as String).toURL().openConnection()
-                    connection.connectTimeout = 15_000
-                    connection.readTimeout = 90_000
-                    staged.withOutputStream { stream ->
-                        connection.inputStream.withCloseable { stream << it }
-                    }
-                }
-                if (sha256(staged) != asset.sha256) {
-                    throw new GradleException("Unexpected checksum for ${asset.path}")
-                }
-                Files.move(staged.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            } finally {
-                Files.deleteIfExists(staged.toPath())
-            }
-        }
-    }
-
-    static String sha256(File file) {
-        def digest = MessageDigest.getInstance('SHA-256')
-        file.withInputStream { stream ->
-            byte[] buffer = new byte[65536]
-            for (int count = stream.read(buffer); count != -1; count = stream.read(buffer)) {
-                digest.update(buffer, 0, count)
-            }
-        }
-        return digest.digest().encodeHex().toString()
-    }
 }
 
 android {
@@ -103,20 +38,16 @@ tasks.register('verifySherpaArchive') {
     inputs.files(configurations.sherpaArchive)
     doLast {
         String expected = '4c766e2e74c9d33d595338c21fe3b305c73ba45d47e96a235675c33142a2ec50'
-        if (PrepareSpeechModels.sha256(configurations.sherpaArchive.singleFile) != expected) {
+        def digest = MessageDigest.getInstance('SHA-256')
+        configurations.sherpaArchive.singleFile.withInputStream { stream ->
+            byte[] buffer = new byte[65536]
+            for (int count = stream.read(buffer); count != -1; count = stream.read(buffer)) {
+                digest.update(buffer, 0, count)
+            }
+        }
+        if (digest.digest().encodeHex().toString() != expected) {
             throw new GradleException('Unexpected checksum for the Sherpa ONNX Android AAR')
         }
     }
 }
 tasks.named('preBuild') { dependsOn('verifySherpaArchive') }
-
-def localModelFolder = providers.gradleProperty('speechModelDir').map { rootProject.file(it) }
-def models = tasks.register('prepareSpeechModels', PrepareSpeechModels) {
-    manifest.set(layout.projectDirectory.file('model-assets.json'))
-    localModels.set(layout.projectDirectory.dir(localModelFolder.map { it.absolutePath }))
-    outputDirectory.set(layout.buildDirectory.dir('generated/speechAssets'))
-}
-
-androidComponents.onVariants(androidComponents.selector().all()) { variant ->
-    variant.sources.assets.addGeneratedSourceDirectory(models, { it.outputDirectory })
-}

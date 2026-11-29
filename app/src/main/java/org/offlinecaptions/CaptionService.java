@@ -21,7 +21,10 @@ import android.util.Log;
 
 import org.offlinecaptions.core.CaptionUpdate;
 import org.offlinecaptions.session.CaptionWorker;
+import org.offlinecaptions.recognition.models.ModelPack;
+import org.offlinecaptions.recognition.models.ModelPackStore;
 import org.offlinecaptions.settings.CaptionSettings;
+import org.offlinecaptions.settings.ModelImports;
 import org.offlinecaptions.ui.overlay.CaptionOverlay;
 
 import java.util.HashSet;
@@ -30,6 +33,7 @@ import java.util.Set;
 public final class CaptionService extends Service {
     static final String ACTION_START = "org.offlinecaptions.START";
     static final String EXTRA_CONSENT = "consent";
+    static final String EXTRA_MODEL_PACK = "model_pack";
     private static final String ACTION_STOP = "org.offlinecaptions.STOP";
     private static final String CHANNEL_ID = "live_captions";
     private static final String TAG = "OfflineCaptions";
@@ -118,6 +122,12 @@ public final class CaptionService extends Service {
             return START_NOT_STICKY;
         }
 
+        ModelPackStore models = ModelImports.get(this).store();
+        ModelPack pack = models.lookup(intent.getStringExtra(EXTRA_MODEL_PACK));
+        if (pack == null || !models.installed().contains(pack)) {
+            endSession(R.string.model_required);
+            return START_NOT_STICKY;
+        }
         if (!Settings.canDrawOverlays(this)) {
             endSession(R.string.overlay_failed);
             return START_NOT_STICKY;
@@ -136,7 +146,7 @@ public final class CaptionService extends Service {
         setStatus(R.string.status_preparing);
 
         CaptionWorker transcriber = new CaptionWorker(
-                getApplicationContext(), projection, new CaptionWorker.Listener() {
+                getApplicationContext(), projection, models.directory(pack), pack.engine(), new CaptionWorker.Listener() {
                     @Override
                     public void onReady() {
                         main.post(() -> {

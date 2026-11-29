@@ -15,8 +15,11 @@ import android.provider.Settings;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.google.android.material.color.DynamicColors;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
+import org.offlinecaptions.recognition.models.ModelPack;
 import org.offlinecaptions.settings.CaptionSettings;
+import org.offlinecaptions.settings.ModelImports;
 import org.offlinecaptions.ui.settings.SettingsScreen;
 
 import java.util.ArrayList;
@@ -27,6 +30,7 @@ public final class MainActivity extends AppCompatActivity {
     private static final int REQUEST_PERMISSIONS = 2;
     private static final int REQUEST_PROJECTION = 3;
     private static final int REQUEST_APP_SETTINGS = 4;
+    private static final int REQUEST_MODEL = 5;
     private static final String ASKED_AUDIO = "asked_audio";
     private static final String ASKED_NOTIFICATIONS = "asked_notifications";
 
@@ -34,6 +38,8 @@ public final class MainActivity extends AppCompatActivity {
         localStatus = 0;
         updateStatus();
     };
+    private final Runnable modelListener = this::updateStatus;
+    private ModelImports models;
     private SharedPreferences preferences;
     private SettingsScreen screen;
     private int localStatus;
@@ -46,7 +52,9 @@ public final class MainActivity extends AppCompatActivity {
         if (savedInstanceState != null) {
             localStatus = savedInstanceState.getInt("local_status");
         }
-        screen = new SettingsScreen(this, preferences, this::toggleCaptions);
+        models = ModelImports.get(this);
+        screen = new SettingsScreen(this, preferences, this::toggleCaptions,
+                this::chooseModel, this::importModel);
         setContentView(screen.view());
         updateStatus();
     }
@@ -55,12 +63,14 @@ public final class MainActivity extends AppCompatActivity {
     protected void onStart() {
         super.onStart();
         CaptionService.addStatusListener(statusListener);
+        models.addListener(modelListener);
         updateStatus();
     }
 
     @Override
     protected void onStop() {
         CaptionService.removeStatusListener(statusListener);
+        models.removeListener(modelListener);
         super.onStop();
     }
 
@@ -74,7 +84,53 @@ public final class MainActivity extends AppCompatActivity {
         boolean running = CaptionService.isRunning();
         boolean openSettings = !running && localStatus == R.string.audio_required && audioPermanentlyDenied();
         int action = running ? R.string.stop : openSettings ? R.string.audio_settings : R.string.start;
+        List<ModelPack> installed = models.store().installed();
+        ModelPack selected = selectedModel(installed);
+        ModelImports.State modelState = models.state();
         screen.renderStatus(localStatus != 0 ? localStatus : CaptionService.status(), action, running);
+        screen.setCanStart(running || selected != null && !modelState.busy());
+        CharSequence modelMessage = modelState.busy()
+                ? getString(R.string.model_import_progress, modelState.percent())
+                : modelState.message() != 0 ? getString(modelState.message())
+                : selected == null ? getString(R.string.model_required) : "";
+        boolean changeAllowed = !running && !modelState.busy();
+        screen.renderModel(selected == null ? "" : selected.name(), changeAllowed && installed.size() > 1,
+                changeAllowed, modelMessage);
+    }
+
+    private ModelPack selectedModel(List<ModelPack> installed) {
+        String selectedId = preferences.getString(CaptionSettings.MODEL_PACK, "");
+        for (ModelPack pack : installed) {
+            if (pack.id().equals(selectedId)) {
+                return pack;
+            }
+        }
+        return installed.isEmpty() ? null : installed.get(0);
+    }
+
+    private void chooseModel() {
+        List<ModelPack> installed = models.store().installed();
+        CharSequence[] names = installed.stream().map(ModelPack::name).toArray(CharSequence[]::new);
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.model_choose)
+                .setSingleChoiceItems(names, installed.indexOf(selectedModel(installed)), (dialog, index) -> {
+                    preferences.edit().putString(CaptionSettings.MODEL_PACK, installed.get(index).id()).apply();
+                    localStatus = 0;
+                    updateStatus();
+                    dialog.dismiss();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void importModel() {
+        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+        try {
+            startActivityForResult(picker, REQUEST_MODEL);
+        } catch (ActivityNotFoundException error) {
+            showStatus(R.string.model_picker_failed);
+        }
     }
 
     private void toggleCaptions() {
@@ -91,6 +147,10 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void startCaptions() {
+        if (selectedModel(models.store().installed()) == null || models.state().busy()) {
+            showStatus(R.string.model_required);
+            return;
+        }
         showStatus(0);
         if (!Settings.canDrawOverlays(this)) {
             showStatus(R.string.overlay_required);
@@ -173,6 +233,11 @@ public final class MainActivity extends AppCompatActivity {
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         switch (request) {
+            case REQUEST_MODEL:
+                if (result == RESULT_OK && data != null && data.getData() != null) {
+                    models.start(data.getData());
+                }
+                break;
             case REQUEST_OVERLAY:
                 if (Settings.canDrawOverlays(this)) {
                     requestPermissionsForCapture();
@@ -192,11 +257,17 @@ public final class MainActivity extends AppCompatActivity {
                     showStatus(R.string.projection_required);
                     return;
                 }
+                ModelPack selected = selectedModel(models.store().installed());
+                if (selected == null || models.state().busy()) {
+                    showStatus(R.string.model_required);
+                    return;
+                }
                 showStatus(0);
                 try {
                     startForegroundService(new Intent(this, CaptionService.class)
                             .setAction(CaptionService.ACTION_START)
-                            .putExtra(CaptionService.EXTRA_CONSENT, data));
+                            .putExtra(CaptionService.EXTRA_CONSENT, data)
+                            .putExtra(CaptionService.EXTRA_MODEL_PACK, selected.id()));
                 } catch (IllegalStateException | SecurityException e) {
                     showStatus(R.string.start_failed);
                 }

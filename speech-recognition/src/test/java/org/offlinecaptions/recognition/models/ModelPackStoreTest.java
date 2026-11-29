@@ -1,0 +1,99 @@
+package org.offlinecaptions.recognition.models;
+
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
+
+public final class ModelPackStoreTest {
+    private static final String PATH = "online/encoder.onnx";
+    private static final String DIGEST = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    private static final ModelPack PACK = new ModelPack("known-v1", "whisper", "Known",
+            List.of(new ModelPack.Asset(PATH, 3, DIGEST)));
+
+    @Rule public TemporaryFolder temporary = new TemporaryFolder();
+    private ModelPackStore store;
+    private Path root;
+
+    @Before
+    public void setUp() {
+        root = temporary.getRoot().toPath().resolve("models");
+        store = new ModelPackStore(root, List.of(PACK));
+    }
+
+    @Test
+    public void installsVerifiedPackAndReportsFinalProgress() throws IOException {
+        List<Integer> progress = new ArrayList<>();
+        assertEquals(PACK, store.importArchive(archive(PACK.id(), PATH, "abc"), progress::add));
+        assertEquals(List.of(PACK), store.installed());
+        assertEquals("abc", new String(Files.readAllBytes(store.directory(PACK).resolve(PATH)),
+                StandardCharsets.UTF_8));
+        assertEquals(Integer.valueOf(100), progress.get(progress.size() - 1));
+        assertEquals(PACK, store.importArchive(archive(PACK.id(), PATH, "abc"), ignored -> {}));
+        assertFalse(Files.exists(root.resolve(".importing")));
+    }
+
+    @Test
+    public void removesIncompleteImportAfterChecksumFailureAndAllowsRetry() throws IOException {
+        assertInvalid(archive(PACK.id(), PATH, "abd"));
+        assertTrue(store.installed().isEmpty());
+        assertFalse(Files.exists(root.resolve(".importing")));
+        store.importArchive(archive(PACK.id(), PATH, "abc"), ignored -> {});
+        assertEquals(List.of(PACK), store.installed());
+    }
+
+    @Test
+    public void rejectsUnknownPackAndUnexpectedArchivePaths() throws IOException {
+        assertInvalid(archive("unknown-v1", PATH, "abc"));
+        assertInvalid(archive(PACK.id(), "../unexpected.onnx", "abc"));
+        assertFalse(Files.exists(root.resolve("unexpected.onnx")));
+        assertTrue(store.installed().isEmpty());
+    }
+
+    @Test
+    public void rejectsOversizedOrMissingAssets() throws IOException {
+        assertInvalid(archive(PACK.id(), PATH, "abcd"));
+        assertInvalid(archive(PACK.id(), null, ""));
+        assertTrue(store.installed().isEmpty());
+    }
+
+    private void assertInvalid(ByteArrayInputStream archive) {
+        ModelPackStore.ImportException error = assertThrows(ModelPackStore.ImportException.class,
+                () -> store.importArchive(archive, ignored -> {}));
+        assertEquals(ModelPackStore.ImportProblem.INVALID_PACKAGE, error.problem);
+    }
+
+    private static ByteArrayInputStream archive(String id, String path, String payload) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+            entry(zip, "tonsentence-model.txt", id + "\n");
+            if (path != null) {
+                entry(zip, path, payload);
+            }
+            entry(zip, "MODEL-LICENSE.txt", "Test license");
+        }
+        return new ByteArrayInputStream(bytes.toByteArray());
+    }
+
+    private static void entry(ZipOutputStream zip, String path, String text) throws IOException {
+        zip.putNextEntry(new ZipEntry(path));
+        zip.write(text.getBytes(StandardCharsets.UTF_8));
+        zip.closeEntry();
+    }
+}

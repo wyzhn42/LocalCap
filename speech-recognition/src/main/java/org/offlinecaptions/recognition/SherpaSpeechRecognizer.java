@@ -1,10 +1,9 @@
 package org.offlinecaptions.recognition;
 
-import android.content.res.AssetManager;
-
 import com.k2fsa.sherpa.onnx.EndpointConfig;
 import com.k2fsa.sherpa.onnx.EndpointRule;
 import com.k2fsa.sherpa.onnx.OfflineModelConfig;
+import com.k2fsa.sherpa.onnx.OfflineQwen3AsrModelConfig;
 import com.k2fsa.sherpa.onnx.OfflineRecognizer;
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig;
 import com.k2fsa.sherpa.onnx.OfflineStream;
@@ -17,13 +16,14 @@ import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig;
 
 import org.offlinecaptions.core.SpeechRecognizer;
 
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Streams an initial caption and refines the completed phrase with Whisper. */
-public final class TwoPassSpeechRecognizer implements SpeechRecognizer {
+/** Drives the selected streaming model and optional sentence-level decoder. */
+public final class SherpaSpeechRecognizer implements SpeechRecognizer {
     private static final int MAX_SECONDS = 12;
     private static final double MIN_MEAN_SQUARE = 0.00003;
     private static final Pattern WORD = Pattern.compile("[a-zA-Z]+(?:'[a-zA-Z]+)?");
@@ -31,21 +31,30 @@ public final class TwoPassSpeechRecognizer implements SpeechRecognizer {
 
     private final OnlineRecognizer online;
     private final OnlineStream onlineStream;
-    private final OfflineRecognizer whisper;
+    private final OfflineRecognizer finalizer;
+    private final boolean promptEnglish;
     private final int sampleRate;
     private final float[] phrase;
     private float[] normalized = new float[0];
     private int samplesWritten;
     private double squareSum;
 
-    private TwoPassSpeechRecognizer(AssetManager assets, int sampleRate) {
+    private SherpaSpeechRecognizer(Path directory, String engine, int sampleRate) {
         this.sampleRate = sampleRate;
-        phrase = new float[(MAX_SECONDS + 1) * sampleRate];
-        online = new OnlineRecognizer(assets, onlineConfig(sampleRate));
+        promptEnglish = engine.equals("qwen");
+        boolean streamOnly = engine.equals("nemotron");
+        OfflineRecognizerConfig finalConfig = switch (engine) {
+            case "nemotron" -> null;
+            case "whisper" -> whisperConfig(directory, sampleRate);
+            case "qwen" -> qwenConfig(directory, sampleRate);
+            default -> throw new IllegalArgumentException("Unknown speech engine: " + engine);
+        };
+        phrase = streamOnly ? null : new float[(MAX_SECONDS + 1) * sampleRate];
+        online = new OnlineRecognizer(null, onlineConfig(directory, sampleRate, streamOnly));
         OnlineStream stream = null;
         try {
             stream = online.createStream("");
-            whisper = new OfflineRecognizer(assets, whisperConfig(sampleRate));
+            finalizer = finalConfig == null ? null : new OfflineRecognizer(null, finalConfig);
             onlineStream = stream;
         } catch (RuntimeException | LinkageError error) {
             if (stream != null) {
@@ -56,8 +65,8 @@ public final class TwoPassSpeechRecognizer implements SpeechRecognizer {
         }
     }
 
-    public static TwoPassSpeechRecognizer open(AssetManager assets, int sampleRate) {
-        return new TwoPassSpeechRecognizer(assets, sampleRate);
+    public static SherpaSpeechRecognizer open(Path directory, String engine, int sampleRate) {
+        return new SherpaSpeechRecognizer(directory, engine, sampleRate);
     }
 
     @Override
@@ -68,9 +77,13 @@ public final class TwoPassSpeechRecognizer implements SpeechRecognizer {
         for (int i = 0; i < count; i++) {
             float sample = pcm[i] / 32768f;
             normalized[i] = sample;
-            squareSum += sample * sample;
+            if (phrase != null) {
+                squareSum += sample * sample;
+            }
         }
-        System.arraycopy(normalized, 0, phrase, samplesWritten, count);
+        if (phrase != null) {
+            System.arraycopy(normalized, 0, phrase, samplesWritten, count);
+        }
         samplesWritten += count;
         onlineStream.acceptWaveform(normalized, sampleRate);
         while (online.isReady(onlineStream)) {
@@ -88,15 +101,18 @@ public final class TwoPassSpeechRecognizer implements SpeechRecognizer {
     public String completedText() {
         String partial = partialText();
         try {
-            if (samplesWritten < sampleRate * 4 / 5 || squareSum / samplesWritten < MIN_MEAN_SQUARE
+            if (finalizer == null || samplesWritten < sampleRate * 4 / 5 || squareSum / samplesWritten < MIN_MEAN_SQUARE
                     || Thread.currentThread().isInterrupted()) {
                 return partial;
             }
-            OfflineStream stream = whisper.createStream();
+            OfflineStream stream = finalizer.createStream();
             try {
+                if (promptEnglish) {
+                    stream.setOption("language", "English");
+                }
                 stream.acceptWaveform(Arrays.copyOf(phrase, samplesWritten), sampleRate);
-                whisper.decode(stream);
-                String refined = whisper.getResult(stream).getText().trim();
+                finalizer.decode(stream);
+                String refined = finalizer.getResult(stream).getText().trim();
                 return usefulRefinement(refined) ? refined : partial;
             } finally {
                 stream.release();
@@ -134,20 +150,24 @@ public final class TwoPassSpeechRecognizer implements SpeechRecognizer {
             try {
                 online.release();
             } finally {
-                whisper.release();
+                if (finalizer != null) {
+                    finalizer.release();
+                }
             }
         }
     }
 
-    private static OnlineRecognizerConfig onlineConfig(int sampleRate) {
+    private static OnlineRecognizerConfig onlineConfig(Path directory, int sampleRate, boolean nemotron) {
         OnlineTransducerModelConfig transducer = new OnlineTransducerModelConfig();
-        transducer.setEncoder("online/encoder-epoch-99-avg-1.int8.onnx");
-        transducer.setDecoder("online/decoder-epoch-99-avg-1.int8.onnx");
-        transducer.setJoiner("online/joiner-epoch-99-avg-1.int8.onnx");
+        String suffix = nemotron ? ".int8.onnx" : "-epoch-99-avg-1.int8.onnx";
+        Path models = directory.resolve(nemotron ? "nemotron" : "online");
+        transducer.setEncoder(asset(models, "encoder" + suffix));
+        transducer.setDecoder(asset(models, "decoder" + suffix));
+        transducer.setJoiner(asset(models, "joiner" + suffix));
         OnlineModelConfig model = new OnlineModelConfig();
         model.setTransducer(transducer);
-        model.setTokens("online/tokens.txt");
-        model.setNumThreads(1);
+        model.setTokens(asset(models, "tokens.txt"));
+        model.setNumThreads(nemotron ? availableThreads() : 1);
 
         OnlineRecognizerConfig config = new OnlineRecognizerConfig();
         config.getFeatConfig().setSampleRate(sampleRate);
@@ -161,21 +181,46 @@ public final class TwoPassSpeechRecognizer implements SpeechRecognizer {
         return config;
     }
 
-    private static OfflineRecognizerConfig whisperConfig(int sampleRate) {
+    private static OfflineRecognizerConfig whisperConfig(Path directory, int sampleRate) {
         OfflineWhisperModelConfig whisper = new OfflineWhisperModelConfig();
-        whisper.setEncoder("whisper/base.en-encoder.int8.onnx");
-        whisper.setDecoder("whisper/base.en-decoder.int8.onnx");
+        whisper.setEncoder(asset(directory, "whisper/base.en-encoder.int8.onnx"));
+        whisper.setDecoder(asset(directory, "whisper/base.en-decoder.int8.onnx"));
         whisper.setLanguage("en");
         whisper.setTask("transcribe");
 
         OfflineModelConfig model = new OfflineModelConfig();
         model.setWhisper(whisper);
-        model.setTokens("whisper/base.en-tokens.txt");
-        model.setNumThreads(Math.min(2, Runtime.getRuntime().availableProcessors()));
+        model.setTokens(asset(directory, "whisper/base.en-tokens.txt"));
+        model.setNumThreads(availableThreads());
 
         OfflineRecognizerConfig config = new OfflineRecognizerConfig();
         config.getFeatConfig().setSampleRate(sampleRate);
         config.setModelConfig(model);
         return config;
+    }
+
+    private static OfflineRecognizerConfig qwenConfig(Path directory, int sampleRate) {
+        OfflineQwen3AsrModelConfig qwen = new OfflineQwen3AsrModelConfig();
+        qwen.setConvFrontend(asset(directory, "qwen/conv_frontend.onnx"));
+        qwen.setEncoder(asset(directory, "qwen/encoder.int8.onnx"));
+        qwen.setDecoder(asset(directory, "qwen/decoder.int8.onnx"));
+        qwen.setTokenizer(asset(directory, "qwen/tokenizer"));
+        qwen.setMaxNewTokens(128);
+        OfflineModelConfig model = new OfflineModelConfig();
+        model.setQwen3Asr(qwen);
+        model.setNumThreads(availableThreads());
+        OfflineRecognizerConfig config = new OfflineRecognizerConfig();
+        config.getFeatConfig().setSampleRate(sampleRate);
+        config.getFeatConfig().setFeatureDim(128);
+        config.setModelConfig(model);
+        return config;
+    }
+
+    private static String asset(Path directory, String name) {
+        return directory.resolve(name).toString();
+    }
+
+    private static int availableThreads() {
+        return Math.min(2, Runtime.getRuntime().availableProcessors());
     }
 }

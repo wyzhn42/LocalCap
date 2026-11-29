@@ -23,7 +23,6 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
-    androidResources.noCompress += 'onnx'
     packaging {
         jniLibs {
             useLegacyPackaging = true

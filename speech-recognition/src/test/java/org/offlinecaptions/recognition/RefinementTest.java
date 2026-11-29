@@ -8,19 +8,19 @@ import org.junit.Test;
 public class RefinementTest {
     @Test
     public void acceptsOrdinarySpeechAndShortRepetitions() {
-        assertTrue(TwoPassSpeechRecognizer.usefulRefinement("Wait, wait, that's my flight."));
-        assertTrue(TwoPassSpeechRecognizer.usefulRefinement("[music] Let's go."));
+        assertTrue(SherpaSpeechRecognizer.usefulRefinement("Wait, wait, that's my flight."));
+        assertTrue(SherpaSpeechRecognizer.usefulRefinement("[music] Let's go."));
     }
 
     @Test
     public void rejectsOnlySoundCuesWhitespaceAndPunctuation() {
-        assertFalse(TwoPassSpeechRecognizer.usefulRefinement("(music) [applause]"));
-        assertFalse(TwoPassSpeechRecognizer.usefulRefinement("   "));
-        assertFalse(TwoPassSpeechRecognizer.usefulRefinement("..."));
+        assertFalse(SherpaSpeechRecognizer.usefulRefinement("(music) [applause]"));
+        assertFalse(SherpaSpeechRecognizer.usefulRefinement("   "));
+        assertFalse(SherpaSpeechRecognizer.usefulRefinement("..."));
     }
 
     @Test
     public void rejectsLoopingWhisperOutputIgnoringCaseAndPunctuation() {
-        assertFalse(TwoPassSpeechRecognizer.usefulRefinement("Get, get, GET get!"));
+        assertFalse(SherpaSpeechRecognizer.usefulRefinement("Get, get, GET get!"));
     }
 }

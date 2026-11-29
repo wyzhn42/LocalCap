@@ -37,10 +37,14 @@ public final class SettingsScreen {
     private final ScrollView root;
     private final TextView status;
     private final MaterialButton actionButton;
+    private final MaterialButton modelButton;
+    private final MaterialButton importButton;
+    private final TextView modelStatus;
     private final TextView preview;
     private final CenteredFrame previewFrame;
 
-    public SettingsScreen(Context context, SharedPreferences settings, Runnable onAction) {
+    public SettingsScreen(Context context, SharedPreferences settings, Runnable onAction,
+                          Runnable onModel, Runnable onImport) {
         this.context = context;
         this.settings = settings;
         root = new ScrollView(context);
@@ -80,6 +84,21 @@ public final class SettingsScreen {
         actionButton.setOnClickListener(view -> onAction.run());
         add(column, actionButton, 6);
         add(column, text(R.string.usage, 14, com.google.android.material.R.attr.colorOnSurfaceVariant), 8);
+
+        TextView modelHeading = text(R.string.model_heading, 18, com.google.android.material.R.attr.colorOnSurface);
+        modelHeading.setAccessibilityHeading(true);
+        add(column, modelHeading, 18);
+        modelButton = new MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        modelButton.setOnClickListener(view -> onModel.run());
+        modelButton.setAllCaps(false);
+        add(column, modelButton, 2);
+        importButton = new MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        importButton.setText(R.string.model_import);
+        importButton.setOnClickListener(view -> onImport.run());
+        add(column, importButton, 2);
+        modelStatus = text(0, 13, com.google.android.material.R.attr.colorOnSurfaceVariant);
+        modelStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        add(column, modelStatus, 2);
 
         MaterialCardView card = new MaterialCardView(context);
         card.setCardBackgroundColor(color(com.google.android.material.R.attr.colorSurfaceContainer));
@@ -143,6 +162,19 @@ public final class SettingsScreen {
         actionButton.setTextColor(color(running
                 ? com.google.android.material.R.attr.colorOnSecondaryContainer
                 : com.google.android.material.R.attr.colorOnPrimary));
+    }
+
+    public void renderModel(String selected, boolean canChoose, boolean canImport, CharSequence message) {
+        modelButton.setText(selected);
+        modelButton.setEnabled(canChoose);
+        modelButton.setVisibility(selected.isEmpty() ? View.GONE : View.VISIBLE);
+        importButton.setEnabled(canImport);
+        modelStatus.setText(message);
+        modelStatus.setVisibility(TextUtils.isEmpty(message) ? View.GONE : View.VISIBLE);
+    }
+
+    public void setCanStart(boolean enabled) {
+        actionButton.setEnabled(enabled);
     }
 
     private void slider(LinearLayout parent, IntSetting setting, int label, int format, int viewId) {
