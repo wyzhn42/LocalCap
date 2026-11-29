@@ -13,16 +13,18 @@ import org.offlinecaptions.core.CaptionUpdate;
 import org.offlinecaptions.core.PcmSource;
 import org.offlinecaptions.core.SpeechRecognizer;
 import org.offlinecaptions.recognition.SherpaSpeechRecognizer;
+import org.offlinecaptions.recognition.models.ModelLibrary;
+import org.offlinecaptions.recognition.models.ModelPack;
+import org.offlinecaptions.recognition.models.ModelPackStore;
 
 import java.io.IOException;
-import java.nio.file.Path;
 
 public final class CaptionWorker implements Runnable {
     private static final String TAG = "OfflineCaptions";
     private static final int SAMPLE_RATE = 16_000;
     private static final int CHUNK_SAMPLES = SAMPLE_RATE / 10;
 
-    public enum Failure { MODEL, ENGINE, CAPTURE, AUDIO_PERMISSION }
+    public enum Failure { MODEL, MODEL_SPACE, ENGINE, CAPTURE, AUDIO_PERMISSION }
 
     public interface Listener {
         void onReady();
@@ -33,22 +35,22 @@ public final class CaptionWorker implements Runnable {
     private final Context context;
     private final MediaProjection projection;
     private final Listener listener;
-    private final Path modelDirectory;
-    private final String engine;
+    private final ModelLibrary library;
+    private final ModelPack pack;
 
-    public CaptionWorker(Context context, MediaProjection projection, Path modelDirectory,
-                         String engine, Listener listener) {
+    public CaptionWorker(Context context, MediaProjection projection, ModelLibrary library,
+                         ModelPack pack, Listener listener) {
         this.context = context;
         this.projection = projection;
         this.listener = listener;
-        this.modelDirectory = modelDirectory;
-        this.engine = engine;
+        this.library = library;
+        this.pack = pack;
     }
 
     @Override
     public void run() {
         Failure failure = Failure.MODEL;
-        try (SpeechRecognizer recognizer = SherpaSpeechRecognizer.open(modelDirectory, engine, SAMPLE_RATE)) {
+        try (SpeechRecognizer recognizer = SherpaSpeechRecognizer.open(library.prepare(pack), pack.engine(), SAMPLE_RATE)) {
             if (Thread.currentThread().isInterrupted()) {
                 return;
             }
@@ -61,6 +63,9 @@ public final class CaptionWorker implements Runnable {
             }
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
+        } catch (ModelPackStore.ImportException error) {
+            reportFailure(error.problem == ModelPackStore.ImportProblem.NOT_ENOUGH_SPACE
+                    ? Failure.MODEL_SPACE : Failure.MODEL, error);
         } catch (LinkageError error) {
             reportFailure(Failure.ENGINE, error);
         } catch (SecurityException error) {

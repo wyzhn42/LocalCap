@@ -7,7 +7,7 @@ import android.os.Looper;
 import android.util.Log;
 
 import org.offlinecaptions.R;
-import org.offlinecaptions.recognition.models.ModelCatalog;
+import org.offlinecaptions.recognition.models.ModelLibrary;
 import org.offlinecaptions.recognition.models.ModelPack;
 import org.offlinecaptions.recognition.models.ModelPackStore;
 
@@ -21,7 +21,7 @@ import java.util.zip.ZipException;
 public final class ModelImports {
     private static ModelImports instance;
     private final Context context;
-    private final ModelPackStore store;
+    private final ModelLibrary library;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Set<Runnable> listeners = new HashSet<>();
     private State state = new State(false, 0, 0);
@@ -30,7 +30,7 @@ public final class ModelImports {
 
     private ModelImports(Context context) {
         this.context = context.getApplicationContext();
-        store = ModelCatalog.open(this.context);
+        library = new ModelLibrary(this.context);
     }
 
     public static ModelImports get(Context context) {
@@ -40,8 +40,8 @@ public final class ModelImports {
         return instance;
     }
 
-    public ModelPackStore store() {
-        return store;
+    public ModelLibrary library() {
+        return library;
     }
 
     public State state() {
@@ -69,11 +69,11 @@ public final class ModelImports {
             if (source == null) {
                 throw new IOException("The document provider returned no file");
             }
-            ModelPack pack = store.importArchive(source, percent ->
+            ModelPack pack = library.importArchive(source, percent ->
                     main.post(() -> update(new State(true, percent, 0))));
             main.post(() -> {
                 CaptionSettings.preferences(context).edit().putString(CaptionSettings.MODEL_PACK, pack.id()).apply();
-                update(new State(false, 100, R.string.model_imported));
+                update(new State(false, 100, 0));
             });
         } catch (ModelPackStore.ImportException error) {
             int message = switch (error.problem) {

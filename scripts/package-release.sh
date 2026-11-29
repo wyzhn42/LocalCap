@@ -1,18 +1,23 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ "$#" -ne 3 ]]; then
-    echo "Usage: $0 <vMAJOR.MINOR.PATCH> <unsigned APK> <output directory>" >&2
+if [[ "$#" -ne 4 ]]; then
+    echo "Usage: $0 <vMAJOR.MINOR.PATCH> <unsigned APK> <output directory> <Lite|Standard|Full>" >&2
     exit 2
 fi
 
 tag="$1"
 unsigned_apk="$2"
 output_dir="$3"
+edition="$4"
 if [[ ! "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
     echo "Invalid release tag: $tag" >&2
     exit 2
 fi
+case "$edition" in
+    Lite|Standard|Full) ;;
+    *) echo "Unknown edition: $edition" >&2; exit 2 ;;
+esac
 
 project_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 build_tools_version=$(python3 - "$project_dir/gradle/libs.versions.toml" <<'PY'
@@ -55,10 +60,15 @@ unset ANDROID_KEYSTORE_BASE64
     --out "$work_dir/signed.apk" "$work_dir/aligned.apk"
 "$tools_dir/apksigner" verify --verbose --print-certs "$work_dir/signed.apk"
 "$tools_dir/zipalign" -c -P 16 4 "$work_dir/signed.apk"
+if (( $(stat -c '%s' "$work_dir/signed.apk") >= 2 ** 31 )); then
+    echo "Signed $edition APK exceeds the size limit for a Release asset" >&2
+    exit 2
+fi
 
 mkdir -p "$output_dir"
-apk_name="OfflineCaptions-$tag.apk"
-install -m 0644 "$work_dir/signed.apk" "$output_dir/$apk_name"
+apk_name="TonSentence-$tag-$edition.apk"
+chmod 0644 "$work_dir/signed.apk"
+mv -- "$work_dir/signed.apk" "$output_dir/$apk_name"
 (
     cd "$output_dir"
     sha256sum "$apk_name" > "$apk_name.sha256"

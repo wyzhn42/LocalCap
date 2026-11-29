@@ -3,6 +3,7 @@ package org.offlinecaptions.recognition.models;
 import java.io.BufferedInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -56,6 +57,10 @@ public final class ModelPackStore {
         return catalog.get(id);
     }
 
+    public Collection<ModelPack> knownPacks() {
+        return Collections.unmodifiableCollection(catalog.values());
+    }
+
     public List<ModelPack> installed() {
         List<ModelPack> result = new ArrayList<>();
         for (ModelPack pack : catalog.values()) {
@@ -70,7 +75,7 @@ public final class ModelPackStore {
         return root.resolve(pack.id());
     }
 
-    private boolean isInstalled(ModelPack pack) {
+    public boolean isInstalled(ModelPack pack) {
         Path directory = directory(pack);
         if (!Files.isDirectory(directory)) {
             return false;
@@ -111,6 +116,7 @@ public final class ModelPackStore {
             Files.createDirectory(staging);
             try {
                 extract(archive, pack, staging, progress);
+                checkInterrupted();
                 Path installed = directory(pack);
                 // Only an incomplete directory can be replaced here. Healthy packs return above.
                 deleteDirectory(installed);
@@ -151,6 +157,7 @@ public final class ModelPackStore {
             long size = 0;
             try (OutputStream output = Files.newOutputStream(target)) {
                 for (int count; (count = archive.read(buffer)) != -1; ) {
+                    checkInterrupted();
                     size += count;
                     if (size > asset.bytes()) {
                         throw invalid();
@@ -228,5 +235,11 @@ public final class ModelPackStore {
 
     private static ImportException invalid() {
         return new ImportException(ImportProblem.INVALID_PACKAGE);
+    }
+
+    private static void checkInterrupted() throws InterruptedIOException {
+        if (Thread.currentThread().isInterrupted()) {
+            throw new InterruptedIOException("Model import cancelled");
+        }
     }
 }

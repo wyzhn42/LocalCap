@@ -20,9 +20,9 @@ import android.provider.Settings;
 import android.util.Log;
 
 import org.offlinecaptions.core.CaptionUpdate;
+import org.offlinecaptions.recognition.models.ModelLibrary;
 import org.offlinecaptions.session.CaptionWorker;
 import org.offlinecaptions.recognition.models.ModelPack;
-import org.offlinecaptions.recognition.models.ModelPackStore;
 import org.offlinecaptions.settings.CaptionSettings;
 import org.offlinecaptions.settings.ModelImports;
 import org.offlinecaptions.ui.overlay.CaptionOverlay;
@@ -122,9 +122,9 @@ public final class CaptionService extends Service {
             return START_NOT_STICKY;
         }
 
-        ModelPackStore models = ModelImports.get(this).store();
-        ModelPack pack = models.lookup(intent.getStringExtra(EXTRA_MODEL_PACK));
-        if (pack == null || !models.installed().contains(pack)) {
+        ModelLibrary models = ModelImports.get(this).library();
+        ModelPack pack = models.available(intent.getStringExtra(EXTRA_MODEL_PACK));
+        if (pack == null) {
             endSession(R.string.model_required);
             return START_NOT_STICKY;
         }
@@ -146,7 +146,7 @@ public final class CaptionService extends Service {
         setStatus(R.string.status_preparing);
 
         CaptionWorker transcriber = new CaptionWorker(
-                getApplicationContext(), projection, models.directory(pack), pack.engine(), new CaptionWorker.Listener() {
+                getApplicationContext(), projection, models, pack, new CaptionWorker.Listener() {
                     @Override
                     public void onReady() {
                         main.post(() -> {
@@ -175,6 +175,7 @@ public final class CaptionService extends Service {
                     public void onFailure(CaptionWorker.Failure failure) {
                         int message = switch (failure) {
                             case MODEL -> R.string.model_failed;
+                            case MODEL_SPACE -> R.string.model_no_space;
                             case ENGINE -> R.string.engine_failed;
                             case CAPTURE -> R.string.capture_failed;
                             case AUDIO_PERMISSION -> R.string.audio_required;

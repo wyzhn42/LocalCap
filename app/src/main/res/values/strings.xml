@@ -1,50 +1,63 @@
 <resources>
-    <string name="app_name">TonSentence 字幕</string>
-    <string name="intro">为平板上播放的英语视频和音频生成字幕。戴耳机时也能用。</string>
+    <string name="app_name">TonSentence 字幕识别</string>
+    <string name="tab_captions">字幕</string>
+    <string name="tab_models">模型</string>
+    <string name="tab_settings">设置</string>
     <string name="start">开始字幕</string>
     <string name="stop">停止字幕</string>
     <string name="overlay_stop">停止</string>
     <string name="status_off">字幕已关闭</string>
-    <string name="status_preparing">正在加载英语模型…</string>
+    <string name="status_preparing">正在准备模型…</string>
     <string name="status_on">字幕已开启</string>
     <string name="wait_for_playback">等待播放</string>
     <string name="listening">正在识别英语…</string>
     <string name="no_audio">未收到播放声音</string>
     <string name="projection_ended">系统已结束音频采集，请重新开始字幕。</string>
-    <string name="start_failed">无法开始采集。请重新开始字幕并确认系统授权。</string>
-    <string name="overlay_required">请在系统设置中允许「TonSentence 字幕」显示在其他应用上层。</string>
-    <string name="overlay_failed">无法显示悬浮字幕。请检查系统的悬浮窗权限。</string>
-    <string name="audio_required">请在系统权限中允许录音。此权限用于读取设备播放的声音。</string>
+    <string name="start_failed">无法开始采集，请重试并确认系统授权。</string>
+    <string name="overlay_required">请允许「%1$s」显示在其他应用上层。</string>
+    <string name="overlay_failed">请检查悬浮窗权限，再启动字幕。</string>
+    <string name="audio_required">请在系统权限中允许录音。</string>
     <string name="audio_settings">打开应用权限设置</string>
-    <string name="projection_required">请在系统弹窗中确认共享，字幕才能读取播放声音。</string>
-    <string name="model_failed">无法加载英语模型。请检查存储空间，然后重新开始字幕。</string>
-    <string name="capture_failed">播放音频采集已中断，请重新开始字幕。</string>
-    <string name="engine_failed">无法启动设备上的语音识别，请重新开始字幕。</string>
+    <string name="projection_required">请在系统弹窗中确认共享，然后开始播放。</string>
+    <string name="model_failed">模型加载失败。请重新导入或换一个模型。</string>
+    <string name="capture_failed">播放音频采集中断，请重新开始字幕。</string>
+    <string name="engine_failed">识别启动失败，请重新开始字幕。</string>
     <string name="size_label">字幕字号</string>
     <string name="size_value">%1$d sp</string>
     <string name="appearance_label">悬浮窗</string>
-    <string name="width_label">浮窗宽度</string>
+    <string name="width_label">浮窗最大宽度</string>
     <string name="opacity_label">背景不透明度</string>
     <string name="percent_value">%1$d%%</string>
     <string name="lines_label">最大字幕行数</string>
     <string name="lines_value">%1$d 行</string>
     <string name="show_stop">在浮窗显示停止按钮</string>
-    <string name="stop_hint">也可在通知栏或此页面停止字幕。</string>
     <string name="preview_label">字幕预览</string>
-    <string name="preview_text">Let’s pick up where we left off.
-We can keep watching with captions.</string>
-    <string name="usage">授权后，切换到播放器并开始播放。上下拖动字幕可调整位置。</string>
-    <string name="privacy">系统会提示录音或屏幕共享。应用只读取设备内部播放的声音，全程在平板上识别。</string>
+    <string name="preview_text" translatable="false">Let’s pick up where we left off.\nWe can keep watching with captions.</string>
     <string name="channel_name">实时字幕</string>
-    <string name="notification_text">正在为设备播放的声音生成字幕</string>
+    <string name="notification_text">字幕已开启</string>
     <string name="model_heading">识别模型</string>
-    <string name="model_choose">选择已导入的模型</string>
+    <string name="current_model">模型 · %1$s</string>
+    <string name="model_add">添加模型</string>
+    <string name="model_download">下载模型</string>
     <string name="model_import">导入模型 ZIP</string>
-    <string name="model_required">请先下载模型包，再选择 ZIP 文件导入。导入后可离线使用。</string>
-    <string name="model_import_progress">正在导入和校验模型… %1$d%%</string>
-    <string name="model_imported">模型已导入，可以开始字幕。</string>
-    <string name="model_invalid">模型包不受支持或校验失败。请重新下载对应版本的 ZIP。</string>
-    <string name="model_no_space">存储空间不足。请释放空间后重新导入。</string>
+    <string name="model_required">尚未添加模型</string>
+    <string name="model_pick_zip">可以直接选择下载的 ZIP 文件，无需解压。</string>
+    <string name="model_import_progress">正在导入模型… %1$d%%</string>
+    <string name="model_view_progress">查看导入进度</string>
+    <string name="model_stop_to_change">停止字幕后可切换或导入模型。</string>
+    <string name="model_built_in">%1$s · 内置</string>
+    <string name="model_local">%1$s · 已导入</string>
+    <string name="model_whisper">轻量 · Whisper</string>
+    <string name="model_nemotron">实时 · Nemotron</string>
+    <string name="model_qwen">媒体 · Qwen</string>
+    <string name="model_invalid">模型包不受支持或校验失败。请重新下载对应的 ZIP。</string>
+    <string name="model_no_space">存储空间不足。请释放空间后重试。</string>
     <string name="model_import_failed">无法读取或写入模型包。请检查文件和剩余存储空间。</string>
     <string name="model_picker_failed">无法打开系统文件选择器。</string>
+    <string name="check_updates">检查更新</string>
+    <string name="release_open_failed">无法打开 GitHub 发布页。</string>
+    <string name="edition_lite" translatable="false">Lite</string>
+    <string name="edition_standard" translatable="false">Standard</string>
+    <string name="edition_full" translatable="false">Full</string>
+    <string name="version_info">%1$s · %2$s</string>
 </resources>

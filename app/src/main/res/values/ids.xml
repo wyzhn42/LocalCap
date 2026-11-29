@@ -1,5 +1,12 @@
 <resources>
-    <item name="settings_column" type="id" />
+    <item name="bottom_navigation" type="id" />
+    <item name="nav_captions" type="id" />
+    <item name="nav_models" type="id" />
+    <item name="nav_settings" type="id" />
+    <item name="caption_action" type="id" />
+    <item name="model_download" type="id" />
+    <item name="model_import" type="id" />
+    <item name="check_updates" type="id" />
     <item name="font_size_slider" type="id" />
     <item name="overlay_width_slider" type="id" />
     <item name="overlay_opacity_slider" type="id" />

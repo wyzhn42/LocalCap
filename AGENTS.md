@@ -9,7 +9,7 @@
 | `:app` | 权限与前台服务、设置持久化、通知、悬浮窗。组装音频源、识别器和字幕会话。 | `MainActivity`、`CaptionService`、`session/CaptionWorker`、`ui/`、`settings/` |
 | `:caption-core` | 音频源和识别器接口，以及临时字幕、句尾结果、静音和显示节流。 | `PcmSource`、`SpeechRecognizer`、`CaptionSession`、`CaptionUpdate` |
 | `:playback-capture` | Android 内部播放音频采集，将系统许可的播放流交给字幕会话。 | `AndroidPlaybackSource` |
-| `:speech-recognition` | 模型包校验、文件加载，Zipformer、Whisper、Nemotron 与 Qwen 识别配置。 | `SherpaSpeechRecognizer`、`ModelPackStore`、`model-packs.json` |
+| `:speech-recognition` | 模型包目录、导入与加载，Zipformer、Whisper、Nemotron 与 Qwen 识别配置。 | `SherpaSpeechRecognizer`、`ModelLibrary`、`ModelPackStore`、`model-packs.json` |
 
 `:app` 依赖其余三个模块。两个 Android 适配模块分别依赖 `:caption-core`，彼此独立。`:caption-core` 的生产代码只依赖 JVM 标准库。Android 资源 ID、`Context`、`MediaProjection`、识别模型和 JNI 留在各自的 Android 模块。核心会话只使用接口提供的 PCM、识别文本和单调时钟。
 
@@ -18,9 +18,16 @@
 - 调整字幕何时出现或消失，改 `CaptionSession`，用测试音频源、识别器和时钟覆盖字幕更新顺序。文案、样式、字号和用户配置放在 `:app`。
 - 更换采集方案，实现 `PcmSource`，在 `CaptionWorker` 接入。源与识别器须使用相同采样率。现有配置为 16 kHz、单声道、PCM 16 位。修改格式、缓冲或线程时，测实际播放器和耳机上的延迟、断续及停止释放。
 - 更换引擎，实现 `SpeechRecognizer` 并在 `CaptionWorker` 接入。引擎自己管理模型及原生句柄。更新模型时核对上游固定版本、SHA-256、许可证、APK 体积和推理延迟。模型记录在 `speech-recognition/src/main/assets/model-packs.json`。每个发布包固定 ID、格式、路径、文件大小、SHA-256、上游版本和许可证。变更权重时分配新包 ID，避免覆盖仍在使用的版本。
-- 新增设置时，沿用 `CaptionSettings` 保存偏好，更新设置页和运行中的应用路径。删除功能时一并检查入口、资源、清单、偏好键、模块依赖、测试和使用说明。仍需读取的旧偏好继续兼容。用实际首屏和旋转后的平板视口验证版式，避免在布局回调里靠修改 padding 触发第二次测量。
-- 默认 APK 只包含识别运行库和模型目录。模型 ZIP 由 `scripts/package-models.py` 单独构建，通过系统文件选择器导入。`ModelPackStore` 只写入目录登记的文件，校验成功后原子安装。导入过程中旋转界面、进程中断或重新导入时，原有可用模型包须继续可用。升级早期内置模型版后，设置仍保留，需重新手动导入模型。
+- 在 `MainScreen` 的字幕、模型、设置页面放置相应控件，沿用 Material 3 主题和系统动态色。新增设置时，沿用 `CaptionSettings` 保存偏好，更新预览和运行中的应用路径。验证触控、键盘操作、重新打开和运行中更新。用平板横竖屏验证初次布局，避免靠布局回调修改 padding 触发第二次测量。删除功能时一并检查入口、资源、清单、偏好键、模块依赖、测试和使用说明，兼容仍需读取的旧偏好。
+- Lite、Standard、Full 共用 Gradle 产出的 APK。发版时 `scripts/package-edition.py` 在签名前组装所需的模型 ZIP。`ModelLibrary` 根据 APK 内容和已导入模型确定选项，在首次启用内置模型时按需解包。模型 ZIP 由 `scripts/package-models.py` 构建，三个版本都支持通过系统文件选择器导入和切换。`ModelPackStore` 只写入目录登记的文件，校验成功后原子安装。旋转界面、进程中断、重新导入及覆盖安装时，检查原有配置和模型仍可用。
 - 保持改动集中在承担职责的模块。已有接口能表达的功能沿用其实现。新增模块时说明它的职责和依赖方向，并一起更新本指南。
+
+## aislop删除规则
+
+- 逐项检查标题、副标题、按钮、提示和空状态。保留能帮助用户定位功能、做决定、完成操作或了解当前状态的文字。删除重复介绍、宣传语和从所在页面已经能看出的用途说明，例如「为平板上播放的英语视频生成字幕」。
+- 权限和故障提示出现在用户需要采取行动时，并写明具体操作。删除常驻的原理或隐私说明，例如「系统会提示录音，全程在平板识别」。使用说明和隐私文档继续记录相关事实。
+- 按钮用简短动词说明点击后会做什么。前置条件未满足时提供下一步，例如无可用模型时显示「添加模型」，直接打开可下载或导入模型的页面。检查处理中、空白和错误状态，确保有明确的反馈和恢复入口。
+- 检查中文和英文资源，删除过时文案资源。用户提出的新 de-aislop 规则追加到本节，并同步检查受影响的界面。
 
 ## 生命周期与兼容性
 

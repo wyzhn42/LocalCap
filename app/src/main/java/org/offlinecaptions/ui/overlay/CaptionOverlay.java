@@ -143,7 +143,7 @@ public final class CaptionOverlay {
         caption.setTextColor(hasCaption ? Color.WHITE : 0xfff5edfa);
         caption.setTextLocale(hasCaption ? Locale.US
                 : context.getResources().getConfiguration().getLocales().get(0));
-        caption.setTextSize(hasCaption ? appearance.fontSize() : Math.min(appearance.fontSize(), 14));
+        caption.setTextSize(appearance.fontSize());
         int maximumLines = hasCaption ? appearance.maxLines() : 1;
         caption.setMaxLines(maximumLines);
 
@@ -155,7 +155,7 @@ public final class CaptionOverlay {
             windowPadding += buttonParams.width + buttonParams.leftMargin;
         }
         int available = Math.max(1, area.width() - dp(context, 16));
-        int widthLimit = Math.min(available, Math.max(windowPadding + dp(context, 54),
+        int widthLimit = Math.min(available, Math.max(windowPadding + 1,
                 available * appearance.widthPercent() / 100));
         TextPaint paint = caption.getPaint();
         int naturalWidth = (int) Math.ceil(Layout.getDesiredWidth(message, paint));
@@ -212,7 +212,7 @@ public final class CaptionOverlay {
 
     private Rect availableDisplay() {
         if (Build.VERSION.SDK_INT >= 30) {
-            WindowMetrics metrics = manager.getCurrentWindowMetrics();
+            WindowMetrics metrics = manager.getMaximumWindowMetrics();
             Insets safe = metrics.getWindowInsets().getInsetsIgnoringVisibility(
                     WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
             Rect bounds = metrics.getBounds();

@@ -1,6 +1,6 @@
 # GitHub Actions 发版
 
-GitHub 托管的 Linux runner 可以编译并签署本项目的 APK。Git 推送 `vX.Y.Z` 标签时，工作流从标签指向的提交检出源码，运行字幕核心测试和 Android Lint，编译 APK。签名脚本核对 APK 的应用标识及版本，并生成已签名 APK 和 SHA-256 文件。发布任务收到产物后重新校验散列，再创建同名 GitHub Release，附上两个文件。
+推送 `vX.Y.Z` 标签后，GitHub 的 Linux runner 检出对应源码，运行字幕核心和识别测试、Android Lint，并编译一份基础 APK。工作流校验上游模型并构建三个可单独下载的 ZIP，再从基础 APK 组装 Lite、Standard 和 Full，分别对齐、签名并验证。最后重新核对 APK 和 ZIP 的 SHA-256，将六份资产及其校验文件上传到同名 GitHub Release。
 
 发版工作流位于 [release.yml](../.github/workflows/release.yml)。首次推标签前，确认仓库已配置签名，且标签的目标提交包含该工作流和签名脚本。项目维护者推送单个标签即可触发。标签来自一次真实的 Git 推送，GitHub 会为工作流自动提供当前仓库的 `GITHUB_TOKEN`。
 
@@ -26,23 +26,23 @@ keytool -genkeypair -storetype PKCS12 -keystore offline-captions-release.p12 \
 
 ## 当前仓库内的权限
 
-- 构建任务只给 `GITHUB_TOKEN` 当前仓库的 `contents: read`。只有发布任务需要 `contents: write`。两个任务之间传递 APK 和校验文件。当前流程使用内置 Token 即可发布 Release。
+- 工作流只授予当前仓库的 `contents: write`，在同一 runner 组装并发布，省去体积较大的 APK 在任务之间的传输。签名 Secrets 和供 GitHub CLI 使用的 `GH_TOKEN` 分别传给对应步骤。
 - 你可以自行提交代码、设置 Secrets 和推标签，此时无需授权代理访问 GitHub。如果以后交给代理提交，GitHub App 或细粒度令牌仅选择这个项目的仓库，并授予提交所需的 `Contents` 读写。若使用细粒度令牌提交 `.github/workflows/`，还需该仓库的 `Workflows` 读写。签名材料由有权限的维护者在仓库设置中录入。
 - 能推发布标签的人员也能选择工作流运行的提交。有多位协作者时，可用仓库规则限制谁创建 `v*` 发布标签。
 
 ## 发版步骤
 
 1. 确认版本、测试及工作流已经提交，并把提交推到当前仓库。
-2. 将该提交标记为新版本并推送该标签。以下命令对应 `appVersionName=0.1.2`。
+2. 将该提交标记为新版本并推送该标签。以下命令对应 `appVersionName=0.1.3`。
 
    ```sh
-   git tag -a v0.1.2 -m "TonSentence 0.1.2"
-   git push origin v0.1.2
+   git tag -a v0.1.3 -m "TonSentence 0.1.3"
+   git push origin v0.1.3
    ```
 
-3. 到 Actions 查看构建，到 Releases 查看 `OfflineCaptions-v0.1.2.apk`、独立的模型 ZIP 和对应的 `.sha256` 文件。失败时先确认该标签是否已经有 Release 或草稿，检查日志后再重跑。工作流的创建操作会拒绝覆盖已有 Release。
+3. 到 Actions 查看构建，到 Releases 查看 `TonSentence-v0.1.3-Lite.apk`、`TonSentence-v0.1.3-Standard.apk`、`TonSentence-v0.1.3-Full.apk`、独立模型 ZIP 和对应的 `.sha256` 文件。失败时先确认该标签是否已经有 Release 或草稿，检查日志后再重跑。工作流的创建操作会拒绝覆盖已有 Release。
 
-编译采用 Gradle Wrapper、Temurin 17、版本目录指定的 Android SDK 和 Build Tools。APK 构建无需访问模型下载地址。发布任务单独构建模型 ZIP，从目录中指定的上游版本取得模型并校验 SHA-256。用户安装 APK 后自行下载并导入模型 ZIP。发版后核对签名证书，确保用户可以覆盖安装。
+编译采用 Gradle Wrapper、Temurin 17、版本目录指定的 Android SDK 和 Build Tools。基础 APK 编译无需访问模型下载地址。Standard 包含 Whisper，Full 包含目录中全部模型。向目录添加模型时，确认 Full 签名后仍低于 GitHub Release 的 2 GiB 单文件上限。发版后核对签名证书，确保用户可以覆盖安装。
 
 本地可以运行 `./gradlew :caption-core:test :speech-recognition:testReleaseUnitTest :app:lintRelease :app:assembleRelease` 检查构建。签名脚本可在 Linux 上用 Python 3.11+、相同版本的 Android Build Tools 和临时测试密钥验证，文件路径见工作流。
 

@@ -12,10 +12,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build:
+  release:
     runs-on: ubuntu-24.04
     permissions:
-      contents: read
+      contents: write
     steps:
       - name: Check out tagged commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -49,48 +49,31 @@ jobs:
           packages: ${{ steps.android-sdk.outputs.packages }}
       - name: Test, lint and build unsigned APK
         run: ./gradlew --no-daemon :caption-core:test :speech-recognition:testReleaseUnitTest :app:lintRelease :app:assembleRelease
-      - name: Sign and verify APK
+      - name: Build separately downloadable model packs
+        run: |
+          model_cache=$(mktemp -d "$RUNNER_TEMP/tonsentence-models.XXXXXX")
+          trap 'rm -rf -- "$model_cache"' EXIT
+          python3 scripts/package-models.py dist --cache "$model_cache"
+      - name: Assemble, sign and verify the three APKs
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: offline-captions
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          ./scripts/package-release.sh "$GITHUB_REF_NAME" \
-            app/build/outputs/apk/release/app-release-unsigned.apk dist
-      - name: Upload signed release assets
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: android-release-assets
-          path: |
-            dist/*.apk
-            dist/*.sha256
-          if-no-files-found: error
-          overwrite: true
-
-  publish:
-    runs-on: ubuntu-24.04
-    needs: build
-    permissions:
-      contents: write
-    steps:
-      - name: Check out tagged model catalog
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Download signed release assets
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: android-release-assets
-          path: dist
-      - name: Build separately downloadable model packs
-        run: python3 scripts/package-models.py dist --cache "$RUNNER_TEMP/speech-models"
+          base_apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          work_dir=$(mktemp -d "$RUNNER_TEMP/tonsentence-apks.XXXXXX")
+          trap 'rm -rf -- "$work_dir"' EXIT
+          for edition in Lite Standard Full; do
+            python3 scripts/package-edition.py "$base_apk" dist "$edition" "$work_dir/unsigned.apk"
+            ./scripts/package-release.sh "$GITHUB_REF_NAME" "$work_dir/unsigned.apk" dist "$edition"
+            rm -- "$work_dir/unsigned.apk"
+          done
       - name: Verify asset checksum and publish
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
           cd dist
-          apk="OfflineCaptions-$GITHUB_REF_NAME.apk"
           sha256sum --check ./*.sha256
-          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes "$apk" ./*.zip ./*.sha256
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes ./*.apk ./*.zip ./*.sha256

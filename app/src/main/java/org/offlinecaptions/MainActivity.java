@@ -17,10 +17,11 @@ import androidx.appcompat.app.AppCompatActivity;
 import com.google.android.material.color.DynamicColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
+import org.offlinecaptions.recognition.models.ModelLibrary;
 import org.offlinecaptions.recognition.models.ModelPack;
 import org.offlinecaptions.settings.CaptionSettings;
 import org.offlinecaptions.settings.ModelImports;
-import org.offlinecaptions.ui.settings.SettingsScreen;
+import org.offlinecaptions.ui.MainScreen;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -31,6 +32,7 @@ public final class MainActivity extends AppCompatActivity {
     private static final int REQUEST_PROJECTION = 3;
     private static final int REQUEST_APP_SETTINGS = 4;
     private static final int REQUEST_MODEL = 5;
+    private static final String RELEASE_PAGE = "https://github.com/wyzhn42/TonSentence-Subtitle/releases/latest";
     private static final String ASKED_AUDIO = "asked_audio";
     private static final String ASKED_NOTIFICATIONS = "asked_notifications";
 
@@ -41,7 +43,7 @@ public final class MainActivity extends AppCompatActivity {
     private final Runnable modelListener = this::updateStatus;
     private ModelImports models;
     private SharedPreferences preferences;
-    private SettingsScreen screen;
+    private MainScreen screen;
     private int localStatus;
 
     @Override
@@ -53,9 +55,13 @@ public final class MainActivity extends AppCompatActivity {
             localStatus = savedInstanceState.getInt("local_status");
         }
         models = ModelImports.get(this);
-        screen = new SettingsScreen(this, preferences, this::toggleCaptions,
-                this::chooseModel, this::importModel);
+        screen = new MainScreen(this, preferences, this::toggleCaptions, this::importModel,
+                () -> openReleasePage(RELEASE_PAGE + "#assets"), () -> openReleasePage(RELEASE_PAGE),
+                this::chooseModel, BuildConfig.VERSION_NAME, edition());
         setContentView(screen.view());
+        if (savedInstanceState != null) {
+            screen.navigateTo(savedInstanceState.getInt("selected_tab", R.id.nav_captions));
+        }
         updateStatus();
     }
 
@@ -78,48 +84,62 @@ public final class MainActivity extends AppCompatActivity {
     protected void onSaveInstanceState(Bundle state) {
         super.onSaveInstanceState(state);
         state.putInt("local_status", localStatus);
+        state.putInt("selected_tab", screen.currentTab());
     }
 
     private void updateStatus() {
         boolean running = CaptionService.isRunning();
         boolean openSettings = !running && localStatus == R.string.audio_required && audioPermanentlyDenied();
-        int action = running ? R.string.stop : openSettings ? R.string.audio_settings : R.string.start;
-        List<ModelPack> installed = models.store().installed();
-        ModelPack selected = selectedModel(installed);
+        ModelPack selected = selectedModel();
         ModelImports.State modelState = models.state();
-        screen.renderStatus(localStatus != 0 ? localStatus : CaptionService.status(), action, running);
-        screen.setCanStart(running || selected != null && !modelState.busy());
+        int action = running ? R.string.stop
+                : modelState.busy() ? R.string.model_view_progress
+                : selected == null ? R.string.model_add
+                : openSettings ? R.string.audio_settings : R.string.start;
+        int message = localStatus != 0 ? localStatus : CaptionService.status();
+        if (!running && message == R.string.status_off && selected == null) {
+            message = R.string.model_required;
+        }
+        screen.renderCaption(message, action, running, selected);
         CharSequence modelMessage = modelState.busy()
                 ? getString(R.string.model_import_progress, modelState.percent())
-                : modelState.message() != 0 ? getString(modelState.message())
-                : selected == null ? getString(R.string.model_required) : "";
-        boolean changeAllowed = !running && !modelState.busy();
-        screen.renderModel(selected == null ? "" : selected.name(), changeAllowed && installed.size() > 1,
-                changeAllowed, modelMessage);
+                : running ? getString(R.string.model_stop_to_change)
+                : modelState.message() != 0 ? getString(modelState.message()) : "";
+        screen.renderModels(models.library().options(), selected, !running && !modelState.busy(), modelMessage);
     }
 
-    private ModelPack selectedModel(List<ModelPack> installed) {
-        String selectedId = preferences.getString(CaptionSettings.MODEL_PACK, "");
-        for (ModelPack pack : installed) {
-            if (pack.id().equals(selectedId)) {
-                return pack;
-            }
+    private ModelPack selectedModel() {
+        return models.library().selected(preferences.getString(CaptionSettings.MODEL_PACK, ""));
+    }
+
+    private int edition() {
+        long bundled = models.library().options().stream().filter(ModelLibrary.Option::bundled).count();
+        if (bundled == 0) {
+            return R.string.edition_lite;
         }
-        return installed.isEmpty() ? null : installed.get(0);
+        return bundled == 1 ? R.string.edition_standard : R.string.edition_full;
     }
 
-    private void chooseModel() {
-        List<ModelPack> installed = models.store().installed();
-        CharSequence[] names = installed.stream().map(ModelPack::name).toArray(CharSequence[]::new);
+    private void chooseModel(ModelPack pack) {
+        if (!CaptionService.isRunning() && !models.state().busy()) {
+            preferences.edit().putString(CaptionSettings.MODEL_PACK, pack.id()).apply();
+            localStatus = 0;
+            updateStatus();
+        }
+    }
+
+    private void openReleasePage(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (ActivityNotFoundException error) {
+            showMessage(R.string.release_open_failed);
+        }
+    }
+
+    private void showMessage(int message) {
         new MaterialAlertDialogBuilder(this)
-                .setTitle(R.string.model_choose)
-                .setSingleChoiceItems(names, installed.indexOf(selectedModel(installed)), (dialog, index) -> {
-                    preferences.edit().putString(CaptionSettings.MODEL_PACK, installed.get(index).id()).apply();
-                    localStatus = 0;
-                    updateStatus();
-                    dialog.dismiss();
-                })
-                .setNegativeButton(android.R.string.cancel, null)
+                .setMessage(message)
+                .setPositiveButton(android.R.string.ok, null)
                 .show();
     }
 
@@ -129,7 +149,7 @@ public final class MainActivity extends AppCompatActivity {
         try {
             startActivityForResult(picker, REQUEST_MODEL);
         } catch (ActivityNotFoundException error) {
-            showStatus(R.string.model_picker_failed);
+            showMessage(R.string.model_picker_failed);
         }
     }
 
@@ -147,8 +167,8 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void startCaptions() {
-        if (selectedModel(models.store().installed()) == null || models.state().busy()) {
-            showStatus(R.string.model_required);
+        if (selectedModel() == null || models.state().busy()) {
+            screen.navigateTo(R.id.nav_models);
             return;
         }
         showStatus(0);
@@ -257,9 +277,9 @@ public final class MainActivity extends AppCompatActivity {
                     showStatus(R.string.projection_required);
                     return;
                 }
-                ModelPack selected = selectedModel(models.store().installed());
+                ModelPack selected = selectedModel();
                 if (selected == null || models.state().busy()) {
-                    showStatus(R.string.model_required);
+                    screen.navigateTo(R.id.nav_models);
                     return;
                 }
                 showStatus(0);
