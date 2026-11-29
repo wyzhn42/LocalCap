@@ -12,7 +12,6 @@ GitHub 托管的 Linux runner 可以编译并签署本项目的 APK。Git 推送
 | 版本号和递增的版本码 | 写入 `gradle.properties`。例如应用版本名 `0.1.0` 对应标签 `v0.1.0`。之后发版递增 `appVersionCode`。 |
 | 一份长期用于这个应用的 Android 正式签名 keystore | 每次安装升级需使用相同应用标识和兼容的签名证书。首个正式版本可由维护者创建密钥，并保存加密备份。 |
 | 当前仓库的 Actions Secrets | `ANDROID_KEYSTORE_BASE64` 为 keystore 文件内容的 Base64。另设 `ANDROID_KEYSTORE_PASSWORD`、`ANDROID_KEY_PASSWORD`。在当前仓库的 Settings → Secrets and variables → Actions 写入，避免将材料发送到聊天或提交进 Git。Secrets 单项上限为 48 KB，计算大小时使用 Base64 编码后的值。 |
-| 当前仓库的 Actions Variable | 设置 `ANDROID_KEY_ALIAS` 为 keystore 中用于签署 APK 的密钥别名。 |
 
 直接从 GitHub Release 下载 APK 的用户用的是你签署的证书。现有试用 APK 使用调试签名。若平板已安装试用包，首次改用正式签名时，Android 会要求先卸载同包名的试用包，届时应用内设置也会清除。后续正式版沿用同一正式签名，版本码持续递增，就可原地升级。保管好原始 keystore 和密码，GitHub 中的副本供构建使用。[Android 签名和升级](https://developer.android.com/studio/publish/app-signing)
 
@@ -23,7 +22,7 @@ keytool -genkeypair -storetype PKCS12 -keystore offline-captions-release.p12 \
   -alias offline-captions -keyalg RSA -keysize 2048 -validity 10000
 ```
 
-对 PKCS12 密钥可在两个密码 Secret 中填相同的密码，别名填 `offline-captions`。将 keystore 的 Base64 内容直接写入当前仓库的签名 Secret。
+对 PKCS12 密钥可在两个密码 Secret 中填相同的密码。发版工作流使用固定的密钥别名 `offline-captions`。将 keystore 的 Base64 内容直接写入当前仓库的签名 Secret。
 
 ## 当前仓库内的权限
 
@@ -49,5 +48,5 @@ keytool -genkeypair -storetype PKCS12 -keystore offline-captions-release.p12 \
 
 - [GitHub 标签过滤与触发](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushbranchestagsbranches-ignoretags-ignore)
 - [GitHub Actions 的 GITHUB_TOKEN 权限](https://docs.github.com/en/actions/tutorials/authenticate-with-github_token)
-- [仓库 Secrets 和变量](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets)
+- [仓库 Actions Secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets)
 - [GitHub CLI 创建 Release](https://cli.github.com/manual/gh_release_create)
