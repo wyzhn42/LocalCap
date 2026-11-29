@@ -29,6 +29,7 @@ import org.offlinecaptions.ui.overlay.CaptionOverlay;
 
 import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 public final class CaptionService extends Service {
     static final String ACTION_START = "org.offlinecaptions.START";
@@ -43,6 +44,7 @@ public final class CaptionService extends Service {
     private static int status = R.string.status_off;
 
     private final Handler main = new Handler(Looper.getMainLooper());
+    private final AtomicReference<CaptionUpdate> pendingCaption = new AtomicReference<>();
     private MediaProjection projection;
     private CaptionOverlay overlay;
     private Thread worker;
@@ -159,16 +161,9 @@ public final class CaptionService extends Service {
 
                     @Override
                     public void onCaption(CaptionUpdate update) {
-                        main.post(() -> {
-                            if (!stopping && overlay != null) {
-                                int message = switch (update.waitingState()) {
-                                    case WAITING_FOR_PLAYBACK -> R.string.wait_for_playback;
-                                    case LISTENING -> R.string.listening;
-                                    case NO_AUDIO -> R.string.no_audio;
-                                };
-                                overlay.update(update.text(), message);
-                            }
-                        });
+                        if (pendingCaption.getAndSet(update) == null) {
+                            main.post(CaptionService.this::renderPendingCaption);
+                        }
                     }
 
                     @Override
@@ -186,6 +181,19 @@ public final class CaptionService extends Service {
         worker = new Thread(transcriber, "playback-captions");
         worker.start();
         return START_NOT_STICKY;
+    }
+
+    private void renderPendingCaption() {
+        CaptionUpdate update = pendingCaption.getAndSet(null);
+        if (stopping || overlay == null || update == null) {
+            return;
+        }
+        int message = switch (update.waitingState()) {
+            case WAITING_FOR_PLAYBACK -> R.string.wait_for_playback;
+            case LISTENING -> R.string.listening;
+            case NO_AUDIO -> R.string.no_audio;
+        };
+        overlay.update(update.text(), message);
     }
 
     private void endSession(int message) {

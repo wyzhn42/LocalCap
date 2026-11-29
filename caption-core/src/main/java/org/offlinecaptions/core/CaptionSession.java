@@ -8,7 +8,6 @@ import java.util.function.LongSupplier;
 
 /** Converts a PCM stream into caption updates. The caller owns the source and recognizer. */
 public final class CaptionSession {
-    private static final long UPDATE_INTERVAL_MS = 200;
     private static final long IDLE_TIMEOUT_MS = 5_000;
     private static final int SIGNAL_THRESHOLD = 24;
 
@@ -24,7 +23,6 @@ public final class CaptionSession {
             throws IOException, InterruptedException {
         short[] samples = new short[chunkSamples];
         long lastAudio = elapsedMillis.getAsLong();
-        long lastUpdate = 0;
         long captionChangedAt = 0;
         String finalText = "";
         CaptionUpdate lastUpdateSent = new CaptionUpdate("", WaitingState.WAITING_FOR_PLAYBACK);
@@ -34,16 +32,16 @@ public final class CaptionSession {
                 Thread.sleep(10);
                 continue;
             }
+            if (audio.hasDiscontinuity()) {
+                recognizer.reset();
+                finalText = "";
+            }
             long now = elapsedMillis.getAsLong();
             boolean audible = hasSignal(samples, count);
             if (audible) {
                 lastAudio = now;
             }
             boolean endpoint = recognizer.accept(samples, count);
-            if (!endpoint && now - lastUpdate < UPDATE_INTERVAL_MS) {
-                continue;
-            }
-            lastUpdate = now;
 
             String partial = "";
             if (endpoint) {

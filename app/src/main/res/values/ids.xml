@@ -1,9 +1,15 @@
 <resources>
     <item name="bottom_navigation" type="id" />
     <item name="nav_captions" type="id" />
+    <item name="nav_files" type="id" />
     <item name="nav_models" type="id" />
     <item name="nav_settings" type="id" />
     <item name="caption_action" type="id" />
+    <item name="current_model_card" type="id" />
+    <item name="file_pick" type="id" />
+    <item name="file_input_folder" type="id" />
+    <item name="file_destination" type="id" />
+    <item name="file_generate_action" type="id" />
     <item name="model_download" type="id" />
     <item name="model_import" type="id" />
     <item name="check_updates" type="id" />

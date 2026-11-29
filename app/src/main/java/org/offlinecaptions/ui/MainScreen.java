@@ -29,6 +29,7 @@ import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.radiobutton.MaterialRadioButton;
 
 import org.offlinecaptions.R;
+import org.offlinecaptions.files.FileSubtitleService;
 import org.offlinecaptions.recognition.models.ModelLibrary;
 import org.offlinecaptions.recognition.models.ModelPack;
 import org.offlinecaptions.settings.CaptionSettings;
@@ -40,6 +41,8 @@ import java.util.List;
 import java.util.function.Consumer;
 
 public final class MainScreen {
+    public record FileActions(Runnable pickFiles, Runnable pickInputFolder, Runnable pickOutputFolder,
+                              Runnable generate, Runnable cancel) {}
     private static final int ON_SURFACE = com.google.android.material.R.attr.colorOnSurface;
     private static final int ON_VARIANT = com.google.android.material.R.attr.colorOnSurfaceVariant;
     private static final int PRIMARY = androidx.appcompat.R.attr.colorPrimary;
@@ -49,10 +52,12 @@ public final class MainScreen {
     private final BottomNavigationView navigation;
     private final ScrollView captionsPage;
     private final ScrollView modelsPage;
+    private final ScrollView filesPage;
     private final ScrollView settingsPage;
+    private final FileSubtitlePage fileSubtitles;
     private final TextView status;
     private final MaterialButton actionButton;
-    private final MaterialButton currentModel;
+    private final StatusCard currentModel;
     private final LinearLayout modelList;
     private final TextView modelEmpty;
     private final TextView modelStatus;
@@ -67,7 +72,7 @@ public final class MainScreen {
 
     public MainScreen(Context context, SharedPreferences settings, Runnable onAction,
                       Runnable onImport, Runnable onDownload, Runnable onUpdate,
-                      Consumer<ModelPack> onSelect, String version, int edition) {
+                      Consumer<ModelPack> onSelect, FileActions fileActions, String version, int edition) {
         this.context = context;
         this.settings = settings;
         this.onSelect = onSelect;
@@ -79,8 +84,9 @@ public final class MainScreen {
         navigation.setId(R.id.bottom_navigation);
         Menu menu = navigation.getMenu();
         menu.add(Menu.NONE, R.id.nav_captions, 0, R.string.tab_captions).setIcon(R.drawable.ic_tab_captions);
-        menu.add(Menu.NONE, R.id.nav_models, 1, R.string.tab_models).setIcon(R.drawable.ic_tab_models);
-        menu.add(Menu.NONE, R.id.nav_settings, 2, R.string.tab_settings).setIcon(R.drawable.ic_tab_settings);
+        menu.add(Menu.NONE, R.id.nav_files, 1, R.string.tab_files).setIcon(R.drawable.ic_tab_files);
+        menu.add(Menu.NONE, R.id.nav_models, 2, R.string.tab_models).setIcon(R.drawable.ic_tab_models);
+        menu.add(Menu.NONE, R.id.nav_settings, 3, R.string.tab_settings).setIcon(R.drawable.ic_tab_settings);
         navigation.setLabelVisibilityMode(BottomNavigationView.LABEL_VISIBILITY_LABELED);
         root.addView(navigation, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -102,8 +108,12 @@ public final class MainScreen {
         actionButton = button(R.string.start, false, onAction);
         actionButton.setId(R.id.caption_action);
         add(session, actionButton, 12);
-        currentModel = button(0, true, () -> navigateTo(R.id.nav_models));
+        currentModel = new StatusCard(context, R.string.current_model, () -> navigateTo(R.id.nav_models));
+        currentModel.setId(R.id.current_model_card);
         add(captions, currentModel, 12);
+
+        fileSubtitles = new FileSubtitlePage(context, fileActions);
+        filesPage = page(pages, fileSubtitles);
 
         LinearLayout models = column(24);
         modelsPage = page(pages, models);
@@ -189,6 +199,7 @@ public final class MainScreen {
 
     private void showPage(int tab) {
         captionsPage.setVisibility(tab == R.id.nav_captions ? View.VISIBLE : View.GONE);
+        filesPage.setVisibility(tab == R.id.nav_files ? View.VISIBLE : View.GONE);
         modelsPage.setVisibility(tab == R.id.nav_models ? View.VISIBLE : View.GONE);
         settingsPage.setVisibility(tab == R.id.nav_settings ? View.VISIBLE : View.GONE);
     }
@@ -206,8 +217,13 @@ public final class MainScreen {
                 : com.google.android.material.R.attr.colorOnPrimary));
         currentModel.setVisibility(selected == null ? View.GONE : View.VISIBLE);
         if (selected != null) {
-            currentModel.setText(context.getString(R.string.current_model, modelName(selected)));
+            currentModel.setValue(modelName(selected));
         }
+    }
+
+    public void renderFiles(List<String> inputs, String source, String destination, FileSubtitleService.State batch,
+                            int action, int notice, int scanMessage) {
+        fileSubtitles.render(inputs, source, destination, batch, action, notice, scanMessage);
     }
 
     public void renderModels(List<ModelLibrary.Option> options, ModelPack selected, boolean canChange,

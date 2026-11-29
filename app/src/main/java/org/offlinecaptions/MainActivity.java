@@ -2,6 +2,7 @@ package org.offlinecaptions;
 
 import android.Manifest;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -10,28 +11,43 @@ import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.CancellationSignal;
+import android.os.OperationCanceledException;
+import android.provider.DocumentsContract;
 import android.provider.Settings;
+import android.util.Log;
 
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.google.android.material.color.DynamicColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 
+import org.offlinecaptions.files.FileSubtitleService;
+import org.offlinecaptions.files.FileSubtitleService.Input;
+import org.offlinecaptions.files.FolderVideos;
 import org.offlinecaptions.recognition.models.ModelLibrary;
 import org.offlinecaptions.recognition.models.ModelPack;
 import org.offlinecaptions.settings.CaptionSettings;
 import org.offlinecaptions.settings.ModelImports;
 import org.offlinecaptions.ui.MainScreen;
 
+import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.stream.Collectors;
 
 public final class MainActivity extends AppCompatActivity {
+    public static final String EXTRA_OPEN_FILES = "open_files";
     private static final int REQUEST_OVERLAY = 1;
     private static final int REQUEST_PERMISSIONS = 2;
     private static final int REQUEST_PROJECTION = 3;
     private static final int REQUEST_APP_SETTINGS = 4;
     private static final int REQUEST_MODEL = 5;
+    private static final int REQUEST_FILES = 6;
+    private static final int REQUEST_FILE_FOLDER = 7;
+    private static final int REQUEST_INPUT_FOLDER = 8;
     private static final String RELEASE_PAGE = "https://github.com/wyzhn42/TonSentence-Subtitle/releases/latest";
     private static final String ASKED_AUDIO = "asked_audio";
     private static final String ASKED_NOTIFICATIONS = "asked_notifications";
@@ -41,10 +57,19 @@ public final class MainActivity extends AppCompatActivity {
         updateStatus();
     };
     private final Runnable modelListener = this::updateStatus;
+    private final Runnable fileListener = this::updateStatus;
     private ModelImports models;
     private SharedPreferences preferences;
     private MainScreen screen;
     private int localStatus;
+    private List<Input> selectedFiles = Collections.emptyList();
+    private List<String> filePaths = Collections.emptyList();
+    private Uri inputFolder;
+    private String inputName = "";
+    private CancellationSignal inputScan;
+    private int scanMessage;
+    private Uri outputFolder;
+    private String outputName = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -53,16 +78,36 @@ public final class MainActivity extends AppCompatActivity {
         preferences = CaptionSettings.preferences(this);
         if (savedInstanceState != null) {
             localStatus = savedInstanceState.getInt("local_status");
+            inputFolder = savedInstanceState.getParcelable("input_folder");
+            inputName = savedInstanceState.getString("input_name", "");
+            outputFolder = savedInstanceState.getParcelable("output_folder");
+            outputName = savedInstanceState.getString("output_name", "");
+            ArrayList<Uri> fileUris = savedInstanceState.getParcelableArrayList("file_uris");
+            ArrayList<String> fileNames = savedInstanceState.getStringArrayList("file_names");
+            if (inputFolder == null && fileUris != null && fileNames != null) {
+                List<Input> restored = new ArrayList<>();
+                for (int index = 0; index < fileUris.size(); index++) {
+                    restored.add(new Input(fileUris.get(index), fileNames.get(index)));
+                }
+                setSelectedFiles(restored);
+            }
         }
         models = ModelImports.get(this);
         screen = new MainScreen(this, preferences, this::toggleCaptions, this::importModel,
                 () -> openReleasePage(RELEASE_PAGE + "#assets"), () -> openReleasePage(RELEASE_PAGE),
-                this::chooseModel, BuildConfig.VERSION_NAME, edition());
+                this::chooseModel, new MainScreen.FileActions(this::pickFiles, this::pickInputFolder,
+                        this::pickOutputFolder, this::generateFiles, () -> FileSubtitleService.cancel(this)),
+                BuildConfig.VERSION_NAME, edition());
         setContentView(screen.view());
         if (savedInstanceState != null) {
             screen.navigateTo(savedInstanceState.getInt("selected_tab", R.id.nav_captions));
         }
-        updateStatus();
+        openFilesFromNotification(getIntent());
+        if (inputFolder != null) {
+            scanInputFolder(inputFolder);
+        } else {
+            updateStatus();
+        }
     }
 
     @Override
@@ -70,6 +115,7 @@ public final class MainActivity extends AppCompatActivity {
         super.onStart();
         CaptionService.addStatusListener(statusListener);
         models.addListener(modelListener);
+        FileSubtitleService.addListener(fileListener);
         updateStatus();
     }
 
@@ -77,6 +123,7 @@ public final class MainActivity extends AppCompatActivity {
     protected void onStop() {
         CaptionService.removeStatusListener(statusListener);
         models.removeListener(modelListener);
+        FileSubtitleService.removeListener(fileListener);
         super.onStop();
     }
 
@@ -85,6 +132,38 @@ public final class MainActivity extends AppCompatActivity {
         super.onSaveInstanceState(state);
         state.putInt("local_status", localStatus);
         state.putInt("selected_tab", screen.currentTab());
+        state.putParcelable("input_folder", inputFolder);
+        state.putString("input_name", inputName);
+        if (inputFolder == null) {
+            ArrayList<Uri> fileUris = new ArrayList<>();
+            ArrayList<String> fileNames = new ArrayList<>();
+            for (Input file : selectedFiles) {
+                fileUris.add(file.uri());
+                fileNames.add(file.name());
+            }
+            state.putParcelableArrayList("file_uris", fileUris);
+            state.putStringArrayList("file_names", fileNames);
+        }
+        state.putParcelable("output_folder", outputFolder);
+        state.putString("output_name", outputName);
+    }
+
+    @Override
+    protected void onDestroy() {
+        cancelInputScan();
+        super.onDestroy();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        openFilesFromNotification(intent);
+    }
+
+    private void openFilesFromNotification(Intent intent) {
+        if (intent.getBooleanExtra(EXTRA_OPEN_FILES, false)) {
+            screen.navigateTo(R.id.nav_files);
+        }
     }
 
     private void updateStatus() {
@@ -92,7 +171,9 @@ public final class MainActivity extends AppCompatActivity {
         boolean openSettings = !running && localStatus == R.string.audio_required && audioPermanentlyDenied();
         ModelPack selected = selectedModel();
         ModelImports.State modelState = models.state();
+        FileSubtitleService.State fileState = FileSubtitleService.state();
         int action = running ? R.string.stop
+                : fileState.active() ? R.string.file_view
                 : modelState.busy() ? R.string.model_view_progress
                 : selected == null ? R.string.model_add
                 : openSettings ? R.string.audio_settings : R.string.start;
@@ -100,12 +181,24 @@ public final class MainActivity extends AppCompatActivity {
         if (!running && message == R.string.status_off && selected == null) {
             message = R.string.model_required;
         }
+        if (!running && fileState.active()) {
+            message = R.string.file_running;
+        }
         screen.renderCaption(message, action, running, selected);
         CharSequence modelMessage = modelState.busy()
                 ? getString(R.string.model_import_progress, modelState.percent())
                 : running ? getString(R.string.model_stop_to_change)
+                : fileState.active() ? getString(R.string.file_model_busy)
                 : modelState.message() != 0 ? getString(modelState.message()) : "";
-        screen.renderModels(models.library().options(), selected, !running && !modelState.busy(), modelMessage);
+        screen.renderModels(models.library().options(), selected,
+                !running && !modelState.busy() && !fileState.active(), modelMessage);
+        int fileAction = running ? R.string.file_view_live
+                : modelState.busy() ? R.string.model_view_progress
+                : selected == null ? R.string.model_add
+                : selectedFiles.isEmpty() || outputFolder == null ? 0 : R.string.file_generate;
+        int fileNotice = fileState.message() != 0 ? fileState.message()
+                : !fileState.active() && running ? R.string.file_stop_live : 0;
+        screen.renderFiles(filePaths, inputName, outputName, fileState, fileAction, fileNotice, scanMessage);
     }
 
     private ModelPack selectedModel() {
@@ -121,7 +214,7 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void chooseModel(ModelPack pack) {
-        if (!CaptionService.isRunning() && !models.state().busy()) {
+        if (!CaptionService.isRunning() && !models.state().busy() && !FileSubtitleService.state().active()) {
             preferences.edit().putString(CaptionSettings.MODEL_PACK, pack.id()).apply();
             localStatus = 0;
             updateStatus();
@@ -156,8 +249,127 @@ public final class MainActivity extends AppCompatActivity {
     private void toggleCaptions() {
         if (CaptionService.isRunning()) {
             stopService(new Intent(this, CaptionService.class));
+        } else if (FileSubtitleService.state().active()) {
+            screen.navigateTo(R.id.nav_files);
         } else {
             startCaptions();
+        }
+    }
+
+    private void pickFiles() {
+        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                .putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"video/*", "audio/*"})
+                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        openFilePicker(picker, REQUEST_FILES);
+    }
+
+    private void pickOutputFolder() {
+        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+        openFilePicker(picker, REQUEST_FILE_FOLDER);
+    }
+
+    private void pickInputFolder() {
+        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        openFilePicker(picker, REQUEST_INPUT_FOLDER);
+    }
+
+    private void openFilePicker(Intent picker, int request) {
+        try {
+            startActivityForResult(picker, request);
+        } catch (ActivityNotFoundException error) {
+            showMessage(R.string.model_picker_failed);
+        }
+    }
+
+    private void generateFiles() {
+        ModelPack model = selectedModel();
+        if (CaptionService.isRunning()) {
+            screen.navigateTo(R.id.nav_captions);
+        } else if (model == null || models.state().busy()) {
+            screen.navigateTo(R.id.nav_models);
+        } else if (!selectedFiles.isEmpty() && outputFolder != null) {
+            FileSubtitleService.start(this, selectedFiles, inputFolder, outputFolder, model);
+        }
+    }
+
+    private void receiveFiles(Intent data) {
+        LinkedHashSet<Uri> selected = new LinkedHashSet<>();
+        ClipData clips = data.getClipData();
+        if (clips != null) {
+            for (int index = 0; index < clips.getItemCount(); index++) {
+                Uri uri = clips.getItemAt(index).getUri();
+                if (uri != null) {
+                    selected.add(uri);
+                }
+            }
+        }
+        if (data.getData() != null) {
+            selected.add(data.getData());
+        }
+        if (!selected.isEmpty()) {
+            cancelInputScan();
+            inputFolder = null;
+            inputName = "";
+            scanMessage = 0;
+            List<Input> files = new ArrayList<>();
+            for (Uri uri : selected) {
+                String name = FileSubtitleService.documentName(this, uri,
+                        getString(R.string.file_default_name, files.size() + 1));
+                files.add(new Input(uri, name));
+            }
+            setSelectedFiles(files);
+            FileSubtitleService.clearCompleted();
+            updateStatus();
+        }
+    }
+
+    private void setSelectedFiles(List<Input> files) {
+        selectedFiles = files;
+        filePaths = files.stream().map(Input::displayPath).collect(Collectors.toList());
+    }
+
+    private void scanInputFolder(Uri tree) {
+        cancelInputScan();
+        inputFolder = tree;
+        setSelectedFiles(Collections.emptyList());
+        scanMessage = R.string.file_scanning;
+        CancellationSignal scan = new CancellationSignal();
+        inputScan = scan;
+        updateStatus();
+        new Thread(() -> {
+            try {
+                Uri root = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
+                String name = FileSubtitleService.documentName(this, root, getString(R.string.file_folder_selected));
+                List<Input> videos = FolderVideos.scan(getContentResolver(), tree, scan);
+                int message = videos.isEmpty() ? R.string.file_input_empty : 0;
+                runOnUiThread(() -> finishInputScan(scan, name, videos, message));
+            } catch (OperationCanceledException ignored) {
+                // A new source or a recreated activity owns the next scan.
+            } catch (IOException | RuntimeException error) {
+                Log.w("TonSentenceFiles", "Could not scan the selected folder", error);
+                runOnUiThread(() -> finishInputScan(scan, inputName, Collections.emptyList(), R.string.file_scan_failed));
+            }
+        }, "file-folder-scan").start();
+    }
+
+    private void finishInputScan(CancellationSignal scan, String name, List<Input> files, int message) {
+        if (inputScan == scan) {
+            inputScan = null;
+            inputName = name;
+            scanMessage = message;
+            setSelectedFiles(files);
+            updateStatus();
+        }
+    }
+
+    private void cancelInputScan() {
+        if (inputScan != null) {
+            inputScan.cancel();
+            inputScan = null;
         }
     }
 
@@ -253,6 +465,28 @@ public final class MainActivity extends AppCompatActivity {
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         switch (request) {
+            case REQUEST_INPUT_FOLDER:
+                if (result == RESULT_OK && data != null && data.getData() != null) {
+                    inputName = getString(R.string.file_folder_selected);
+                    FileSubtitleService.clearCompleted();
+                    scanInputFolder(data.getData());
+                }
+                break;
+            case REQUEST_FILES:
+                if (result == RESULT_OK && data != null) {
+                    receiveFiles(data);
+                }
+                break;
+            case REQUEST_FILE_FOLDER:
+                if (result == RESULT_OK && data != null && data.getData() != null) {
+                    outputFolder = data.getData();
+                    Uri folderDocument = DocumentsContract.buildDocumentUriUsingTree(outputFolder,
+                            DocumentsContract.getTreeDocumentId(outputFolder));
+                    outputName = FileSubtitleService.documentName(this, folderDocument,
+                            getString(R.string.file_folder_selected));
+                    updateStatus();
+                }
+                break;
             case REQUEST_MODEL:
                 if (result == RESULT_OK && data != null && data.getData() != null) {
                     models.start(data.getData());
@@ -278,6 +512,10 @@ public final class MainActivity extends AppCompatActivity {
                     return;
                 }
                 ModelPack selected = selectedModel();
+                if (FileSubtitleService.state().active()) {
+                    screen.navigateTo(R.id.nav_files);
+                    return;
+                }
                 if (selected == null || models.state().busy()) {
                     screen.navigateTo(R.id.nav_models);
                     return;

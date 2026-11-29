@@ -33,14 +33,15 @@ keytool -genkeypair -storetype PKCS12 -keystore offline-captions-release.p12 \
 ## 发版步骤
 
 1. 确认版本、测试及工作流已经提交，并把提交推到当前仓库。
-2. 将该提交标记为新版本并推送该标签。以下命令对应 `appVersionName=0.1.3`。
+2. 从发版提交读取 `appVersionName`，确认相应标签尚未使用，再创建并推送。
 
    ```sh
-   git tag -a v0.1.3 -m "TonSentence 0.1.3"
-   git push origin v0.1.3
+   release_version=$(sed -n 's/^appVersionName=//p' gradle.properties)
+   git tag -a "v$release_version" -m "TonSentence $release_version"
+   git push origin "refs/tags/v$release_version"
    ```
 
-3. 到 Actions 查看构建，到 Releases 查看 `TonSentence-v0.1.3-Lite.apk`、`TonSentence-v0.1.3-Standard.apk`、`TonSentence-v0.1.3-Full.apk`、独立模型 ZIP 和对应的 `.sha256` 文件。失败时先确认该标签是否已经有 Release 或草稿，检查日志后再重跑。工作流的创建操作会拒绝覆盖已有 Release。
+3. 到 Actions 查看构建，到 Releases 核对 Lite、Standard、Full APK、独立模型 ZIP 和对应的 `.sha256` 文件。失败时先确认该标签是否已经有 Release 或草稿，检查日志后再重跑。工作流的创建操作会拒绝覆盖已有 Release。
 
 编译采用 Gradle Wrapper、Temurin 17、版本目录指定的 Android SDK 和 Build Tools。基础 APK 编译无需访问模型下载地址。Standard 包含 Whisper，Full 包含目录中全部模型。向目录添加模型时，确认 Full 签名后仍低于 GitHub Release 的 2 GiB 单文件上限。发版后核对签名证书，确保用户可以覆盖安装。
 

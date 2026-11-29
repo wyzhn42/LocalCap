@@ -11,6 +11,7 @@ import com.k2fsa.sherpa.onnx.OfflineWhisperModelConfig;
 import com.k2fsa.sherpa.onnx.OnlineModelConfig;
 import com.k2fsa.sherpa.onnx.OnlineRecognizer;
 import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig;
+import com.k2fsa.sherpa.onnx.OnlineRecognizerResult;
 import com.k2fsa.sherpa.onnx.OnlineStream;
 import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig;
 
@@ -30,7 +31,7 @@ public final class SherpaSpeechRecognizer implements SpeechRecognizer {
     private static final Pattern SOUND_CUE = Pattern.compile("^(?:\\s*[\\[(][^\\]\\)]*[\\])])+\\s*$");
 
     private final OnlineRecognizer online;
-    private final OnlineStream onlineStream;
+    private OnlineStream onlineStream;
     private final OfflineRecognizer finalizer;
     private final boolean promptEnglish;
     private final int sampleRate;
@@ -38,6 +39,9 @@ public final class SherpaSpeechRecognizer implements SpeechRecognizer {
     private float[] normalized = new float[0];
     private int samplesWritten;
     private double squareSum;
+    private String cachedPartial;
+
+    public record TimedText(String text, float firstTokenSeconds, float lastTokenSeconds) {}
 
     private SherpaSpeechRecognizer(Path directory, String engine, int sampleRate) {
         this.sampleRate = sampleRate;
@@ -86,41 +90,88 @@ public final class SherpaSpeechRecognizer implements SpeechRecognizer {
         }
         samplesWritten += count;
         onlineStream.acceptWaveform(normalized, sampleRate);
+        boolean decoded = decodeReady();
+        return (decoded && online.isEndpoint(onlineStream)) || samplesWritten >= MAX_SECONDS * sampleRate;
+    }
+
+    private boolean decodeReady() {
+        boolean decoded = false;
         while (online.isReady(onlineStream)) {
             online.decode(onlineStream);
+            cachedPartial = null;
+            decoded = true;
         }
-        return online.isEndpoint(onlineStream) || samplesWritten >= MAX_SECONDS * sampleRate;
+        return decoded;
     }
 
     @Override
     public String partialText() {
-        return online.getResult(onlineStream).getText().trim();
+        if (cachedPartial == null) {
+            cachedPartial = online.getResult(onlineStream).getText().trim();
+        }
+        return cachedPartial;
     }
 
     @Override
     public String completedText() {
-        String partial = partialText();
         try {
-            if (finalizer == null || samplesWritten < sampleRate * 4 / 5 || squareSum / samplesWritten < MIN_MEAN_SQUARE
-                    || Thread.currentThread().isInterrupted()) {
-                return partial;
-            }
-            OfflineStream stream = finalizer.createStream();
-            try {
-                if (promptEnglish) {
-                    stream.setOption("language", "English");
-                }
-                stream.acceptWaveform(Arrays.copyOf(phrase, samplesWritten), sampleRate);
-                finalizer.decode(stream);
-                String refined = finalizer.getResult(stream).getText().trim();
-                return usefulRefinement(refined) ? refined : partial;
-            } finally {
-                stream.release();
-            }
+            return refine(partialText());
         } finally {
-            samplesWritten = 0;
-            squareSum = 0;
+            clearPhrase();
             online.reset(onlineStream);
+        }
+    }
+
+    /** Finalizes a file segment and starts a stream with a fresh timestamp origin. */
+    public TimedText completeFileSegment() {
+        if (samplesWritten == 0) {
+            return new TimedText("", Float.NaN, Float.NaN);
+        }
+        try {
+            // Give the streaming encoder enough frames to consume a short trailing chunk.
+            onlineStream.acceptWaveform(new float[sampleRate], sampleRate);
+            onlineStream.inputFinished();
+            decodeReady();
+            OnlineRecognizerResult result = online.getResult(onlineStream);
+            float[] timestamps = result.getTimestamps();
+            return new TimedText(refine(result.getText().trim()),
+                    timestamps.length == 0 ? Float.NaN : timestamps[0],
+                    timestamps.length == 0 ? Float.NaN : timestamps[timestamps.length - 1]);
+        } finally {
+            reset();
+        }
+    }
+
+    @Override
+    public void reset() {
+        OnlineStream next = online.createStream("");
+        onlineStream.release();
+        onlineStream = next;
+        clearPhrase();
+    }
+
+    private void clearPhrase() {
+        samplesWritten = 0;
+        squareSum = 0;
+        cachedPartial = null;
+    }
+
+    private String refine(String partial) {
+        if (finalizer == null || samplesWritten < sampleRate * 4 / 5 || squareSum / samplesWritten < MIN_MEAN_SQUARE
+                || Thread.currentThread().isInterrupted()) {
+            return partial;
+        }
+        OfflineStream stream = finalizer.createStream();
+        try {
+            if (promptEnglish) {
+                stream.setOption("language", "English");
+            }
+            stream.acceptWaveform(Arrays.copyOf(phrase, samplesWritten), sampleRate);
+            finalizer.decode(stream);
+            String refined = finalizer.getResult(stream).getText().trim();
+            return usefulRefinement(refined) ? refined : partial;
+        } finally {
+            stream.release();
         }
     }
 

@@ -2,7 +2,7 @@
   {
     "id": "whisper-en-v1",
     "engine": "whisper",
-    "name": "轻量 · Zipformer + Whisper",
+    "name": "Zipformer + Whisper",
     "license": "docs/model-licenses/whisper-en.txt",
     "assets": [
       {
@@ -52,7 +52,7 @@
   {
     "id": "nemotron-en-v1",
     "engine": "nemotron",
-    "name": "实时 · Nemotron 英语",
+    "name": "Nemotron",
     "license": "docs/model-licenses/nemotron-en.txt",
     "assets": [
       {
@@ -85,7 +85,7 @@
   {
     "id": "qwen-asr-v1",
     "engine": "qwen",
-    "name": "媒体 · Zipformer + Qwen",
+    "name": "Zipformer + Qwen",
     "license": "docs/model-licenses/qwen-en.txt",
     "assets": [
       {

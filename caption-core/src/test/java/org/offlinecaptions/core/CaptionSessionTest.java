@@ -20,9 +20,8 @@ public class CaptionSessionTest {
                 new CaptionUpdate("", NO_AUDIO)), process(
                 new Frame(50, false, false, ""),
                 new Frame(200, true, false, " welcome "),
-                new Frame(300, true, false, "throttled"),
-                new Frame(400, true, false, "welcome"),
-                new Frame(500, true, true, "welcome to the test"),
+                new Frame(220, true, false, "welcome"),
+                new Frame(240, true, true, "welcome to the test"),
                 new Frame(700, false, false, ""),
                 new Frame(5500, false, false, "")));
     }
@@ -49,6 +48,21 @@ public class CaptionSessionTest {
                 new Frame(5200, true, false, "")));
     }
 
+    @Test
+    public void clearsOldCaptionAndResetsRecognizerAfterDroppedAudio() {
+        ScriptedAudio stream = new ScriptedAudio(new Frame[] {
+                new Frame(200, true, true, "before the gap"),
+                new Frame(400, true, false, "", true),
+                new Frame(420, true, false, "after the gap")
+        });
+        CaptionSession session = new CaptionSession(320, stream::elapsedMillis);
+        List<CaptionUpdate> updates = new ArrayList<>();
+        assertThrows(EOFException.class, () -> session.run(stream, stream, updates::add));
+        assertEquals(1, stream.resets);
+        assertEquals(List.of(new CaptionUpdate("before the gap", LISTENING),
+                new CaptionUpdate("", LISTENING), new CaptionUpdate("after the gap", LISTENING)), updates);
+    }
+
     private static List<CaptionUpdate> process(Frame... frames) {
         ScriptedAudio stream = new ScriptedAudio(frames);
         CaptionSession session = new CaptionSession(1600, stream::elapsedMillis);
@@ -57,11 +71,16 @@ public class CaptionSessionTest {
         return updates;
     }
 
-    private record Frame(long at, boolean audible, boolean completed, String text) {}
+    private record Frame(long at, boolean audible, boolean completed, String text, boolean gap) {
+        Frame(long at, boolean audible, boolean completed, String text) {
+            this(at, audible, completed, text, false);
+        }
+    }
 
     private static final class ScriptedAudio implements PcmSource, SpeechRecognizer {
         private final Frame[] frames;
         private int index = -1;
+        private int resets;
 
         private ScriptedAudio(Frame[] frames) {
             this.frames = frames;
@@ -94,6 +113,16 @@ public class CaptionSessionTest {
         @Override
         public String partialText() {
             return frames[index].text();
+        }
+
+        @Override
+        public void reset() {
+            resets++;
+        }
+
+        @Override
+        public boolean hasDiscontinuity() {
+            return frames[index].gap();
         }
 
         @Override

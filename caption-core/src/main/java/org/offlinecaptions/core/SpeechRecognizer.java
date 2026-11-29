@@ -11,6 +11,8 @@ public interface SpeechRecognizer extends AutoCloseable {
 
     String partialText() throws IOException;
 
+    void reset();
+
     @Override
     void close();
 }

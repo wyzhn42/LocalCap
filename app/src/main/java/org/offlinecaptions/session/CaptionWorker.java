@@ -22,7 +22,9 @@ import java.io.IOException;
 public final class CaptionWorker implements Runnable {
     private static final String TAG = "OfflineCaptions";
     private static final int SAMPLE_RATE = 16_000;
-    private static final int CHUNK_SAMPLES = SAMPLE_RATE / 10;
+    private static final int CHUNK_SAMPLES = SAMPLE_RATE / 50;
+    private static final int STREAMING_QUEUE_MS = 400;
+    private static final int TWO_PASS_QUEUE_MS = 6_000;
 
     public enum Failure { MODEL, MODEL_SPACE, ENGINE, CAPTURE, AUDIO_PERMISSION }
 
@@ -50,13 +52,16 @@ public final class CaptionWorker implements Runnable {
     @Override
     public void run() {
         Failure failure = Failure.MODEL;
-        try (SpeechRecognizer recognizer = SherpaSpeechRecognizer.open(library.prepare(pack), pack.engine(), SAMPLE_RATE)) {
+        try (var slot = RecognitionSlot.acquire();
+             SpeechRecognizer recognizer = SherpaSpeechRecognizer.open(library.prepare(pack), pack.engine(), SAMPLE_RATE)) {
             if (Thread.currentThread().isInterrupted()) {
                 return;
             }
             failure = Failure.CAPTURE;
+            // Two-pass engines run sentence refinement on this worker.
+            int queueMillis = pack.engine().equals("nemotron") ? STREAMING_QUEUE_MS : TWO_PASS_QUEUE_MS;
             try (PcmSource audio = AndroidPlaybackSource.open(
-                    context, projection, SAMPLE_RATE, CHUNK_SAMPLES)) {
+                    context, projection, SAMPLE_RATE, CHUNK_SAMPLES, queueMillis)) {
                 listener.onReady();
                 new CaptionSession(CHUNK_SAMPLES, SystemClock::elapsedRealtime)
                         .run(audio, recognizer, listener::onCaption);

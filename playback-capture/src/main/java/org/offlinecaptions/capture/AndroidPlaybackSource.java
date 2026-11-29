@@ -9,6 +9,8 @@ import android.media.AudioPlaybackCaptureConfiguration;
 import android.media.AudioRecord;
 import android.media.projection.MediaProjection;
 import android.os.Process;
+import android.os.SystemClock;
+import android.util.Log;
 
 import org.offlinecaptions.core.PcmSource;
 
@@ -18,23 +20,29 @@ import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 public final class AndroidPlaybackSource implements PcmSource {
+    private record Packet(short[] samples, long sequence, long queuedAt) {}
+
     private final AudioRecord audio;
-    private final ArrayBlockingQueue<short[]> frames;
+    private final ArrayBlockingQueue<Packet> frames;
     private final Thread reader;
     private volatile boolean closed;
     private volatile IOException failure;
     private short[] pendingFrame;
     private int pendingOffset;
+    private long expectedSequence;
+    private long droppedPackets;
+    private long maxQueueMillis;
+    private boolean discontinuity;
 
-    private AndroidPlaybackSource(AudioRecord audio, int chunkSamples) {
+    private AndroidPlaybackSource(AudioRecord audio, int sampleRate, int chunkSamples, int queueMillis) {
         this.audio = audio;
-        frames = new ArrayBlockingQueue<>(60);
+        frames = new ArrayBlockingQueue<>(Math.max(1, sampleRate * queueMillis / (1000 * chunkSamples)));
         reader = new Thread(() -> record(chunkSamples), "playback-audio");
         reader.start();
     }
 
     public static AndroidPlaybackSource open(Context context, MediaProjection projection,
-            int sampleRate, int chunkSamples) throws IOException {
+            int sampleRate, int chunkSamples, int queueMillis) throws IOException {
         if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             throw new SecurityException("Playback capture permission was revoked");
         }
@@ -63,7 +71,7 @@ public final class AndroidPlaybackSource implements PcmSource {
             if (audio.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
                 throw new IOException("Playback capture did not enter recording state");
             }
-            return new AndroidPlaybackSource(audio, chunkSamples);
+            return new AndroidPlaybackSource(audio, sampleRate, chunkSamples, queueMillis);
         } catch (IOException | RuntimeException error) {
             audio.release();
             throw error;
@@ -72,12 +80,21 @@ public final class AndroidPlaybackSource implements PcmSource {
 
     @Override
     public int read(short[] samples) throws IOException {
+        discontinuity = false;
         if (failure != null) {
             throw failure;
         }
         if (pendingFrame == null) {
             try {
-                pendingFrame = frames.poll(100, TimeUnit.MILLISECONDS);
+                Packet packet = frames.poll(100, TimeUnit.MILLISECONDS);
+                if (packet != null) {
+                    maxQueueMillis = Math.max(maxQueueMillis, SystemClock.elapsedRealtime() - packet.queuedAt());
+                    long missed = packet.sequence() - expectedSequence;
+                    discontinuity = missed > 0;
+                    droppedPackets += missed;
+                    expectedSequence = packet.sequence() + 1;
+                    pendingFrame = packet.samples();
+                }
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
                 return 0;
@@ -96,6 +113,11 @@ public final class AndroidPlaybackSource implements PcmSource {
         return count;
     }
 
+    @Override
+    public boolean hasDiscontinuity() {
+        return discontinuity;
+    }
+
     private void record(int chunkSamples) {
         try {
             try {
@@ -103,6 +125,7 @@ public final class AndroidPlaybackSource implements PcmSource {
             } catch (SecurityException ignored) {
                 // The queue still decouples audio reads from inference at normal priority.
             }
+            long sequence = 0;
             while (!closed) {
                 short[] frame = new short[chunkSamples];
                 int count = audio.read(frame, 0, frame.length, AudioRecord.READ_BLOCKING);
@@ -116,7 +139,8 @@ public final class AndroidPlaybackSource implements PcmSource {
                     Thread.sleep(10);
                     continue;
                 }
-                short[] packet = count == frame.length ? frame : Arrays.copyOf(frame, count);
+                short[] samples = count == frame.length ? frame : Arrays.copyOf(frame, count);
+                Packet packet = new Packet(samples, sequence++, SystemClock.elapsedRealtime());
                 if (!frames.offer(packet)) {
                     // Prefer current playback if the device cannot decode the backlog in time.
                     frames.poll();
@@ -150,5 +174,6 @@ public final class AndroidPlaybackSource implements PcmSource {
         }
         reader.interrupt();
         frames.clear();
+        Log.d("TonSentenceAudio", "Max queue wait " + maxQueueMillis + " ms, skipped packets " + droppedPackets);
     }
 }
