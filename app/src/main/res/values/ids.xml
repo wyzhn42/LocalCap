@@ -19,4 +19,5 @@
     <item name="overlay_lines_slider" type="id" />
     <item name="show_stop_switch" type="id" />
     <item name="caption_preview" type="id" />
+    <item name="file_model" type="id" />
 </resources>

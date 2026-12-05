@@ -4,7 +4,6 @@ import static org.offlinecaptions.ui.Views.dp;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.text.TextUtils;
@@ -15,15 +14,18 @@ import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.SeekBar;
 import android.widget.TextView;
 
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
+import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
+import com.google.android.material.bottomsheet.BottomSheetDialog;
+import com.google.android.material.navigation.NavigationBarView;
+import com.google.android.material.navigationrail.NavigationRailView;
+import com.google.android.material.slider.Slider;
 import com.google.android.material.button.MaterialButton;
-import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.radiobutton.MaterialRadioButton;
@@ -42,22 +44,28 @@ import java.util.function.Consumer;
 
 public final class MainScreen {
     public record FileActions(Runnable pickFiles, Runnable pickInputFolder, Runnable pickOutputFolder,
-                              Runnable generate, Runnable cancel) {}
+                              Runnable generate, Runnable cancel, Runnable stopLive) {}
     private static final int ON_SURFACE = com.google.android.material.R.attr.colorOnSurface;
     private static final int ON_VARIANT = com.google.android.material.R.attr.colorOnSurfaceVariant;
-    private static final int PRIMARY = androidx.appcompat.R.attr.colorPrimary;
     private final Context context;
     private final SharedPreferences settings;
     private final LinearLayout root;
-    private final BottomNavigationView navigation;
+    private final NavigationBarView navigation;
     private final ScrollView captionsPage;
-    private final ScrollView modelsPage;
-    private final ScrollView filesPage;
-    private final ScrollView settingsPage;
+    private final LinearLayout filesPage;
     private final FileSubtitlePage fileSubtitles;
     private final TextView status;
     private final MaterialButton actionButton;
     private final StatusCard currentModel;
+    private final MaterialButton fileProgress;
+    private final LinearLayout modelContent;
+    private final LinearLayout overlayContent;
+    private final LinearLayout aboutContent;
+    private BottomSheetDialog sheet;
+    private int currentSheet;
+    public static final int SHEET_MODEL = 1;
+    public static final int SHEET_OVERLAY = 2;
+    public static final int SHEET_ABOUT = 3;
     private final LinearLayout modelList;
     private final TextView modelEmpty;
     private final TextView modelStatus;
@@ -78,45 +86,77 @@ public final class MainScreen {
         this.onSelect = onSelect;
         root = column(0);
         root.setBackgroundColor(color(com.google.android.material.R.attr.colorSurface));
+        MaterialToolbar toolbar = new MaterialToolbar(context);
+        toolbar.setTitle(R.string.app_title);
+        toolbar.setTitleTextColor(color(ON_SURFACE));
+        toolbar.getMenu().add(Menu.NONE, Menu.FIRST, 0, R.string.about)
+                .setIcon(R.drawable.ic_about).setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS);
+        toolbar.setOnMenuItemClickListener(item -> {
+            openSheet(SHEET_ABOUT);
+            return true;
+        });
+        add(root, toolbar, 0);
+
+        boolean wide = context.getResources().getConfiguration().screenWidthDp >= 600;
+        LinearLayout body = new LinearLayout(context);
+        body.setOrientation(LinearLayout.HORIZONTAL);
+        root.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         FrameLayout pages = new FrameLayout(context);
-        root.addView(pages, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        navigation = new BottomNavigationView(context);
+        navigation = wide ? new NavigationRailView(context) : new BottomNavigationView(context);
         navigation.setId(R.id.bottom_navigation);
         Menu menu = navigation.getMenu();
         menu.add(Menu.NONE, R.id.nav_captions, 0, R.string.tab_captions).setIcon(R.drawable.ic_tab_captions);
         menu.add(Menu.NONE, R.id.nav_files, 1, R.string.tab_files).setIcon(R.drawable.ic_tab_files);
-        menu.add(Menu.NONE, R.id.nav_models, 2, R.string.tab_models).setIcon(R.drawable.ic_tab_models);
-        menu.add(Menu.NONE, R.id.nav_settings, 3, R.string.tab_settings).setIcon(R.drawable.ic_tab_settings);
-        navigation.setLabelVisibilityMode(BottomNavigationView.LABEL_VISIBILITY_LABELED);
-        root.addView(navigation, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT));
+        navigation.setLabelVisibilityMode(NavigationBarView.LABEL_VISIBILITY_LABELED);
+        if (wide) {
+            body.addView(navigation, new LinearLayout.LayoutParams(dp(context, 104),
+                    ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+        body.addView(pages, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        if (!wide) {
+            root.addView(navigation, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
             var bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()
                     | WindowInsetsCompat.Type.displayCutout());
-            root.setPadding(bars.left, bars.top, bars.right, 0);
-            navigation.setPadding(0, 0, 0, bars.bottom);
+            root.setPadding(bars.left, bars.top, bars.right, wide ? bars.bottom : 0);
+            if (!wide) {
+                navigation.setPadding(0, 0, 0, bars.bottom);
+            }
             return WindowInsetsCompat.CONSUMED;
         });
 
         LinearLayout captions = column(24);
         captionsPage = page(pages, captions);
         add(captions, heading(R.string.tab_captions), 0);
-        LinearLayout session = card(captions, 16);
-        status = text(R.string.status_off, 16, ON_SURFACE);
+        status = text(R.string.status_off, 16, ON_VARIANT);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        add(session, status, 0);
+        add(captions, status, 8);
         actionButton = button(R.string.start, false, onAction);
         actionButton.setId(R.id.caption_action);
-        add(session, actionButton, 12);
-        currentModel = new StatusCard(context, R.string.current_model, () -> navigateTo(R.id.nav_models));
+        add(captions, actionButton, 16);
+        fileProgress = button(R.string.file_view, true, () -> navigateTo(R.id.nav_files));
+        add(captions, fileProgress, 8);
+        currentModel = new StatusCard(context, R.string.current_model, this::openModels);
         currentModel.setId(R.id.current_model_card);
-        add(captions, currentModel, 12);
+        add(captions, currentModel, 20);
+        StatusCard overlay = new StatusCard(context, R.string.appearance_label, () -> openSheet(SHEET_OVERLAY));
+        overlay.setValue(context.getText(R.string.overlay_controls));
+        add(captions, overlay, 8);
 
-        fileSubtitles = new FileSubtitlePage(context, fileActions);
-        filesPage = page(pages, fileSubtitles);
+        fileSubtitles = new FileSubtitlePage(context, fileActions, this::openModels);
+        filesPage = column(0);
+        filesPage.addView(scrollContent(fileSubtitles, true), new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        CenteredFrame footer = new CenteredFrame(context, dp(context, 640));
+        footer.setContent(fileSubtitles.footer());
+        add(filesPage, footer, 0);
+        pages.addView(filesPage, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         LinearLayout models = column(24);
-        modelsPage = page(pages, models);
+        modelContent = models;
         add(models, heading(R.string.model_heading), 0);
         modelEmpty = text(R.string.model_pick_zip, 15, ON_VARIANT);
         add(models, modelEmpty, 12);
@@ -133,16 +173,9 @@ public final class MainScreen {
         add(models, modelStatus, 8);
 
         LinearLayout appearancePage = column(24);
-        settingsPage = page(pages, appearancePage);
-        add(appearancePage, heading(R.string.tab_settings), 0);
-        LinearLayout controls = card(appearancePage, 14);
-        TextView appearanceTitle = text(R.string.appearance_label, 18, ON_SURFACE);
-        appearanceTitle.setAccessibilityHeading(true);
-        add(controls, appearanceTitle, 0);
-        slider(controls, IntSetting.FONT_SIZE, R.string.size_label, R.string.size_value, R.id.font_size_slider);
-        slider(controls, IntSetting.WIDTH, R.string.width_label, R.string.percent_value, R.id.overlay_width_slider);
-        slider(controls, IntSetting.OPACITY, R.string.opacity_label, R.string.percent_value, R.id.overlay_opacity_slider);
-        slider(controls, IntSetting.LINES, R.string.lines_label, R.string.lines_value, R.id.overlay_lines_slider);
+        overlayContent = appearancePage;
+        add(appearancePage, heading(R.string.appearance_label), 0);
+        LinearLayout controls = appearancePage;
 
         MaterialSwitch showStop = new MaterialSwitch(context);
         showStop.setId(R.id.show_stop_switch);
@@ -151,7 +184,6 @@ public final class MainScreen {
         showStop.setChecked(CaptionSettings.appearance(settings).showStopButton());
         showStop.setOnCheckedChangeListener((button, checked) ->
                 settings.edit().putBoolean(CaptionSettings.SHOW_STOP, checked).apply());
-        add(controls, showStop, 4);
 
         add(controls, text(R.string.preview_label, 13, ON_VARIANT), 12);
         previewFrame = new CenteredFrame(context, Integer.MAX_VALUE);
@@ -168,13 +200,20 @@ public final class MainScreen {
         previewFrame.setContent(preview);
         add(controls, previewFrame, 6);
 
-        LinearLayout updates = card(appearancePage, 14);
-        TextView versionLabel = text(0, 14, ON_VARIANT);
+        slider(controls, IntSetting.FONT_SIZE, R.string.size_label, R.string.size_value, R.id.font_size_slider);
+        slider(controls, IntSetting.WIDTH, R.string.width_label, R.string.percent_value, R.id.overlay_width_slider);
+        slider(controls, IntSetting.OPACITY, R.string.opacity_label, R.string.percent_value, R.id.overlay_opacity_slider);
+        slider(controls, IntSetting.LINES, R.string.lines_label, R.string.lines_value, R.id.overlay_lines_slider);
+        add(controls, showStop, 4);
+
+        aboutContent = column(24);
+        add(aboutContent, heading(R.string.about), 0);
+        TextView versionLabel = text(0, 16, ON_VARIANT);
         versionLabel.setText(context.getString(R.string.version_info, context.getString(edition), version));
-        add(updates, versionLabel, 0);
+        add(aboutContent, versionLabel, 12);
         MaterialButton update = button(R.string.check_updates, true, onUpdate);
         update.setId(R.id.check_updates);
-        add(updates, update, 4);
+        add(aboutContent, update, 8);
 
         refreshPreview();
         navigation.setOnItemSelectedListener(item -> {
@@ -193,37 +232,84 @@ public final class MainScreen {
     }
 
     public void navigateTo(int tab) {
-        navigation.setSelectedItemId(tab);
-        showPage(tab);
+        int destination = tab == R.id.nav_files ? R.id.nav_files : R.id.nav_captions;
+        navigation.setSelectedItemId(destination);
+        showPage(destination);
     }
 
     private void showPage(int tab) {
         captionsPage.setVisibility(tab == R.id.nav_captions ? View.VISIBLE : View.GONE);
         filesPage.setVisibility(tab == R.id.nav_files ? View.VISIBLE : View.GONE);
-        modelsPage.setVisibility(tab == R.id.nav_models ? View.VISIBLE : View.GONE);
-        settingsPage.setVisibility(tab == R.id.nav_settings ? View.VISIBLE : View.GONE);
     }
 
-    public void renderCaption(int message, int action, boolean running, ModelPack selected) {
+    public void openModels() {
+        openSheet(SHEET_MODEL);
+    }
+
+    public int currentSheet() {
+        return currentSheet;
+    }
+
+    public void openSheet(int panel) {
+        if (panel == currentSheet || panel < SHEET_MODEL || panel > SHEET_ABOUT) {
+            return;
+        }
+        closeSheet();
+        LinearLayout content = switch (panel) {
+            case SHEET_MODEL -> modelContent;
+            case SHEET_OVERLAY -> overlayContent;
+            default -> aboutContent;
+        };
+        if (content.getParent() instanceof ViewGroup parent) {
+            parent.removeView(content);
+        }
+        BottomSheetDialog dialog = new BottomSheetDialog(context);
+        sheet = dialog;
+        currentSheet = panel;
+        dialog.setContentView(scrollContent(content, false));
+        dialog.getBehavior().setMaxWidth(dp(context, 640));
+        dialog.getBehavior().setState(com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED);
+        dialog.setOnDismissListener(ignored -> {
+            if (sheet == dialog) {
+                sheet = null;
+                currentSheet = 0;
+            }
+        });
+        dialog.show();
+    }
+
+    public void closeSheet() {
+        if (sheet != null) {
+            BottomSheetDialog previous = sheet;
+            sheet = null;
+            currentSheet = 0;
+            previous.dismiss();
+        }
+    }
+
+    public void renderCaption(int message, int action, boolean controlsEnabled, boolean exporting,
+                              ModelPack selected, CharSequence modelStatusText) {
         if (message == R.string.overlay_required) {
             status.setText(context.getString(message, context.getString(R.string.app_name)));
         } else {
             status.setText(message);
         }
         actionButton.setText(action);
-        actionButton.setBackgroundTintList(ColorStateList.valueOf(color(running
-                ? com.google.android.material.R.attr.colorSecondaryContainer : PRIMARY)));
-        actionButton.setTextColor(color(running ? com.google.android.material.R.attr.colorOnSecondaryContainer
-                : com.google.android.material.R.attr.colorOnPrimary));
-        currentModel.setVisibility(selected == null ? View.GONE : View.VISIBLE);
-        if (selected != null) {
-            currentModel.setValue(modelName(selected));
-        }
+        actionButton.setEnabled(controlsEnabled);
+        fileProgress.setVisibility(exporting ? View.VISIBLE : View.GONE);
+        currentModel.setValue(modelValue(selected, modelStatusText));
     }
 
     public void renderFiles(List<String> inputs, String source, String destination, FileSubtitleService.State batch,
-                            int action, int notice, int scanMessage) {
-        fileSubtitles.render(inputs, source, destination, batch, action, notice, scanMessage);
+                            boolean canGenerate, boolean liveRunning, int scanMessage,
+                            ModelPack selected, CharSequence modelStatusText) {
+        fileSubtitles.render(inputs, source, destination, batch, canGenerate, liveRunning, scanMessage,
+                modelValue(selected, modelStatusText));
+    }
+
+    private CharSequence modelValue(ModelPack selected, CharSequence extra) {
+        CharSequence name = selected == null ? context.getText(R.string.model_add) : modelName(selected);
+        return TextUtils.isEmpty(extra) ? name : context.getString(R.string.label_and_value, name, extra);
     }
 
     public void renderModels(List<ModelLibrary.Option> options, ModelPack selected, boolean canChange,
@@ -256,7 +342,10 @@ public final class MainScreen {
                         modelName(pack)));
                 row.setChecked(pack.id().equals(selected));
                 row.setEnabled(canChange);
-                row.setOnClickListener(view -> onSelect.accept(pack));
+                row.setOnClickListener(view -> {
+                    onSelect.accept(pack);
+                    closeSheet();
+                });
                 add(modelList, row, 0);
             }
         }
@@ -280,33 +369,24 @@ public final class MainScreen {
         TextView value = text(0, 13, ON_VARIANT);
         row.addView(value);
         add(parent, row, 8);
-        SeekBar seekBar = new SeekBar(context);
-        seekBar.setId(viewId);
-        seekBar.setContentDescription(context.getString(label));
-        seekBar.setMin(setting.min);
-        seekBar.setMax(setting.max);
-        seekBar.setMinHeight(dp(context, 48));
-        seekBar.setProgressTintList(ColorStateList.valueOf(color(PRIMARY)));
-        seekBar.setThumbTintList(ColorStateList.valueOf(color(PRIMARY)));
-        seekBar.setProgressBackgroundTintList(ColorStateList.valueOf(color(
-                com.google.android.material.R.attr.colorSurfaceVariant)));
+        Slider slider = new Slider(context);
+        slider.setId(viewId);
+        slider.setContentDescription(context.getString(label));
+        slider.setValueFrom(setting.min);
+        slider.setValueTo(setting.max);
+        slider.setStepSize(1);
+        slider.setLabelFormatter(progress -> context.getString(format, (int) progress));
         int saved = setting.read(settings);
-        seekBar.setProgress(saved);
+        slider.setValue(saved);
         value.setText(context.getString(format, saved));
-        seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar view, int progress, boolean fromUser) {
-                value.setText(context.getString(format, progress));
-                if (fromUser) {
-                    settings.edit().putInt(setting.key, progress).apply();
-                    refreshPreview();
-                }
+        slider.addOnChangeListener((view, progress, fromUser) -> {
+            value.setText(context.getString(format, (int) progress));
+            if (fromUser) {
+                settings.edit().putInt(setting.key, (int) progress).apply();
+                refreshPreview();
             }
-
-            @Override public void onStartTrackingTouch(SeekBar view) {}
-            @Override public void onStopTrackingTouch(SeekBar view) {}
         });
-        add(parent, seekBar, 0);
+        add(parent, slider, 0);
     }
 
     private void refreshPreview() {
@@ -318,28 +398,20 @@ public final class MainScreen {
     }
 
     private ScrollView page(FrameLayout pages, LinearLayout content) {
-        ScrollView scroll = new ScrollView(context);
-        scroll.setFillViewport(true);
-        CenteredFrame frame = new CenteredFrame(context, dp(context, 640));
-        scroll.addView(frame, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT));
-        frame.setContent(content);
+        ScrollView scroll = scrollContent(content, true);
         pages.addView(scroll, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT));
         return scroll;
     }
 
-    private LinearLayout card(LinearLayout parent, int gap) {
-        MaterialCardView card = new MaterialCardView(context);
-        card.setCardBackgroundColor(color(com.google.android.material.R.attr.colorSurfaceContainer));
-        card.setStrokeWidth(0);
-        card.setCardElevation(0);
-        card.setRadius(dp(context, 20));
-        LinearLayout content = column(16);
-        card.addView(content, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+    private ScrollView scrollContent(LinearLayout content, boolean fill) {
+        ScrollView scroll = new ScrollView(context);
+        scroll.setFillViewport(fill);
+        CenteredFrame frame = new CenteredFrame(context, dp(context, 640));
+        scroll.addView(frame, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
-        add(parent, card, gap);
-        return content;
+        frame.setContent(content);
+        return scroll;
     }
 
     private MaterialButton button(int title, boolean outlined, Runnable action) {

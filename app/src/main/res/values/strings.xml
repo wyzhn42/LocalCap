@@ -1,10 +1,10 @@
 <resources>
     <string name="app_name">TonSentence 字幕识别</string>
-    <string name="tab_captions">字幕</string>
+    <string name="tab_captions">实时字幕</string>
     <string name="tab_models">模型</string>
     <string name="tab_settings">设置</string>
-    <string name="start">开始字幕</string>
-    <string name="stop">停止字幕</string>
+    <string name="start">开始实时字幕</string>
+    <string name="stop">停止实时字幕</string>
     <string name="overlay_stop">停止</string>
     <string name="status_off">字幕已关闭</string>
     <string name="status_preparing">正在准备模型…</string>
@@ -24,7 +24,7 @@
     <string name="engine_failed">识别启动失败，请重新开始字幕。</string>
     <string name="size_label">字幕字号</string>
     <string name="size_value">%1$d sp</string>
-    <string name="appearance_label">悬浮窗</string>
+    <string name="appearance_label">浮窗样式</string>
     <string name="width_label">浮窗最大宽度</string>
     <string name="opacity_label">背景不透明度</string>
     <string name="percent_value">%1$d%%</string>
@@ -35,8 +35,8 @@
     <string name="preview_text" translatable="false">Let’s pick up where we left off.\nWe can keep watching with captions.</string>
     <string name="channel_name">实时字幕</string>
     <string name="notification_text">字幕已开启</string>
-    <string name="model_heading">识别模型</string>
-    <string name="current_model">当前模型</string>
+    <string name="model_heading">选择识别模型</string>
+    <string name="current_model">模型</string>
     <string name="model_add">添加模型</string>
     <string name="model_download">下载模型</string>
     <string name="model_import">导入模型 ZIP</string>
@@ -60,7 +60,7 @@
     <string name="edition_standard" translatable="false">Standard</string>
     <string name="edition_full" translatable="false">Full</string>
     <string name="version_info">%1$s %2$s</string>
-    <string name="tab_files">文件字幕</string>
+    <string name="tab_files">文件转 SRT</string>
     <string name="file_input_folder">视频文件夹</string>
     <string name="file_scanning">正在查找视频…</string>
     <string name="file_input_empty">文件夹及其子文件夹中没有找到视频。</string>
@@ -86,10 +86,15 @@
     <string name="file_start_failed">无法启动字幕生成。请重试。</string>
     <string name="file_view">查看生成进度</string>
     <string name="file_view_live">前往字幕</string>
-    <string name="file_stop_live">请先关闭浮窗字幕，再生成文件字幕。</string>
+    <string name="file_stop_live">停止实时字幕后即可生成 SRT，已选文件会保留。</string>
     <string name="file_model_busy">文件字幕生成完成或取消后可切换模型。</string>
     <string name="label_and_value" translatable="false">%1$s\n%2$s</string>
     <plurals name="file_count">
         <item quantity="other">已选 %d 个文件</item>
     </plurals>
+    <string name="app_title" translatable="false">TonSentence</string>
+    <string name="about">关于</string>
+    <string name="file_source">来源</string>
+    <string name="file_choose_source">选择文件或文件夹</string>
+    <string name="overlay_controls">字号、行数与预览</string>
 </resources>

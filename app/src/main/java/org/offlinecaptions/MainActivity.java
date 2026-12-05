@@ -96,17 +96,22 @@ public final class MainActivity extends AppCompatActivity {
         screen = new MainScreen(this, preferences, this::toggleCaptions, this::importModel,
                 () -> openReleasePage(RELEASE_PAGE + "#assets"), () -> openReleasePage(RELEASE_PAGE),
                 this::chooseModel, new MainScreen.FileActions(this::pickFiles, this::pickInputFolder,
-                        this::pickOutputFolder, this::generateFiles, () -> FileSubtitleService.cancel(this)),
+                        this::pickOutputFolder, this::generateFiles, () -> FileSubtitleService.cancel(this), this::stopCaptions),
                 BuildConfig.VERSION_NAME, edition());
         setContentView(screen.view());
         if (savedInstanceState != null) {
             screen.navigateTo(savedInstanceState.getInt("selected_tab", R.id.nav_captions));
         }
-        openFilesFromNotification(getIntent());
+        if (savedInstanceState == null) {
+            openFilesFromNotification(getIntent());
+        }
         if (inputFolder != null) {
             scanInputFolder(inputFolder);
         } else {
             updateStatus();
+        }
+        if (savedInstanceState != null) {
+            screen.openSheet(savedInstanceState.getInt("selected_sheet"));
         }
     }
 
@@ -132,6 +137,7 @@ public final class MainActivity extends AppCompatActivity {
         super.onSaveInstanceState(state);
         state.putInt("local_status", localStatus);
         state.putInt("selected_tab", screen.currentTab());
+        state.putInt("selected_sheet", screen.currentSheet());
         state.putParcelable("input_folder", inputFolder);
         state.putString("input_name", inputName);
         if (inputFolder == null) {
@@ -151,6 +157,7 @@ public final class MainActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         cancelInputScan();
+        screen.closeSheet();
         super.onDestroy();
     }
 
@@ -162,6 +169,7 @@ public final class MainActivity extends AppCompatActivity {
 
     private void openFilesFromNotification(Intent intent) {
         if (intent.getBooleanExtra(EXTRA_OPEN_FILES, false)) {
+            screen.closeSheet();
             screen.navigateTo(R.id.nav_files);
         }
     }
@@ -172,33 +180,28 @@ public final class MainActivity extends AppCompatActivity {
         ModelPack selected = selectedModel();
         ModelImports.State modelState = models.state();
         FileSubtitleService.State fileState = FileSubtitleService.state();
-        int action = running ? R.string.stop
-                : fileState.active() ? R.string.file_view
-                : modelState.busy() ? R.string.model_view_progress
-                : selected == null ? R.string.model_add
-                : openSettings ? R.string.audio_settings : R.string.start;
+        int action = running ? R.string.stop : openSettings ? R.string.audio_settings : R.string.start;
         int message = localStatus != 0 ? localStatus : CaptionService.status();
-        if (!running && message == R.string.status_off && selected == null) {
-            message = R.string.model_required;
-        }
         if (!running && fileState.active()) {
             message = R.string.file_running;
         }
-        screen.renderCaption(message, action, running, selected);
-        CharSequence modelMessage = modelState.busy()
+        CharSequence modelFeedback = modelState.busy()
                 ? getString(R.string.model_import_progress, modelState.percent())
-                : running ? getString(R.string.model_stop_to_change)
-                : fileState.active() ? getString(R.string.file_model_busy)
-                : modelState.message() != 0 ? getString(modelState.message()) : "";
-        screen.renderModels(models.library().options(), selected,
-                !running && !modelState.busy() && !fileState.active(), modelMessage);
-        int fileAction = running ? R.string.file_view_live
-                : modelState.busy() ? R.string.model_view_progress
-                : selected == null ? R.string.model_add
-                : selectedFiles.isEmpty() || outputFolder == null ? 0 : R.string.file_generate;
-        int fileNotice = fileState.message() != 0 ? fileState.message()
-                : !fileState.active() && running ? R.string.file_stop_live : 0;
-        screen.renderFiles(filePaths, inputName, outputName, fileState, fileAction, fileNotice, scanMessage);
+                : modelState.message() != 0 ? getText(modelState.message()) : "";
+        CharSequence modelSheetMessage = running ? getText(R.string.model_stop_to_change)
+                : fileState.active() ? getText(R.string.file_model_busy) : modelFeedback;
+        boolean canRunLive = running || (!fileState.active() && !modelState.busy() && selected != null);
+        boolean canChangeModel = !running && !modelState.busy() && !fileState.active();
+        screen.renderModels(models.library().options(), selected, canChangeModel, modelSheetMessage);
+        screen.renderCaption(message, action, canRunLive, fileState.active(), selected, modelFeedback);
+        screen.renderFiles(filePaths, inputName, outputName, fileState, canGenerateFiles(selected), running,
+                scanMessage, selected, modelFeedback);
+    }
+
+    private boolean canGenerateFiles(ModelPack model) {
+        return model != null && !models.state().busy() && !CaptionService.isRunning()
+                && !FileSubtitleService.state().active() && inputScan == null
+                && !selectedFiles.isEmpty() && outputFolder != null;
     }
 
     private ModelPack selectedModel() {
@@ -248,12 +251,14 @@ public final class MainActivity extends AppCompatActivity {
 
     private void toggleCaptions() {
         if (CaptionService.isRunning()) {
-            stopService(new Intent(this, CaptionService.class));
-        } else if (FileSubtitleService.state().active()) {
-            screen.navigateTo(R.id.nav_files);
-        } else {
+            stopCaptions();
+        } else if (!FileSubtitleService.state().active()) {
             startCaptions();
         }
+    }
+
+    private void stopCaptions() {
+        stopService(new Intent(this, CaptionService.class));
     }
 
     private void pickFiles() {
@@ -287,11 +292,7 @@ public final class MainActivity extends AppCompatActivity {
 
     private void generateFiles() {
         ModelPack model = selectedModel();
-        if (CaptionService.isRunning()) {
-            screen.navigateTo(R.id.nav_captions);
-        } else if (model == null || models.state().busy()) {
-            screen.navigateTo(R.id.nav_models);
-        } else if (!selectedFiles.isEmpty() && outputFolder != null) {
+        if (canGenerateFiles(model)) {
             FileSubtitleService.start(this, selectedFiles, inputFolder, outputFolder, model);
         }
     }
@@ -380,7 +381,7 @@ public final class MainActivity extends AppCompatActivity {
 
     private void startCaptions() {
         if (selectedModel() == null || models.state().busy()) {
-            screen.navigateTo(R.id.nav_models);
+            screen.openModels();
             return;
         }
         showStatus(0);
@@ -517,7 +518,7 @@ public final class MainActivity extends AppCompatActivity {
                     return;
                 }
                 if (selected == null || models.state().busy()) {
-                    screen.navigateTo(R.id.nav_models);
+                    screen.openModels();
                     return;
                 }
                 showStatus(0);
