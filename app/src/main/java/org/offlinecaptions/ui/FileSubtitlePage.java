@@ -150,7 +150,7 @@ final class FileSubtitlePage extends LinearLayout {
             if (knownProgress) progress.setProgressCompat(batch.percent(), false);
             progress.setVisibility(View.VISIBLE);
         }
-        boolean showSelection = !files.isEmpty() && !batch.active();
+        boolean showSelection = !files.isEmpty() && batch.results().isEmpty();
         selection.setVisibility(showSelection ? View.VISIBLE : View.GONE);
         seeSelection.setVisibility(showSelection && files.size() > PREVIEW_ROWS ? View.VISIBLE : View.GONE);
         if (showSelection) {
