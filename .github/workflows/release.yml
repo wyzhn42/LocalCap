@@ -1,15 +1,25 @@
 name: Android release
+run-name: Android release ${{ inputs.release_tag || github.ref_name }}
 
 on:
   push:
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing release tag (vMAJOR.MINOR.PATCH)
+        required: true
+        type: string
 
 permissions: {}
 
 concurrency:
-  group: android-release-${{ github.ref }}
+  group: android-release-refs/tags/${{ inputs.release_tag || github.ref_name }}
   cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
 
 jobs:
   release:
@@ -17,9 +27,22 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Validate release tag
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Expected a release tag in vMAJOR.MINOR.PATCH format" >&2
+            exit 1
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]]; then
+            echo "Run release recovery from the default branch" >&2
+            exit 1
+          fi
       - name: Check out tagged commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.release_tag) || '' }}
           persist-credentials: false
       - name: Set up Java 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -66,14 +89,14 @@ jobs:
           trap 'rm -rf -- "$work_dir"' EXIT
           for edition in Lite Standard Large; do
             python3 scripts/package-edition.py "$base_apk" dist "$edition" "$work_dir/unsigned.apk"
-            ./scripts/package-release.sh "$GITHUB_REF_NAME" "$work_dir/unsigned.apk" dist "$edition"
+            bash scripts/package-release.sh "$RELEASE_TAG" "$work_dir/unsigned.apk" dist "$edition"
             rm -- "$work_dir/unsigned.apk"
           done
       - name: Verify release assets and prepare download table
         env:
           RELEASE_REPOSITORY: ${{ github.repository }}
         run: |
-          python3 scripts/release-assets.py dist "$GITHUB_REF_NAME" "$RELEASE_REPOSITORY" \
+          python3 scripts/release-assets.py dist "$RELEASE_TAG" "$RELEASE_REPOSITORY" \
             "$RUNNER_TEMP/tonsentence-notes.md" "$RUNNER_TEMP/tonsentence-assets.txt"
       - name: Publish verified APKs and plugins
         env:
@@ -84,5 +107,5 @@ jobs:
           mapfile -t files < "$RUNNER_TEMP/tonsentence-assets.txt"
           args=()
           for file in "${files[@]}"; do args+=("./$file"); done
-          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+          gh release create "$RELEASE_TAG" --verify-tag --generate-notes \
             --notes-file "$RUNNER_TEMP/tonsentence-notes.md" "${args[@]}"

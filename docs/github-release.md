@@ -43,6 +43,12 @@ keytool -genkeypair -storetype PKCS12 -keystore offline-captions-release.p12 \
 
 3. 到 Actions 查看构建，到 Releases 核对 Lite、Standard、Large APK、插件 ZIP 及发布正文里的下载表格和 SHA-256 校验值。失败时先确认该标签是否已经有 Release 或草稿，检查日志后再重跑。工作流的创建操作会拒绝覆盖已有 Release。插件 ZIP 的清单取自模型目录；新增插件必须先登记到应用的同一目录，并随包含该目录的 APK 一起发布。插件页会显示该条目（包括未安装状态），发布流程会自动生成 ZIP 和下载行。也可在目录条目中提供 `releaseDescription` 说明用途。
 
+如果已有标签的发布失败，而修复只涉及工作流调用方式，先把工作流修复推到默认分支，再从该分支启动同一个 Actions 工作流。它会检出原标签并自动测试、签名和发布。
+
+```sh
+gh workflow run release.yml --ref main -f release_tag=vX.Y.Z
+```
+
 编译采用 Gradle Wrapper、Temurin 17、版本目录指定的 Android SDK 和 Build Tools。基础 APK 编译无需访问模型下载地址。Standard 包含默认的 Nemotron，Large 只内置 Nemotron 和 Whisper；Lite 不内置模型。Qwen 和其他未指定的官方插件只发独立 ZIP。签名后每个资产必须小于 GitHub Release 的 2 GiB 上限。发版后核对签名证书，确保用户可以覆盖安装。
 
 本地可以运行 `./gradlew :caption-core:test :speech-recognition:testReleaseUnitTest :app:lintRelease :app:assembleRelease` 检查构建。签名脚本可在 Linux 上用 Python 3.11+、相同版本的 Android Build Tools 和临时测试密钥验证，文件路径见工作流。
