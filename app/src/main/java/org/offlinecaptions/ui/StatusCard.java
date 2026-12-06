@@ -20,8 +20,9 @@ import org.offlinecaptions.R;
 final class StatusCard extends MaterialCardView {
     private final CharSequence label;
     private final TextView value;
+    private final TextView titleView;
 
-    StatusCard(Context context, int title, Runnable onClick) {
+    StatusCard(Context context, int title, int icon, Runnable onClick) {
         super(context);
         label = context.getText(title);
         int surface = MaterialColors.getColor(context, com.google.android.material.R.attr.colorSurfaceContainer,
@@ -42,10 +43,9 @@ final class StatusCard extends MaterialCardView {
         row.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         LinearLayout labels = new LinearLayout(context);
         labels.setOrientation(LinearLayout.VERTICAL);
-        TextView titleView = new TextView(context);
+        titleView = new TextView(context);
         titleView.setText(label);
-        titleView.setTextColor(variant);
-        titleView.setTextSize(13);
+        StatusMark.show(titleView, icon, com.google.android.material.R.attr.colorOnSurfaceVariant);
         labels.addView(titleView);
         value = new TextView(context);
         value.setTextColor(MaterialColors.getColor(context, com.google.android.material.R.attr.colorOnSurface,
@@ -59,10 +59,14 @@ final class StatusCard extends MaterialCardView {
         chevron.setColorFilter(variant);
         row.addView(chevron, new LinearLayout.LayoutParams(dp(context, 24), dp(context, 24)));
         addView(row);
+        setValue("");
     }
 
     void setValue(CharSequence text) {
+        boolean hasValue = text != null && text.length() > 0;
+        titleView.setTextSize(hasValue ? 14 : 17);
         value.setText(text);
-        setContentDescription(getContext().getString(R.string.label_and_value, label, text));
+        value.setVisibility(hasValue ? View.VISIBLE : View.GONE);
+        setContentDescription(hasValue ? getContext().getString(R.string.label_and_value, label, text) : label);
     }
 }

@@ -1,0 +1,9 @@
+<resources>
+    <string name="plugin_size_only">模型文件约 %1$d MiB</string>
+    <string name="about_version_info">版本 %1$s · %2$s</string>
+    <string name="about_description">为正在播放的音频显示实时字幕，或将视频和音频文件转成 SRT 字幕。</string>
+    <string name="about_privacy">音频在哪里处理？</string>
+    <string name="about_privacy_detail">音频在这台设备上识别。实时模式不会保存音频或字幕；文件模式会把 SRT 保存到你选的文件夹。</string>
+    <string name="about_source">查看项目源码</string>
+    <string name="about_feedback">在 GitHub 反馈问题</string>
+</resources>

@@ -40,6 +40,7 @@ final class FileSubtitlePage extends LinearLayout {
     private final MaterialButton cancel;
     private final MaterialButton discard;
     private final TextView estimate;
+    private final TextView backgroundHint;
     private final TextView message;
     private final TextView scanStatus;
     private final TextView selection;
@@ -62,7 +63,7 @@ final class FileSubtitlePage extends LinearLayout {
         heading.setAccessibilityHeading(true);
         add(heading, 0);
 
-        sourceCard = new StatusCard(context, R.string.file_source, () ->
+        sourceCard = new StatusCard(context, R.string.file_source, R.drawable.ic_tab_files, () ->
                 new MaterialAlertDialogBuilder(context).setTitle(R.string.file_source)
                         .setItems(new CharSequence[] {context.getText(R.string.file_pick),
                                 context.getText(R.string.file_input_folder)}, (dialog, which) -> {
@@ -78,10 +79,10 @@ final class FileSubtitlePage extends LinearLayout {
         add(selection, 6);
         seeSelection = secondaryButton(R.string.file_show_all, this::showSelection);
         add(seeSelection, 0);
-        folder = new StatusCard(context, R.string.file_folder, actions.pickOutputFolder());
+        folder = new StatusCard(context, R.string.file_folder, R.drawable.ic_action_folder, actions.pickOutputFolder());
         folder.setId(R.id.file_destination);
         add(folder, 8);
-        model = new StatusCard(context, R.string.current_model, onModel);
+        model = new StatusCard(context, R.string.current_model, R.drawable.ic_tab_plugins, onModel);
         model.setId(R.id.file_model);
         add(model, 8);
 
@@ -96,8 +97,10 @@ final class FileSubtitlePage extends LinearLayout {
         footer.setPadding(padding, dp(context, 4), padding, dp(context, 8));
         generate = button(R.string.file_generate, actions.generate());
         generate.setId(R.id.file_generate_action);
+        generate.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_START);
         footer.addView(generate, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         cancel = secondaryButton(R.string.file_pause, actions.cancel());
+        cancel.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_START);
         footer.addView(cancel, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         discard = secondaryButton(R.string.file_discard, () -> new MaterialAlertDialogBuilder(getContext())
@@ -111,8 +114,10 @@ final class FileSubtitlePage extends LinearLayout {
         add(message, 8);
         progress = new LinearProgressIndicator(context);
         add(progress, 8);
-        estimate = label(13);
-        add(estimate, 6);
+        estimate = label(15);
+        add(estimate, 8);
+        backgroundHint = label(14);
+        add(backgroundHint, 8);
         results = new LinearLayout(context);
         results.setOrientation(VERTICAL);
         add(results, 8);
@@ -142,11 +147,13 @@ final class FileSubtitlePage extends LinearLayout {
             scanStatus.setText(scanMessage);
         }
         generate.setEnabled(canGenerate);
+        generate.setIconResource(batch.resumable() ? R.drawable.ic_state_play : R.drawable.ic_tab_files);
         generate.setText(batch.resumable() ? R.string.file_resume : R.string.file_generate);
         discard.setVisibility(batch.resumable() ? View.VISIBLE : View.GONE);
         cancel.setVisibility(batch.active() ? View.VISIBLE : View.GONE);
         cancel.setText(batch.cancelling() ? R.string.file_pausing
                 : FileSubtitleService.supportsResume() ? R.string.file_pause : R.string.file_cancel);
+        cancel.setIconResource(FileSubtitleService.supportsResume() ? R.drawable.ic_state_pause : R.drawable.ic_state_stop);
         cancel.setEnabled(!batch.cancelling());
         liveNotice.setVisibility(liveRunning && !batch.active() ? View.VISIBLE : View.GONE);
         stopLive.setVisibility(liveNotice.getVisibility());
@@ -165,8 +172,10 @@ final class FileSubtitlePage extends LinearLayout {
             if (knownProgress) progress.setProgressCompat(batch.percent(), false);
             progress.setVisibility(View.VISIBLE);
         }
-        estimate.setVisibility(batch.active() && !batch.cancelling() ? View.VISIBLE : View.GONE);
-        if (batch.active() && !batch.cancelling()) {
+        boolean showProgressDetail = batch.active() && !batch.cancelling();
+        estimate.setVisibility(showProgressDetail ? View.VISIBLE : View.GONE);
+        backgroundHint.setVisibility(showProgressDetail ? View.VISIBLE : View.GONE);
+        if (showProgressDetail) {
             long completed = batch.results().stream().filter(r -> r.step() == Step.EXPORTED
                     || r.step() == Step.FAILED).count();
             String time = batch.etaSeconds() > 0
@@ -175,8 +184,9 @@ final class FileSubtitlePage extends LinearLayout {
             String total = knownProgress
                     ? context.getString(R.string.file_batch_fraction, completed, batch.results().size(), batch.percent())
                     : context.getString(R.string.file_batch_count, completed, batch.results().size());
-            estimate.setText(total + "\n" + time + "\n" + context.getString(FileSubtitleService.supportsResume()
-                    ? R.string.file_background : R.string.file_background_no_resume));
+            estimate.setText(context.getString(R.string.label_and_value, total, time));
+            backgroundHint.setText(FileSubtitleService.supportsResume()
+                    ? R.string.file_background : R.string.file_background_no_resume);
         }
         boolean showSelection = !files.isEmpty() && batch.results().isEmpty();
         selection.setVisibility(showSelection ? View.VISIBLE : View.GONE);
@@ -214,9 +224,28 @@ final class FileSubtitlePage extends LinearLayout {
             }
         }
         for (Result result : files.subList(start, Math.min(files.size(), start + PREVIEW_ROWS))) {
-            TextView row = label(14);
-            row.setText(resultText(result));
+            LinearLayout row = new LinearLayout(context);
+            row.setOrientation(VERTICAL);
             row.setPadding(0, dp(context, 8), 0, dp(context, 8));
+            TextView name = label(16);
+            name.setText(result.name());
+            row.addView(name);
+            TextView state = label(14);
+            state.setText(resultDetail(result));
+            int icon = switch (result.step()) {
+                case WAITING -> R.drawable.ic_state_time;
+                case PROCESSING -> R.drawable.ic_state_play;
+                case EXPORTED -> R.drawable.ic_state_check;
+                case FAILED -> R.drawable.ic_state_error;
+                case CANCELLED -> R.drawable.ic_state_stop;
+            };
+            int tone = switch (result.step()) {
+                case EXPORTED, PROCESSING -> androidx.appcompat.R.attr.colorPrimary;
+                case FAILED -> androidx.appcompat.R.attr.colorError;
+                default -> com.google.android.material.R.attr.colorOnSurfaceVariant;
+            };
+            StatusMark.show(state, icon, tone);
+            row.addView(state);
             results.addView(row);
         }
         renderedResults = files;
@@ -224,14 +253,18 @@ final class FileSubtitlePage extends LinearLayout {
 
     private String resultText(Result result) {
         Context context = getContext();
-        String detail = switch (result.step()) {
+        return context.getString(R.string.label_and_value, result.name(), resultDetail(result));
+    }
+
+    private String resultDetail(Result result) {
+        Context context = getContext();
+        return switch (result.step()) {
             case WAITING -> context.getString(R.string.file_queued);
             case PROCESSING -> context.getString(R.string.file_running);
             case EXPORTED -> context.getString(R.string.file_saved, result.output());
             case FAILED -> context.getString(result.message() == 0 ? R.string.file_failed : result.message());
             case CANCELLED -> context.getString(R.string.file_cancelled);
         };
-        return context.getString(R.string.label_and_value, result.name(), detail);
     }
 
     private MaterialButton button(int label, Runnable action) {

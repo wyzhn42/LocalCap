@@ -49,7 +49,8 @@ public final class MainActivity extends AppCompatActivity {
     private static final int REQUEST_FILE_FOLDER = 7;
     private static final int REQUEST_INPUT_FOLDER = 8;
     private static final int REQUEST_FILE_NOTIFICATIONS = 9;
-    private static final String RELEASE_PAGE = "https://github.com/wyzhn42/TonSentence-Subtitle/releases/latest";
+    private static final String PROJECT_PAGE = "https://github.com/wyzhn42/TonSentence-Subtitle";
+    private static final String RELEASE_PAGE = PROJECT_PAGE + "/releases/latest";
     private static final String ASKED_AUDIO = "asked_audio";
     private static final String ASKED_NOTIFICATIONS = "asked_notifications";
 
@@ -96,7 +97,8 @@ public final class MainActivity extends AppCompatActivity {
         }
         models = ModelImports.get(this);
         screen = new MainScreen(this, preferences, this::toggleCaptions, this::importModel,
-                () -> openReleasePage(RELEASE_PAGE + "#assets"), () -> openReleasePage(RELEASE_PAGE),
+                () -> openReleasePage(PROJECT_PAGE + "/releases"), () -> openReleasePage(RELEASE_PAGE),
+                () -> openReleasePage(PROJECT_PAGE), () -> openReleasePage(PROJECT_PAGE + "/issues"),
                 this::chooseModel, this::downloadPlugin, new MainScreen.FileActions(this::pickFiles, this::pickInputFolder,
                         this::pickOutputFolder, this::generateFiles, () -> FileSubtitleService.cancel(this), this::stopCaptions,
                         () -> FileSubtitleService.discard(this)),

@@ -67,10 +67,9 @@ public final class MainScreen {
     public static final int SHEET_OVERLAY = 2;
     public static final int SHEET_ABOUT = 3;
     private final LinearLayout modelList;
-    private final TextView modelEmpty;
+    private final TextView modelHint;
     private final TextView modelStatus;
     private final MaterialButton importButton;
-    private final MaterialButton downloadButton;
     private final Consumer<ModelPack> onSelect;
     private final Consumer<ModelPack> onDownloadPlugin;
     private final TextView preview;
@@ -81,6 +80,7 @@ public final class MainScreen {
 
     public MainScreen(Context context, SharedPreferences settings, Runnable onAction,
                       Runnable onImport, Runnable onDownload, Runnable onUpdate,
+                      Runnable onSource, Runnable onFeedback,
                       Consumer<ModelPack> onSelect, Consumer<ModelPack> onDownloadPlugin, FileActions fileActions,
                       String version, int edition) {
         this.context = context;
@@ -139,14 +139,15 @@ public final class MainScreen {
         add(captions, status, 8);
         actionButton = button(R.string.start, false, onAction);
         actionButton.setId(R.id.caption_action);
+        actionButton.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_START);
         add(captions, actionButton, 16);
         fileProgress = button(R.string.file_view, true, () -> navigateTo(R.id.nav_files));
         add(captions, fileProgress, 8);
-        currentModel = new StatusCard(context, R.string.current_model, this::openModels);
+        currentModel = new StatusCard(context, R.string.current_model, R.drawable.ic_tab_plugins, this::openModels);
         currentModel.setId(R.id.current_model_card);
         add(captions, currentModel, 20);
-        StatusCard overlay = new StatusCard(context, R.string.appearance_label, () -> openSheet(SHEET_OVERLAY));
-        overlay.setValue(context.getText(R.string.overlay_controls));
+        StatusCard overlay = new StatusCard(context, R.string.appearance_label,
+                R.drawable.ic_action_style, () -> openSheet(SHEET_OVERLAY));
         add(captions, overlay, 8);
 
         fileSubtitles = new FileSubtitlePage(context, fileActions, this::openModels);
@@ -162,15 +163,14 @@ public final class MainScreen {
         LinearLayout models = column(24);
         pluginsPage = page(pages, models);
         add(models, heading(R.string.plugin_heading), 0);
-        add(models, text(R.string.plugin_hint, 15, ON_VARIANT), 8);
-        modelEmpty = text(R.string.plugin_empty, 15, ON_VARIANT);
-        add(models, modelEmpty, 12);
-        downloadButton = button(R.string.model_download, false, onDownload);
-        downloadButton.setId(R.id.model_download);
-        add(models, downloadButton, 12);
-        importButton = button(R.string.model_import, true, onImport);
+        MaterialButton release = iconButton(R.string.model_download, R.drawable.ic_action_external, true, onDownload);
+        release.setId(R.id.model_download);
+        add(models, release, 16);
+        importButton = iconButton(R.string.model_import, R.drawable.ic_action_upload, false, onImport);
         importButton.setId(R.id.model_import);
         add(models, importButton, 8);
+        modelHint = text(R.string.plugin_hint, 14, ON_VARIANT);
+        add(models, modelHint, 8);
         modelStatus = text(0, 14, ON_VARIANT);
         modelStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         add(models, modelStatus, 8);
@@ -213,12 +213,24 @@ public final class MainScreen {
 
         aboutContent = column(24);
         add(aboutContent, heading(R.string.about), 0);
-        TextView versionLabel = text(0, 16, ON_VARIANT);
-        versionLabel.setText(context.getString(R.string.version_info, context.getString(edition), version));
-        add(aboutContent, versionLabel, 12);
-        MaterialButton update = button(R.string.check_updates, true, onUpdate);
+        TextView appName = text(R.string.app_title, 20, ON_SURFACE);
+        appName.setTypeface(null, Typeface.BOLD);
+        add(aboutContent, appName, 16);
+        TextView versionLabel = text(0, 15, ON_VARIANT);
+        versionLabel.setText(context.getString(R.string.about_version_info, version,
+                context.getString(edition)));
+        add(aboutContent, versionLabel, 4);
+        add(aboutContent, text(R.string.about_description, 16, ON_SURFACE), 12);
+        TextView privacy = text(R.string.about_privacy, 17, ON_SURFACE);
+        privacy.setTypeface(null, Typeface.BOLD);
+        privacy.setAccessibilityHeading(true);
+        add(aboutContent, privacy, 20);
+        add(aboutContent, text(R.string.about_privacy_detail, 15, ON_VARIANT), 6);
+        MaterialButton update = iconButton(R.string.check_updates, R.drawable.ic_action_external, true, onUpdate);
         update.setId(R.id.check_updates);
-        add(aboutContent, update, 8);
+        add(aboutContent, update, 16);
+        add(aboutContent, iconButton(R.string.about_source, R.drawable.ic_action_external, true, onSource), 4);
+        add(aboutContent, iconButton(R.string.about_feedback, R.drawable.ic_action_external, true, onFeedback), 4);
 
         refreshPreview();
         navigation.setOnItemSelectedListener(item -> {
@@ -301,7 +313,21 @@ public final class MainScreen {
         } else {
             status.setText(message);
         }
+        int icon;
+        if (message == R.string.status_on) {
+            icon = R.drawable.ic_state_play;
+        } else if (message == R.string.status_preparing || message == R.string.file_running) {
+            icon = R.drawable.ic_state_time;
+        } else if (message == R.string.status_off) {
+            icon = R.drawable.ic_state_stop;
+        } else {
+            icon = R.drawable.ic_state_error;
+        }
+        StatusMark.show(status, icon, message == R.string.status_on
+                ? androidx.appcompat.R.attr.colorPrimary : ON_VARIANT);
         actionButton.setText(action);
+        actionButton.setIconResource(action == R.string.stop ? R.drawable.ic_state_stop
+                : action == R.string.start ? R.drawable.ic_state_play : R.drawable.ic_action_external);
         actionButton.setEnabled(controlsEnabled);
         fileProgress.setVisibility(exporting ? View.VISIBLE : View.GONE);
         currentModel.setValue(modelValue(selected, modelStatusText));
@@ -322,11 +348,10 @@ public final class MainScreen {
     public void renderModels(List<ModelLibrary.Option> options, ModelPack selected, boolean canChange,
                              CharSequence message) {
         boolean any = options.stream().anyMatch(ModelLibrary.Option::available);
-        modelEmpty.setVisibility(any ? View.GONE : View.VISIBLE);
-        downloadButton.setVisibility(options.stream().allMatch(ModelLibrary.Option::available)
-                ? View.GONE : View.VISIBLE);
+        modelHint.setVisibility(any ? View.GONE : View.VISIBLE);
         importButton.setEnabled(canChange);
         modelStatus.setText(message);
+        StatusMark.show(modelStatus, R.drawable.ic_about, ON_VARIANT);
         modelStatus.setVisibility(TextUtils.isEmpty(message) ? View.GONE : View.VISIBLE);
         String selectedId = selected == null ? "" : selected.id();
         if (!options.equals(renderedModels) || !selectedId.equals(renderedSelection)
@@ -345,7 +370,6 @@ public final class MainScreen {
                 !ModelLibrary.DEFAULT_SPEECH_ID.equals(option.pack().id())));
         for (ModelLibrary.Option option : ordered) {
             ModelPack pack = option.pack();
-            boolean recommended = ModelLibrary.DEFAULT_SPEECH_ID.equals(pack.id());
             boolean selectedNow = pack.id().equals(selected);
             MaterialCardView card = new MaterialCardView(context);
             card.setRadius(dp(context, 20));
@@ -361,28 +385,31 @@ public final class MainScreen {
             name.setTypeface(null, Typeface.BOLD);
             name.setAccessibilityHeading(true);
             add(contents, name, 0);
-            TextView info = text(0, 13, ON_VARIANT);
-            info.setText(context.getString(R.string.plugin_metadata,
-                    Math.round(pack.bytes() / 1048576.0), context.getText(
-                            option.bundled() ? R.string.plugin_bundled
-                            : option.installed() ? R.string.plugin_installed : R.string.plugin_not_installed)));
-            add(contents, info, 6);
+            int stateText = selectedNow ? R.string.plugin_active : option.bundled() ? R.string.plugin_bundled
+                    : option.installed() ? R.string.plugin_installed : R.string.plugin_not_installed;
+            int stateIcon = selectedNow ? R.drawable.ic_state_play : option.available()
+                    ? R.drawable.ic_state_check : R.drawable.ic_action_download;
+            TextView state = text(stateText, 15, ON_SURFACE);
+            StatusMark.show(state, stateIcon, selectedNow ? ON_SURFACE
+                    : option.available() ? androidx.appcompat.R.attr.colorPrimary : ON_VARIANT);
+            add(contents, state, 6);
+            TextView size = text(0, 14, ON_VARIANT);
+            size.setText(context.getString(R.string.plugin_size_only, Math.round(pack.bytes() / 1048576.0)));
+            add(contents, size, 6);
             add(contents, text(switch (pack.engine()) {
                 case "nemotron" -> R.string.plugin_nemotron_detail;
                 case "whisper" -> R.string.plugin_whisper_detail;
                 case "qwen" -> R.string.plugin_qwen_detail;
                 default -> R.string.plugin_asr_detail;
-            }, 14, ON_VARIANT), 6);
-            if (recommended) {
-                add(contents, text(R.string.plugin_recommended, 13, ON_SURFACE), 6);
-            }
-            if (option.available()) {
-                MaterialButton use = button(selectedNow ? R.string.plugin_active : R.string.plugin_use,
+            }, 15, ON_SURFACE), 6);
+            if (option.available() && !selectedNow) {
+                MaterialButton use = iconButton(R.string.plugin_use, R.drawable.ic_state_play,
                         true, () -> onSelect.accept(pack));
-                use.setEnabled(canChange && !selectedNow);
-                add(contents, use, 4);
-            } else {
-                add(contents, button(R.string.plugin_download_zip, false, () -> onDownloadPlugin.accept(pack)), 4);
+                use.setEnabled(canChange);
+                add(contents, use, 6);
+            } else if (!option.available()) {
+                add(contents, iconButton(R.string.plugin_download_zip, R.drawable.ic_action_download,
+                        true, () -> onDownloadPlugin.accept(pack)), 6);
             }
             add(modelList, card, 12);
         }
@@ -460,6 +487,13 @@ public final class MainScreen {
         button.setAllCaps(false);
         button.setMinHeight(dp(context, 52));
         button.setOnClickListener(view -> action.run());
+        return button;
+    }
+
+    private MaterialButton iconButton(int title, int icon, boolean outlined, Runnable action) {
+        MaterialButton button = button(title, outlined, action);
+        button.setIconResource(icon);
+        button.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_START);
         return button;
     }
 
