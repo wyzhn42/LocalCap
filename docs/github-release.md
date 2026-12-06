@@ -32,6 +32,15 @@ keytool -genkeypair -storetype PKCS12 -keystore offline-captions-release.p12 \
 
 ## 发版步骤
 
+维护者可以在自己的电脑上用 Git 和有仓库权限的 GitHub 账号发版。编译工具和签名步骤都由 GitHub 托管 runner 准备，签名使用 GitHub 仓库的 Actions Secrets。使用 GitHub CLI 登录并配置 HTTPS 凭证时，可执行以下命令。
+
+```sh
+gh auth login --hostname github.com --git-protocol https --web
+gh auth setup-git
+gh repo clone wyzhn42/TonSentence-Subtitle
+cd TonSentence-Subtitle
+```
+
 1. 确认版本、测试及工作流已经提交，并把提交推到当前仓库。
 2. 从发版提交读取 `appVersionName`，确认相应标签尚未使用，再创建并推送。
 
