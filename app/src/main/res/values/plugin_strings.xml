@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tab_plugins">插件</string>
+    <string name="plugin_heading">模型与插件</string>
+    <string name="plugin_hint">下载后直接导入插件 ZIP，无需解压。</string>
+    <string name="plugin_empty">尚未安装语音模型。</string>
+    <string name="plugin_metadata">权重约 %1$d MiB\n%2$s</string>
+    <string name="plugin_bundled">安装包内置</string>
+    <string name="plugin_installed">已安装</string>
+    <string name="plugin_not_installed">未安装</string>
+    <string name="plugin_active">使用中</string>
+    <string name="plugin_use">使用此模型</string>
+    <string name="plugin_recommended">默认推荐</string>
+    <string name="plugin_nemotron_detail">英语流式识别，直接输出大小写和标点。</string>
+    <string name="plugin_whisper_detail">轻量英语方案。Zipformer 生成初稿，Whisper 在句尾修正。</string>
+    <string name="plugin_qwen_detail">Zipformer 生成实时初稿，Qwen 负责英文定稿，内存需求较高。</string>
+    <string name="plugin_asr_detail">本地语音识别。</string>
+    <string name="plugin_download_zip">下载此插件 ZIP</string>
+</resources>

@@ -58,7 +58,7 @@
     <string name="release_open_failed">无法打开 GitHub 发布页。</string>
     <string name="edition_lite" translatable="false">Lite</string>
     <string name="edition_standard" translatable="false">Standard</string>
-    <string name="edition_full" translatable="false">Full</string>
+    <string name="edition_large" translatable="false">Large</string>
     <string name="version_info">%1$s %2$s</string>
     <string name="tab_files">文件转 SRT</string>
     <string name="file_input_folder">视频文件夹</string>

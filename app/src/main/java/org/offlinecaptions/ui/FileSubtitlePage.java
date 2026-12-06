@@ -7,6 +7,7 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.text.TextUtils;
+import android.text.format.DateUtils;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
@@ -18,6 +19,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
 
 import org.offlinecaptions.R;
+import org.offlinecaptions.files.FileSubtitleService;
 import org.offlinecaptions.files.FileSubtitleService.Result;
 import org.offlinecaptions.files.FileSubtitleService.State;
 import org.offlinecaptions.files.FileSubtitleService.Step;
@@ -36,6 +38,8 @@ final class FileSubtitlePage extends LinearLayout {
     private final StatusCard folder;
     private final MaterialButton generate;
     private final MaterialButton cancel;
+    private final MaterialButton discard;
+    private final TextView estimate;
     private final TextView message;
     private final TextView scanStatus;
     private final TextView selection;
@@ -93,14 +97,22 @@ final class FileSubtitlePage extends LinearLayout {
         generate = button(R.string.file_generate, actions.generate());
         generate.setId(R.id.file_generate_action);
         footer.addView(generate, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        cancel = secondaryButton(R.string.file_cancel, actions.cancel());
+        cancel = secondaryButton(R.string.file_pause, actions.cancel());
         footer.addView(cancel, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        discard = secondaryButton(R.string.file_discard, () -> new MaterialAlertDialogBuilder(getContext())
+                .setTitle(R.string.file_discard).setMessage(R.string.file_discard_confirm)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.file_discard, (dialog, which) -> actions.discard().run()).show());
+        footer.addView(discard, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         message = label(14);
         message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         add(message, 8);
         progress = new LinearProgressIndicator(context);
         add(progress, 8);
+        estimate = label(13);
+        add(estimate, 6);
         results = new LinearLayout(context);
         results.setOrientation(VERTICAL);
         add(results, 8);
@@ -123,15 +135,18 @@ final class FileSubtitlePage extends LinearLayout {
                 ? selectionTitle() : context.getText(R.string.file_choose_source));
         folder.setValue(destination.isEmpty() ? context.getText(R.string.file_pick_folder) : destination);
         model.setValue(modelValue);
-        sourceCard.setEnabled(!batch.active());
-        folder.setEnabled(!batch.active());
+        sourceCard.setEnabled(!batch.active() && !batch.resumable());
+        folder.setEnabled(!batch.active() && !batch.resumable());
         scanStatus.setVisibility(!batch.active() && scanMessage != 0 ? View.VISIBLE : View.GONE);
         if (scanMessage != 0) {
             scanStatus.setText(scanMessage);
         }
         generate.setEnabled(canGenerate);
+        generate.setText(batch.resumable() ? R.string.file_resume : R.string.file_generate);
+        discard.setVisibility(batch.resumable() ? View.VISIBLE : View.GONE);
         cancel.setVisibility(batch.active() ? View.VISIBLE : View.GONE);
-        cancel.setText(batch.cancelling() ? R.string.file_cancelling : R.string.file_cancel);
+        cancel.setText(batch.cancelling() ? R.string.file_pausing
+                : FileSubtitleService.supportsResume() ? R.string.file_pause : R.string.file_cancel);
         cancel.setEnabled(!batch.cancelling());
         liveNotice.setVisibility(liveRunning && !batch.active() ? View.VISIBLE : View.GONE);
         stopLive.setVisibility(liveNotice.getVisibility());
@@ -149,6 +164,19 @@ final class FileSubtitlePage extends LinearLayout {
             }
             if (knownProgress) progress.setProgressCompat(batch.percent(), false);
             progress.setVisibility(View.VISIBLE);
+        }
+        estimate.setVisibility(batch.active() && !batch.cancelling() ? View.VISIBLE : View.GONE);
+        if (batch.active() && !batch.cancelling()) {
+            long completed = batch.results().stream().filter(r -> r.step() == Step.EXPORTED
+                    || r.step() == Step.FAILED).count();
+            String time = batch.etaSeconds() > 0
+                    ? context.getString(R.string.file_eta, DateUtils.formatElapsedTime(batch.etaSeconds()))
+                    : context.getString(R.string.file_eta_estimating);
+            String total = knownProgress
+                    ? context.getString(R.string.file_batch_fraction, completed, batch.results().size(), batch.percent())
+                    : context.getString(R.string.file_batch_count, completed, batch.results().size());
+            estimate.setText(total + "\n" + time + "\n" + context.getString(FileSubtitleService.supportsResume()
+                    ? R.string.file_background : R.string.file_background_no_resume));
         }
         boolean showSelection = !files.isEmpty() && batch.results().isEmpty();
         selection.setVisibility(showSelection ? View.VISIBLE : View.GONE);

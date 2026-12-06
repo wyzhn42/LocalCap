@@ -8,7 +8,6 @@ import android.util.Log;
 
 import org.offlinecaptions.R;
 import org.offlinecaptions.recognition.models.ModelLibrary;
-import org.offlinecaptions.recognition.models.ModelPack;
 import org.offlinecaptions.recognition.models.ModelPackStore;
 
 import java.io.IOException;
@@ -69,12 +68,9 @@ public final class ModelImports {
             if (source == null) {
                 throw new IOException("The document provider returned no file");
             }
-            ModelPack pack = library.importArchive(source, percent ->
+            library.importArchive(source, percent ->
                     main.post(() -> update(new State(true, percent, 0))));
-            main.post(() -> {
-                CaptionSettings.preferences(context).edit().putString(CaptionSettings.MODEL_PACK, pack.id()).apply();
-                update(new State(false, 100, 0));
-            });
+            main.post(() -> update(new State(false, 100, 0)));
         } catch (ModelPackStore.ImportException error) {
             int message = switch (error.problem) {
                 case INVALID_PACKAGE -> R.string.model_invalid;

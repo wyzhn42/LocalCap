@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [[ "$#" -ne 4 ]]; then
-    echo "Usage: $0 <vMAJOR.MINOR.PATCH> <unsigned APK> <output directory> <Lite|Standard|Full>" >&2
+    echo "Usage: $0 <vMAJOR.MINOR.PATCH> <unsigned APK> <output directory> <Lite|Standard|Large>" >&2
     exit 2
 fi
 
@@ -15,7 +15,7 @@ if [[ ! "$tag" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
     exit 2
 fi
 case "$edition" in
-    Lite|Standard|Full) ;;
+    Lite|Standard|Large) ;;
     *) echo "Unknown edition: $edition" >&2; exit 2 ;;
 esac
 

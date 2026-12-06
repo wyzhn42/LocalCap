@@ -1,6 +1,6 @@
 # GitHub Actions 发版
 
-推送 `vX.Y.Z` 标签后，GitHub 的 Linux runner 检出对应源码，运行字幕核心和识别测试、Android Lint，并编译一份基础 APK。工作流校验上游模型并构建三个可单独下载的 ZIP，再从基础 APK 组装 Lite、Standard 和 Full，分别对齐、签名并验证。最后重新核对 APK 和 ZIP 的 SHA-256，将六份资产及其校验文件上传到同名 GitHub Release。
+推送 `vX.Y.Z` 标签后，GitHub 的 Linux runner 检出对应源码，运行字幕核心、识别和应用测试、Android Lint，并编译一份基础 APK。工作流校验上游模型并构建三个可单独下载的 ZIP，再从基础 APK 组装 Lite、Standard 和 Large，分别对齐、签名并验证。最后重新核对 APK 和 ZIP 的 SHA-256，只上传签名 APK 和模型插件 ZIP 到同名 GitHub Release。发布正文有每个文件的大小、用途和直接下载链接，SHA-256 显示在表格下方，不再上传单独的校验文件。GitHub 自行生成的源码归档不属于工作流上传的资产。
 
 发版工作流位于 [release.yml](../.github/workflows/release.yml)。首次推标签前，确认仓库已配置签名，且标签的目标提交包含该工作流和签名脚本。项目维护者推送单个标签即可触发。标签来自一次真实的 Git 推送，GitHub 会为工作流自动提供当前仓库的 `GITHUB_TOKEN`。
 
@@ -41,9 +41,9 @@ keytool -genkeypair -storetype PKCS12 -keystore offline-captions-release.p12 \
    git push origin "refs/tags/v$release_version"
    ```
 
-3. 到 Actions 查看构建，到 Releases 核对 Lite、Standard、Full APK、独立模型 ZIP 和对应的 `.sha256` 文件。失败时先确认该标签是否已经有 Release 或草稿，检查日志后再重跑。工作流的创建操作会拒绝覆盖已有 Release。
+3. 到 Actions 查看构建，到 Releases 核对 Lite、Standard、Large APK、插件 ZIP 及发布正文里的下载表格和 SHA-256 校验值。失败时先确认该标签是否已经有 Release 或草稿，检查日志后再重跑。工作流的创建操作会拒绝覆盖已有 Release。插件 ZIP 的清单取自模型目录；新增插件必须先登记到应用的同一目录，并随包含该目录的 APK 一起发布。插件页会显示该条目（包括未安装状态），发布流程会自动生成 ZIP 和下载行。也可在目录条目中提供 `releaseDescription` 说明用途。
 
-编译采用 Gradle Wrapper、Temurin 17、版本目录指定的 Android SDK 和 Build Tools。基础 APK 编译无需访问模型下载地址。Standard 包含 Whisper，Full 包含目录中全部模型。向目录添加模型时，确认 Full 签名后仍低于 GitHub Release 的 2 GiB 单文件上限。发版后核对签名证书，确保用户可以覆盖安装。
+编译采用 Gradle Wrapper、Temurin 17、版本目录指定的 Android SDK 和 Build Tools。基础 APK 编译无需访问模型下载地址。Standard 包含默认的 Nemotron，Large 只内置 Nemotron 和 Whisper；Lite 不内置模型。Qwen 和其他未指定的官方插件只发独立 ZIP。签名后每个资产必须小于 GitHub Release 的 2 GiB 上限。发版后核对签名证书，确保用户可以覆盖安装。
 
 本地可以运行 `./gradlew :caption-core:test :speech-recognition:testReleaseUnitTest :app:lintRelease :app:assembleRelease` 检查构建。签名脚本可在 Linux 上用 Python 3.11+、相同版本的 Android Build Tools 和临时测试密钥验证，文件路径见工作流。
 

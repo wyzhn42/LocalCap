@@ -48,7 +48,7 @@ jobs:
         with:
           packages: ${{ steps.android-sdk.outputs.packages }}
       - name: Test, lint and build unsigned APK
-        run: ./gradlew --no-daemon :caption-core:test :speech-recognition:testReleaseUnitTest :app:lintRelease :app:assembleRelease
+        run: ./gradlew --no-daemon :caption-core:test :speech-recognition:testReleaseUnitTest :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
       - name: Build separately downloadable model packs
         run: |
           model_cache=$(mktemp -d "$RUNNER_TEMP/tonsentence-models.XXXXXX")
@@ -64,16 +64,25 @@ jobs:
           base_apk=app/build/outputs/apk/release/app-release-unsigned.apk
           work_dir=$(mktemp -d "$RUNNER_TEMP/tonsentence-apks.XXXXXX")
           trap 'rm -rf -- "$work_dir"' EXIT
-          for edition in Lite Standard Full; do
+          for edition in Lite Standard Large; do
             python3 scripts/package-edition.py "$base_apk" dist "$edition" "$work_dir/unsigned.apk"
             ./scripts/package-release.sh "$GITHUB_REF_NAME" "$work_dir/unsigned.apk" dist "$edition"
             rm -- "$work_dir/unsigned.apk"
           done
-      - name: Verify asset checksum and publish
+      - name: Verify release assets and prepare download table
+        env:
+          RELEASE_REPOSITORY: ${{ github.repository }}
+        run: |
+          python3 scripts/release-assets.py dist "$GITHUB_REF_NAME" "$RELEASE_REPOSITORY" \
+            "$RUNNER_TEMP/tonsentence-notes.md" "$RUNNER_TEMP/tonsentence-assets.txt"
+      - name: Publish verified APKs and plugins
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
           cd dist
-          sha256sum --check ./*.sha256
-          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes ./*.apk ./*.zip ./*.sha256
+          mapfile -t files < "$RUNNER_TEMP/tonsentence-assets.txt"
+          args=()
+          for file in "${files[@]}"; do args+=("./$file"); done
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+            --notes-file "$RUNNER_TEMP/tonsentence-notes.md" "${args[@]}"

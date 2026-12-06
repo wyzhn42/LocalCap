@@ -41,4 +41,5 @@ dependencies {
     implementation project(':caption-core')
     implementation project(':playback-capture')
     implementation project(':speech-recognition')
+    testImplementation libs.junit
 }

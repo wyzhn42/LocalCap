@@ -57,6 +57,9 @@ def package(pack, output, cache, local):
     try:
         with zipfile.ZipFile(temporary, 'w', compression=zipfile.ZIP_STORED) as archive:
             archive.writestr('tonsentence-model.txt', pack['id'] + '\n')
+            archive.writestr('tonsentence-plugin.properties',
+                             f"id={pack['id']}\nkind={pack['kind']}\n"
+                             f"engine={pack['engine']}\napiVersion={pack['apiVersion']}\n")
             for asset in pack['assets']:
                 archive.write(model_file(asset, cache, local), asset['path'])
             archive.write(ROOT / pack['license'], 'MODEL-LICENSE.txt')

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tab_plugins">Plugins</string>
+    <string name="plugin_heading">Models and plugins</string>
+    <string name="plugin_hint">Import the downloaded plugin ZIP without extracting it.</string>
+    <string name="plugin_empty">No speech model is installed.</string>
+    <string name="plugin_metadata">About %1$d MiB of weights\n%2$s</string>
+    <string name="plugin_bundled">Bundled</string>
+    <string name="plugin_installed">Installed</string>
+    <string name="plugin_not_installed">Not installed</string>
+    <string name="plugin_active">In use</string>
+    <string name="plugin_use">Use model</string>
+    <string name="plugin_recommended">Recommended default</string>
+    <string name="plugin_nemotron_detail">Streaming English recognition with capitalization and punctuation.</string>
+    <string name="plugin_whisper_detail">Lightweight English option. Zipformer drafts text; Whisper refines each phrase.</string>
+    <string name="plugin_qwen_detail">Zipformer streams a draft; Qwen refines English phrases and requires more memory.</string>
+    <string name="plugin_asr_detail">On-device speech recognition.</string>
+    <string name="plugin_download_zip">Download this plugin ZIP</string>
+</resources>

@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Set;
 
 public final class ModelLibrary {
+    public static final String DEFAULT_SPEECH_ID = "nemotron-en-v1";
     private static final String BUNDLED_DIRECTORY = "bundled-models";
     private final AssetManager assets;
     private final ModelPackStore store;
@@ -44,19 +45,27 @@ public final class ModelLibrary {
     }
 
     public ModelPack selected(String requestedId) {
+        return selectSpeech(options(), requestedId);
+    }
+
+    static ModelPack selectSpeech(List<Option> options, String requestedId) {
         ModelPack firstAvailable = null;
-        for (Option option : options()) {
-            if (option.available()) {
+        ModelPack preferred = null;
+        for (Option option : options) {
+            if (option.available() && option.pack().kind() == ModelPack.PluginKind.SPEECH_RECOGNITION) {
                 ModelPack pack = option.pack();
                 if (pack.id().equals(requestedId)) {
                     return pack;
+                }
+                if (pack.id().equals(DEFAULT_SPEECH_ID)) {
+                    preferred = pack;
                 }
                 if (firstAvailable == null) {
                     firstAvailable = pack;
                 }
             }
         }
-        return firstAvailable;
+        return preferred == null ? firstAvailable : preferred;
     }
 
     public ModelPack available(String id) {

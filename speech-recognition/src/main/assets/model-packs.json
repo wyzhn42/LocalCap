@@ -2,6 +2,8 @@
   {
     "id": "whisper-en-v1",
     "engine": "whisper",
+    "kind": "speech-recognition",
+    "apiVersion": 1,
     "name": "Zipformer + Whisper",
     "license": "docs/model-licenses/whisper-en.txt",
     "assets": [
@@ -52,6 +54,8 @@
   {
     "id": "nemotron-en-v1",
     "engine": "nemotron",
+    "kind": "speech-recognition",
+    "apiVersion": 1,
     "name": "Nemotron",
     "license": "docs/model-licenses/nemotron-en.txt",
     "assets": [
@@ -85,6 +89,8 @@
   {
     "id": "qwen-asr-v1",
     "engine": "qwen",
+    "kind": "speech-recognition",
+    "apiVersion": 1,
     "name": "Zipformer + Qwen",
     "license": "docs/model-licenses/qwen-en.txt",
     "assets": [

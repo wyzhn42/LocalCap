@@ -73,6 +73,27 @@ public final class ModelPackStoreTest {
         assertTrue(store.installed().isEmpty());
     }
 
+    @Test
+    public void checksManifestAgainstHostCatalog() throws IOException {
+        String manifest = "id=known-v1\nkind=speech-recognition\nengine=whisper\napiVersion=1\n";
+        assertInvalid(archive(PACK.id(), PATH, "abc", manifest.replace("apiVersion=1", "apiVersion=2")));
+        assertInvalid(archive(PACK.id(), PATH, "abc", manifest.replace("engine=whisper", "engine=qwen")));
+        assertInvalid(archive(PACK.id(), PATH, "abc", manifest + "engine=whisper\n"));
+        assertEquals(PACK, store.importArchive(archive(PACK.id(), PATH, "abc", manifest), ignored -> {}));
+    }
+
+    @Test
+    public void prefersNemotronAndKeepsExplicitChoice() {
+        ModelPack nemotron = new ModelPack(ModelLibrary.DEFAULT_SPEECH_ID, "nemotron", "Nemotron", List.of());
+        var whisper = new ModelLibrary.Option(PACK, false, true);
+        var ready = new ModelLibrary.Option(nemotron, true, false);
+        var missing = new ModelLibrary.Option(nemotron, false, false);
+        assertEquals(nemotron, ModelLibrary.selectSpeech(List.of(whisper, ready), ""));
+        assertEquals(PACK, ModelLibrary.selectSpeech(List.of(whisper, ready), PACK.id()));
+        assertEquals(PACK, ModelLibrary.selectSpeech(List.of(whisper, missing), ""));
+        assertEquals(null, ModelLibrary.selectSpeech(List.of(missing), ""));
+    }
+
     private void assertInvalid(ByteArrayInputStream archive) {
         ModelPackStore.ImportException error = assertThrows(ModelPackStore.ImportException.class,
                 () -> store.importArchive(archive, ignored -> {}));
@@ -80,9 +101,17 @@ public final class ModelPackStoreTest {
     }
 
     private static ByteArrayInputStream archive(String id, String path, String payload) throws IOException {
+        return archive(id, path, payload, null);
+    }
+
+    private static ByteArrayInputStream archive(String id, String path, String payload, String manifest)
+            throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
             entry(zip, "tonsentence-model.txt", id + "\n");
+            if (manifest != null) {
+                entry(zip, "tonsentence-plugin.properties", manifest);
+            }
             if (path != null) {
                 entry(zip, path, payload);
             }

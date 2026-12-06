@@ -12,7 +12,7 @@ import org.offlinecaptions.core.CaptionSession;
 import org.offlinecaptions.core.CaptionUpdate;
 import org.offlinecaptions.core.PcmSource;
 import org.offlinecaptions.core.SpeechRecognizer;
-import org.offlinecaptions.recognition.SherpaSpeechRecognizer;
+import org.offlinecaptions.recognition.models.SpeechPluginAdapters;
 import org.offlinecaptions.recognition.models.ModelLibrary;
 import org.offlinecaptions.recognition.models.ModelPack;
 import org.offlinecaptions.recognition.models.ModelPackStore;
@@ -53,7 +53,7 @@ public final class CaptionWorker implements Runnable {
     public void run() {
         Failure failure = Failure.MODEL;
         try (var slot = RecognitionSlot.acquire();
-             SpeechRecognizer recognizer = SherpaSpeechRecognizer.open(library.prepare(pack), pack.engine(), SAMPLE_RATE)) {
+             SpeechRecognizer recognizer = SpeechPluginAdapters.open(library.prepare(pack), pack, SAMPLE_RATE)) {
             if (Thread.currentThread().isInterrupted()) {
                 return;
             }

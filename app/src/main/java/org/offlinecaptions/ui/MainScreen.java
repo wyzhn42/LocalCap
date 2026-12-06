@@ -28,7 +28,7 @@ import com.google.android.material.slider.Slider;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.materialswitch.MaterialSwitch;
-import com.google.android.material.radiobutton.MaterialRadioButton;
+import com.google.android.material.card.MaterialCardView;
 
 import org.offlinecaptions.R;
 import org.offlinecaptions.files.FileSubtitleService;
@@ -44,7 +44,7 @@ import java.util.function.Consumer;
 
 public final class MainScreen {
     public record FileActions(Runnable pickFiles, Runnable pickInputFolder, Runnable pickOutputFolder,
-                              Runnable generate, Runnable cancel, Runnable stopLive) {}
+                              Runnable generate, Runnable cancel, Runnable stopLive, Runnable discard) {}
     private static final int ON_SURFACE = com.google.android.material.R.attr.colorOnSurface;
     private static final int ON_VARIANT = com.google.android.material.R.attr.colorOnSurfaceVariant;
     private final Context context;
@@ -58,7 +58,7 @@ public final class MainScreen {
     private final MaterialButton actionButton;
     private final StatusCard currentModel;
     private final MaterialButton fileProgress;
-    private final LinearLayout modelContent;
+    private final ScrollView pluginsPage;
     private final LinearLayout overlayContent;
     private final LinearLayout aboutContent;
     private BottomSheetDialog sheet;
@@ -72,6 +72,7 @@ public final class MainScreen {
     private final MaterialButton importButton;
     private final MaterialButton downloadButton;
     private final Consumer<ModelPack> onSelect;
+    private final Consumer<ModelPack> onDownloadPlugin;
     private final TextView preview;
     private final CenteredFrame previewFrame;
     private List<ModelLibrary.Option> renderedModels = Collections.emptyList();
@@ -80,10 +81,12 @@ public final class MainScreen {
 
     public MainScreen(Context context, SharedPreferences settings, Runnable onAction,
                       Runnable onImport, Runnable onDownload, Runnable onUpdate,
-                      Consumer<ModelPack> onSelect, FileActions fileActions, String version, int edition) {
+                      Consumer<ModelPack> onSelect, Consumer<ModelPack> onDownloadPlugin, FileActions fileActions,
+                      String version, int edition) {
         this.context = context;
         this.settings = settings;
         this.onSelect = onSelect;
+        this.onDownloadPlugin = onDownloadPlugin;
         root = column(0);
         root.setBackgroundColor(color(com.google.android.material.R.attr.colorSurface));
         MaterialToolbar toolbar = new MaterialToolbar(context);
@@ -107,6 +110,7 @@ public final class MainScreen {
         Menu menu = navigation.getMenu();
         menu.add(Menu.NONE, R.id.nav_captions, 0, R.string.tab_captions).setIcon(R.drawable.ic_tab_captions);
         menu.add(Menu.NONE, R.id.nav_files, 1, R.string.tab_files).setIcon(R.drawable.ic_tab_files);
+        menu.add(Menu.NONE, R.id.nav_plugins, 2, R.string.tab_plugins).setIcon(R.drawable.ic_tab_plugins);
         navigation.setLabelVisibilityMode(NavigationBarView.LABEL_VISIBILITY_LABELED);
         if (wide) {
             body.addView(navigation, new LinearLayout.LayoutParams(dp(context, 104),
@@ -156,12 +160,11 @@ public final class MainScreen {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         LinearLayout models = column(24);
-        modelContent = models;
-        add(models, heading(R.string.model_heading), 0);
-        modelEmpty = text(R.string.model_pick_zip, 15, ON_VARIANT);
+        pluginsPage = page(pages, models);
+        add(models, heading(R.string.plugin_heading), 0);
+        add(models, text(R.string.plugin_hint, 15, ON_VARIANT), 8);
+        modelEmpty = text(R.string.plugin_empty, 15, ON_VARIANT);
         add(models, modelEmpty, 12);
-        modelList = column(0);
-        add(models, modelList, 10);
         downloadButton = button(R.string.model_download, false, onDownload);
         downloadButton.setId(R.id.model_download);
         add(models, downloadButton, 12);
@@ -171,6 +174,8 @@ public final class MainScreen {
         modelStatus = text(0, 14, ON_VARIANT);
         modelStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         add(models, modelStatus, 8);
+        modelList = column(0);
+        add(models, modelList, 10);
 
         LinearLayout appearancePage = column(24);
         overlayContent = appearancePage;
@@ -232,7 +237,7 @@ public final class MainScreen {
     }
 
     public void navigateTo(int tab) {
-        int destination = tab == R.id.nav_files ? R.id.nav_files : R.id.nav_captions;
+        int destination = tab == R.id.nav_files || tab == R.id.nav_plugins ? tab : R.id.nav_captions;
         navigation.setSelectedItemId(destination);
         showPage(destination);
     }
@@ -240,10 +245,12 @@ public final class MainScreen {
     private void showPage(int tab) {
         captionsPage.setVisibility(tab == R.id.nav_captions ? View.VISIBLE : View.GONE);
         filesPage.setVisibility(tab == R.id.nav_files ? View.VISIBLE : View.GONE);
+        pluginsPage.setVisibility(tab == R.id.nav_plugins ? View.VISIBLE : View.GONE);
     }
 
     public void openModels() {
-        openSheet(SHEET_MODEL);
+        closeSheet();
+        navigateTo(R.id.nav_plugins);
     }
 
     public int currentSheet() {
@@ -254,12 +261,12 @@ public final class MainScreen {
         if (panel == currentSheet || panel < SHEET_MODEL || panel > SHEET_ABOUT) {
             return;
         }
+        if (panel == SHEET_MODEL) {
+            openModels(); // Restores state saved by earlier builds.
+            return;
+        }
         closeSheet();
-        LinearLayout content = switch (panel) {
-            case SHEET_MODEL -> modelContent;
-            case SHEET_OVERLAY -> overlayContent;
-            default -> aboutContent;
-        };
+        LinearLayout content = panel == SHEET_OVERLAY ? overlayContent : aboutContent;
         if (content.getParent() instanceof ViewGroup parent) {
             parent.removeView(content);
         }
@@ -333,29 +340,59 @@ public final class MainScreen {
 
     private void renderModelRows(List<ModelLibrary.Option> options, String selected, boolean canChange) {
         modelList.removeAllViews();
-        for (ModelLibrary.Option option : options) {
-            if (option.available()) {
-                ModelPack pack = option.pack();
-                MaterialRadioButton row = new MaterialRadioButton(context);
-                row.setMinHeight(dp(context, 52));
-                row.setText(context.getString(option.bundled() ? R.string.model_built_in : R.string.model_local,
-                        modelName(pack)));
-                row.setChecked(pack.id().equals(selected));
-                row.setEnabled(canChange);
-                row.setOnClickListener(view -> {
-                    onSelect.accept(pack);
-                    closeSheet();
-                });
-                add(modelList, row, 0);
+        List<ModelLibrary.Option> ordered = new java.util.ArrayList<>(options);
+        ordered.sort(java.util.Comparator.comparing(option ->
+                !ModelLibrary.DEFAULT_SPEECH_ID.equals(option.pack().id())));
+        for (ModelLibrary.Option option : ordered) {
+            ModelPack pack = option.pack();
+            boolean recommended = ModelLibrary.DEFAULT_SPEECH_ID.equals(pack.id());
+            boolean selectedNow = pack.id().equals(selected);
+            MaterialCardView card = new MaterialCardView(context);
+            card.setRadius(dp(context, 20));
+            card.setCardElevation(0);
+            card.setCardBackgroundColor(color(selectedNow
+                    ? com.google.android.material.R.attr.colorSecondaryContainer
+                    : com.google.android.material.R.attr.colorSurfaceContainer));
+            LinearLayout contents = column(16);
+            card.addView(contents, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
+            TextView name = text(0, 19, ON_SURFACE);
+            name.setText(modelName(pack));
+            name.setTypeface(null, Typeface.BOLD);
+            name.setAccessibilityHeading(true);
+            add(contents, name, 0);
+            TextView info = text(0, 13, ON_VARIANT);
+            info.setText(context.getString(R.string.plugin_metadata,
+                    Math.round(pack.bytes() / 1048576.0), context.getText(
+                            option.bundled() ? R.string.plugin_bundled
+                            : option.installed() ? R.string.plugin_installed : R.string.plugin_not_installed)));
+            add(contents, info, 6);
+            add(contents, text(switch (pack.engine()) {
+                case "nemotron" -> R.string.plugin_nemotron_detail;
+                case "whisper" -> R.string.plugin_whisper_detail;
+                case "qwen" -> R.string.plugin_qwen_detail;
+                default -> R.string.plugin_asr_detail;
+            }, 14, ON_VARIANT), 6);
+            if (recommended) {
+                add(contents, text(R.string.plugin_recommended, 13, ON_SURFACE), 6);
             }
+            if (option.available()) {
+                MaterialButton use = button(selectedNow ? R.string.plugin_active : R.string.plugin_use,
+                        true, () -> onSelect.accept(pack));
+                use.setEnabled(canChange && !selectedNow);
+                add(contents, use, 4);
+            } else {
+                add(contents, button(R.string.plugin_download_zip, false, () -> onDownloadPlugin.accept(pack)), 4);
+            }
+            add(modelList, card, 12);
         }
     }
 
     private CharSequence modelName(ModelPack pack) {
-        return switch (pack.engine()) {
-            case "whisper" -> context.getText(R.string.model_whisper);
-            case "nemotron" -> context.getText(R.string.model_nemotron);
-            case "qwen" -> context.getText(R.string.model_qwen);
+        return switch (pack.id()) {
+            case "whisper-en-v1" -> context.getText(R.string.model_whisper);
+            case "nemotron-en-v1" -> context.getText(R.string.model_nemotron);
+            case "qwen-asr-v1" -> context.getText(R.string.model_qwen);
             default -> pack.name();
         };
     }

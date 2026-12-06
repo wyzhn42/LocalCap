@@ -1,5 +1,6 @@
 package org.offlinecaptions.files;
 
+import android.app.ActivityManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -14,23 +15,37 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
 import android.util.Log;
 
 import org.offlinecaptions.MainActivity;
 import org.offlinecaptions.R;
-import org.offlinecaptions.recognition.SherpaSpeechRecognizer;
+import org.offlinecaptions.core.TimedSpeechRecognizer;
 import org.offlinecaptions.recognition.models.ModelLibrary;
 import org.offlinecaptions.recognition.models.ModelPack;
 import org.offlinecaptions.recognition.models.ModelPackStore;
+import org.offlinecaptions.recognition.models.SpeechPluginAdapters;
 import org.offlinecaptions.session.RecognitionSlot;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Comparator;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 /** Runs a user-selected batch while the activity may be recreated or backgrounded. */
 public final class FileSubtitleService extends Service {
@@ -46,10 +61,19 @@ public final class FileSubtitleService extends Service {
         }
     }
     public record Result(String name, Step step, String output, int message) {}
-    public record State(boolean active, boolean cancelling, List<Result> results, int percent, int message) {}
+    public record State(boolean active, boolean cancelling, boolean resumable, List<Result> results,
+                        int percent, long etaSeconds, int message) {
+        State(boolean active, boolean cancelling, List<Result> results, int percent, int message) {
+            this(active, cancelling, false, results, percent, -1, message);
+        }
+    }
 
     private record Grant(Uri uri, int flags) {}
-    private record Request(List<Input> inputs, Uri directory, ModelPack model, List<Grant> grants) {}
+    private record Request(List<Input> inputs, Uri directory, String modelId, List<Grant> grants,
+                           String id, List<Result> results, boolean persistent) {}
+    private static final String JOURNAL = "file-export";
+    private static final String ACTIVE = "active";
+    private static boolean loaded;
 
     private static final Set<Runnable> listeners = new HashSet<>();
     private static State state = new State(false, false, Collections.emptyList(), -1, 0);
@@ -57,6 +81,10 @@ public final class FileSubtitleService extends Service {
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private Thread worker;
+    private volatile boolean stopping;
+    private PowerManager.WakeLock wakeLock;
+
+    public static boolean supportsResume() { return request != null && request.persistent(); }
 
     public static State state() {
         return state;
@@ -71,7 +99,7 @@ public final class FileSubtitleService extends Service {
     }
 
     public static void clearCompleted() {
-        if (!state.active()) {
+        if (!state.active() && !state.resumable()) {
             update(new State(false, false, Collections.emptyList(), -1, 0));
         }
     }
@@ -80,32 +108,147 @@ public final class FileSubtitleService extends Service {
         return FileSubtitleExporter.displayName(context.getContentResolver(), uri, fallback);
     }
 
-    public static void start(Context context, List<Input> inputs, Uri inputFolder, Uri folder, ModelPack model) {
-        if (state.active()) {
-            return;
+    /** Restore metadata only; a user gesture is required to start a foreground service. */
+    public static void restore(Context context) {
+        if (loaded) return;
+        loaded = true;
+        String saved = context.getSharedPreferences(JOURNAL, MODE_PRIVATE).getString(ACTIVE, null);
+        if (saved == null) return;
+        try {
+            JSONObject json = new JSONObject(saved);
+            String id = UUID.fromString(json.getString("id")).toString();
+            List<Input> inputs = new ArrayList<>();
+            List<Result> results = new ArrayList<>();
+            JSONArray items = json.getJSONArray("items");
+            for (int i = 0; i < items.length(); i++) {
+                JSONObject item = items.getJSONObject(i);
+                String display = item.getString("display");
+                inputs.add(new Input(Uri.parse(item.getString("uri")), item.getString("name"), display));
+                Step step = item.optBoolean("exported") ? Step.EXPORTED : Step.WAITING;
+                results.add(new Result(display, step, item.optString("output"), 0));
+            }
+            List<Grant> grants = new ArrayList<>();
+            JSONArray permissions = json.getJSONArray("grants");
+            for (int i = 0; i < permissions.length(); i++) {
+                JSONObject permission = permissions.getJSONObject(i);
+                grants.add(new Grant(Uri.parse(permission.getString("uri")), permission.getInt("flags")));
+            }
+            request = new Request(inputs, Uri.parse(json.getString("directory")), json.getString("model"),
+                    grants, id, results, true);
+            update(new State(false, false, true, List.copyOf(results), -1, -1, R.string.file_resume_ready));
+        } catch (IllegalArgumentException | JSONException error) {
+            Log.w("TonSentenceFiles", "Invalid saved job", error);
+            context.getSharedPreferences(JOURNAL, MODE_PRIVATE).edit().remove(ACTIVE).apply();
         }
+    }
+
+    public static void start(Context context, List<Input> inputs, Uri inputFolder, Uri folder, ModelPack model) {
+        restore(context);
+        if (state.active() || request != null) return;
         List<Grant> grants = new ArrayList<>();
         ContentResolver resolver = context.getContentResolver();
         int read = Intent.FLAG_GRANT_READ_URI_PERMISSION;
+        boolean persistent = true;
         if (inputFolder != null) {
-            holdGrant(resolver, inputFolder, read, grants);
+            persistent = holdGrant(resolver, inputFolder, read, grants);
         } else {
-            for (Input input : inputs) {
-                holdGrant(resolver, input.uri(), read, grants);
-            }
+            for (Input input : inputs) persistent &= holdGrant(resolver, input.uri(), read, grants);
         }
-        holdGrant(resolver, folder, read | Intent.FLAG_GRANT_WRITE_URI_PERMISSION, grants);
-        request = new Request(new ArrayList<>(inputs), folder, model, grants);
-        List<Result> pending = inputs.stream()
-                .map(input -> new Result(input.displayPath(), Step.WAITING, "", 0)).collect(Collectors.toList());
+        persistent &= holdGrant(resolver, folder, read | Intent.FLAG_GRANT_WRITE_URI_PERMISSION, grants);
+        List<Result> pending = new ArrayList<>();
+        for (Input input : inputs) pending.add(new Result(input.displayPath(), Step.WAITING, "", 0));
+        request = new Request(List.copyOf(inputs), folder, model.id(), grants, UUID.randomUUID().toString(),
+                pending, persistent);
+        if (persistent && !save(context, request)) {
+            releaseGrants(resolver, request);
+            request = null;
+            update(new State(false, false, pending, -1, R.string.file_start_failed));
+            return;
+        }
+        launch(context);
+    }
+
+    public static void resume(Context context) {
+        if (state.resumable() && request != null) launch(context);
+    }
+
+    public static void discard(Context context) {
+        if (!state.active() && request != null) {
+            cleanup(context, request);
+            request = null;
+            update(new State(false, false, Collections.emptyList(), -1, 0));
+        }
+    }
+
+    private static void launch(Context context) {
+        Request job = request;
+        List<Result> pending = List.copyOf(job.results());
         update(new State(true, false, pending, -1, R.string.status_preparing));
         try {
             context.startForegroundService(new Intent(context, FileSubtitleService.class));
         } catch (RuntimeException error) {
             Log.w("TonSentenceFiles", "Unable to start file export", error);
-            releaseGrants(resolver, request);
-            request = null;
-            update(new State(false, false, pending, -1, R.string.file_start_failed));
+            if (!job.persistent()) {
+                cleanup(context, job);
+                request = null;
+            }
+            update(new State(false, false, job.persistent(), pending, -1, -1, R.string.file_start_failed));
+        }
+    }
+
+    private static boolean save(Context context, Request job) {
+        if (!job.persistent()) return true;
+        try {
+            JSONObject json = new JSONObject().put("id", job.id()).put("directory", job.directory().toString())
+                    .put("model", job.modelId());
+            JSONArray items = new JSONArray();
+            synchronized (job.results()) {
+                for (int i = 0; i < job.inputs().size(); i++) {
+                    Input input = job.inputs().get(i);
+                    Result result = job.results().get(i);
+                    items.put(new JSONObject().put("uri", input.uri().toString()).put("name", input.name())
+                            .put("display", input.displayPath()).put("exported", result.step() == Step.EXPORTED)
+                            .put("output", result.output()));
+                }
+                JSONArray grants = new JSONArray();
+                for (Grant grant : job.grants()) grants.put(new JSONObject().put("uri", grant.uri().toString())
+                        .put("flags", grant.flags()));
+                json.put("items", items).put("grants", grants);
+                return context.getSharedPreferences(JOURNAL, MODE_PRIVATE).edit().putString(ACTIVE, json.toString()).commit();
+            }
+        } catch (JSONException error) {
+            return false;
+        }
+    }
+
+    private static Path jobDir(Context context, Request job) {
+        return context.getNoBackupFilesDir().toPath().resolve("file-export").resolve(job.id());
+    }
+
+    private static void cleanup(Context context, Request job) {
+        context.getSharedPreferences(JOURNAL, MODE_PRIVATE).edit().remove(ACTIVE).commit();
+        Path directory = jobDir(context, job);
+        if (!Files.exists(directory)) {
+            releaseGrants(context.getContentResolver(), job);
+            return;
+        }
+        // Remove only unpublished placeholders; leave successfully exported SRTs alone.
+        for (int i = 0; i < job.results().size(); i++) {
+            if (job.results().get(i).step() == Step.EXPORTED) continue;
+            try {
+                Uri pending = new ExportCheckpoint(directory, i).target;
+                if (pending != null)
+                    android.provider.DocumentsContract.deleteDocument(context.getContentResolver(), pending);
+            } catch (IOException | RuntimeException error) {
+                Log.w("TonSentenceFiles", "Unable to remove incomplete SRT", error);
+            }
+        }
+        try (var paths = Files.walk(directory)) {
+            for (Path path : paths.sorted(Comparator.reverseOrder()).toArray(Path[]::new)) Files.deleteIfExists(path);
+        } catch (IOException error) {
+            Log.w("TonSentenceFiles", "Unable to remove checkpoints", error);
+        } finally {
+            releaseGrants(context.getContentResolver(), job);
         }
     }
 
@@ -124,7 +267,8 @@ public final class FileSubtitleService extends Service {
             cancelWorker();
             return START_NOT_STICKY;
         }
-        if (request == null) {
+        restore(this);
+        if (request == null || !state.active()) {
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -136,6 +280,11 @@ public final class FileSubtitleService extends Service {
             int type = Build.VERSION.SDK_INT >= 35 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
                     : ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC;
             startForeground(NOTIFICATION_ID, notification(), type);
+            PowerManager power = getSystemService(PowerManager.class);
+            wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "TonSentence:file-export");
+            wakeLock.setReferenceCounted(false);
+            wakeLock.acquire(6 * 60 * 60 * 1000L);
+            stopping = false;
             worker = new Thread(() -> runBatch(job), "file-subtitles");
             worker.start();
         } catch (RuntimeException error) {
@@ -146,92 +295,186 @@ public final class FileSubtitleService extends Service {
     }
 
     private void runBatch(Request job) {
-        int message = 0;
-        int failure = R.string.model_failed;
-        try (var slot = RecognitionSlot.acquire();
-             var recognizer = SherpaSpeechRecognizer.open(new ModelLibrary(this).prepare(job.model()),
-                job.model().engine(), FileSubtitleExporter.SAMPLE_RATE)) {
-            failure = R.string.file_folder_failed;
-            FileSubtitleExporter exporter = new FileSubtitleExporter(this, job.directory(), recognizer);
-            for (int index = 0; index < job.inputs().size() && !Thread.currentThread().isInterrupted(); index++) {
-                runFile(job, exporter, index);
+        int problem = R.string.model_failed;
+        try (var slot = RecognitionSlot.acquire()) {
+            ModelLibrary library = new ModelLibrary(this);
+            ModelPack model = library.available(job.modelId());
+            if (model == null) throw new IOException("Saved recognition plugin missing");
+            Path location = library.prepare(model);
+            problem = R.string.file_folder_failed;
+            FileSubtitleExporter exporter = new FileSubtitleExporter(this, job.directory());
+            Path directory = jobDir(this, job);
+            Files.createDirectories(directory);
+            int size = job.inputs().size();
+            long[] durations = new long[size];
+            long[] starts = new long[size];
+            boolean[] done = new boolean[size];
+            int pending = 0;
+            for (int i = 0; i < size; i++) {
+                if (stopping) throw new InterruptedException();
+                done[i] = job.results().get(i).step() == Step.EXPORTED;
+                try {
+                    durations[i] = FileAudioDecoder.durationUs(this, job.inputs().get(i).uri());
+                } catch (IOException | RuntimeException ignored) {
+                    // Unknown total has indeterminate ETA.
+                }
+                if (!done[i]) {
+                    try { starts[i] = new ExportCheckpoint(directory, i).nextUs; }
+                    catch (IOException ignored) { /* handled as an individual file failure */ }
+                    pending++;
+                }
             }
+            int workers = workerCount(model, pending);
+            BatchProgress progress = new BatchProgress(durations, starts, done, SystemClock.elapsedRealtime());
+            AtomicInteger next = new AtomicInteger();
+            AtomicLong lastUpdate = new AtomicLong();
+            AtomicInteger healthy = new AtomicInteger();
+            ExecutorService running = Executors.newFixedThreadPool(workers);
+            for (int i = 0; i < workers && !stopping; i++) {
+                running.execute(() -> {
+                    int threadBudget = Math.min(workers == 2 ? 2 : 3, Runtime.getRuntime().availableProcessors());
+                    try (var recognizer = SpeechPluginAdapters.open(location, model,
+                            FileSubtitleExporter.SAMPLE_RATE, threadBudget)) {
+                        healthy.incrementAndGet();
+                        for (int index; !stopping && (index = next.getAndIncrement()) < size;) {
+                            if (done[index]) continue;
+                            runFile(job, exporter, recognizer, directory, progress, lastUpdate, index);
+                        }
+                    } catch (InterruptedException ignored) {
+                        Thread.currentThread().interrupt();
+                    } catch (RuntimeException | LinkageError error) {
+                        Log.w("TonSentenceFiles", "Recognition worker failed", error);
+                    }
+                });
+            }
+            running.shutdown();
+            boolean interrupted = false;
+            while (!running.isTerminated()) {
+                try {
+                    running.awaitTermination(1, TimeUnit.SECONDS);
+                } catch (InterruptedException error) {
+                    interrupted = true;
+                    running.shutdownNow();
+                }
+            }
+            if (interrupted) Thread.currentThread().interrupt();
+            problem = healthy.get() > 0 ? 0 : R.string.model_failed;
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
         } catch (ModelPackStore.ImportException error) {
-            message = error.problem == ModelPackStore.ImportProblem.NOT_ENOUGH_SPACE
+            problem = error.problem == ModelPackStore.ImportProblem.NOT_ENOUGH_SPACE
                     ? R.string.model_no_space : R.string.model_failed;
-        } catch (IOException error) {
-            Log.w("TonSentenceFiles", "Unable to prepare file export", error);
-            message = failure;
-        } catch (RuntimeException | LinkageError error) {
-            Log.w("TonSentenceFiles", "Unable to prepare recognition", error);
-            message = failure;
+        } catch (IOException | RuntimeException | LinkageError error) {
+            Log.w("TonSentenceFiles", "Unable to run file export", error);
         } finally {
-            int finalMessage = message;
-            boolean interrupted = Thread.currentThread().isInterrupted();
-            main.post(() -> done(job, finalMessage, interrupted));
+            int message = problem;
+            boolean interrupted = stopping || Thread.currentThread().isInterrupted();
+            main.post(() -> done(job, message, interrupted));
         }
     }
 
-    private void runFile(Request job, FileSubtitleExporter exporter, int index) throws InterruptedException {
+    private int workerCount(ModelPack model, int pending) {
+        if (pending < 2 || !model.engine().equals("nemotron")
+                || Runtime.getRuntime().availableProcessors() < 6) return 1;
+        ActivityManager manager = getSystemService(ActivityManager.class);
+        ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
+        manager.getMemoryInfo(info);
+        long twoModels = Math.max(2_500_000_000L, model.bytes() * 6L);
+        return !manager.isLowRamDevice() && !info.lowMemory && info.availMem >= twoModels ? 2 : 1;
+    }
+
+    private void runFile(Request job, FileSubtitleExporter exporter, TimedSpeechRecognizer recognizer,
+                         Path directory, BatchProgress progress, AtomicLong lastUpdate, int index)
+            throws InterruptedException {
         Input input = job.inputs().get(index);
-        main.post(() -> showResult(job, index, new Result(input.displayPath(), Step.PROCESSING, "", 0)));
+        setResult(job, index, new Result(input.displayPath(), Step.PROCESSING, "", 0));
         Result result;
         try {
-            String filename = exporter.export(input.uri(), input.name(), percent -> main.post(() -> {
-                if (request == job && !state.cancelling()) {
-                    update(new State(true, false, state.results(), percent, 0));
-                }
-            }));
+            String filename = exporter.export(input.uri(), input.name(), recognizer,
+                    new ExportCheckpoint(directory, index), mediaUs -> {
+                        progress.update(index, mediaUs);
+                        long now = SystemClock.elapsedRealtime();
+                        long old = lastUpdate.get();
+                        if (now - old >= 1000 && lastUpdate.compareAndSet(old, now)) postProgress(job, progress);
+                    });
             result = filename == null
                     ? new Result(input.displayPath(), Step.FAILED, "", R.string.file_no_speech)
                     : new Result(input.displayPath(), Step.EXPORTED, filename, 0);
         } catch (IOException | RuntimeException error) {
-            if (Thread.currentThread().isInterrupted()) {
-                throw new InterruptedException();
-            }
+            if (stopping || Thread.currentThread().isInterrupted()) throw new InterruptedException();
             Log.w("TonSentenceFiles", "File export failed", error);
             result = new Result(input.displayPath(), Step.FAILED, "", R.string.file_export_failed);
         }
-        Result completed = result;
-        main.post(() -> showResult(job, index, completed));
+        setResult(job, index, result);
+        if (result.step() == Step.EXPORTED && !save(this, job))
+            Log.w("TonSentenceFiles", "Could not commit completed export");
+        progress.finish(index);
+        postProgress(job, progress);
     }
 
-    private void showResult(Request job, int index, Result result) {
-        if (request != job) {
-            return;
+    private void setResult(Request job, int index, Result result) {
+        synchronized (job.results()) {
+            job.results().set(index, result);
         }
-        List<Result> results = new ArrayList<>(state.results());
-        results.set(index, result);
-        update(new State(true, state.cancelling(), results, -1,
-                state.cancelling() ? R.string.file_cancelling : 0));
+        main.post(() -> {
+            if (request != job) return;
+            update(new State(true, state.cancelling(), false, results(job), state.percent(), state.etaSeconds(),
+                    state.cancelling() ? (job.persistent() ? R.string.file_pausing : R.string.file_cancelling) : 0));
+        });
+    }
+
+    private static List<Result> results(Request job) {
+        synchronized (job.results()) { return List.copyOf(job.results()); }
+    }
+
+    private void postProgress(Request job, BatchProgress progress) {
+        main.post(() -> {
+            if (request != job || state.cancelling()) return;
+            BatchProgress.Estimate info = progress.at(SystemClock.elapsedRealtime());
+            update(new State(true, false, false, results(job), info.percent(), info.remainingSeconds(), 0));
+            getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, notification());
+        });
     }
 
     private void done(Request job, int message, boolean interrupted) {
-        if (request != job) {
-            return;
-        }
-        boolean cancelled = interrupted || state.cancelling();
-        List<Result> results = state.results().stream().map(result -> {
-            if (result.step() == Step.WAITING || result.step() == Step.PROCESSING) {
-                return new Result(result.name(), cancelled ? Step.CANCELLED : Step.FAILED, "", 0);
+        if (request != job) return;
+        boolean paused = (interrupted || state.cancelling() || message != 0) && job.persistent();
+        synchronized (job.results()) {
+            for (int i = 0; i < job.results().size(); i++) {
+                Result current = job.results().get(i);
+                if (current.step() == Step.WAITING || current.step() == Step.PROCESSING
+                        || (paused && current.step() == Step.FAILED)) {
+                    job.results().set(i, new Result(current.name(), paused ? Step.WAITING
+                            : interrupted ? Step.CANCELLED : Step.FAILED, "", 0));
+                }
             }
-            return result;
-        }).collect(Collectors.toList());
-        releaseGrants(getContentResolver(), job);
-        request = null;
+        }
+        List<Result> finished = results(job);
+        if (paused) save(this, job);
+        else {
+            cleanup(this, job);
+            request = null;
+        }
         worker = null;
-        update(new State(false, false, results, -1, cancelled ? R.string.file_cancelled : message));
+        update(new State(false, false, paused, finished, -1, -1,
+                paused && message == 0 ? R.string.file_resume_ready
+                        : interrupted && !paused ? R.string.file_cancelled : message));
+        releaseWakeLock();
         stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelf();
     }
 
     private void cancelWorker() {
-        if (worker != null && state.active()) {
-            update(new State(true, true, state.results(), -1, R.string.file_cancelling));
+        if (worker != null && state.active() && !stopping) {
+            stopping = true;
+            update(new State(true, true, state.results(), -1, supportsResume() ? R.string.file_pausing : R.string.file_cancelling));
             worker.interrupt();
         }
+    }
+
+    private void releaseWakeLock() {
+        if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
+        wakeLock = null;
     }
 
     @Override public void onTimeout(int startId, int fgsType) {
@@ -242,6 +485,7 @@ public final class FileSubtitleService extends Service {
 
     @Override public void onDestroy() {
         cancelWorker();
+        releaseWakeLock();
         super.onDestroy();
     }
 
@@ -259,12 +503,16 @@ public final class FileSubtitleService extends Service {
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(getString(R.string.file_running))
                 .setContentIntent(open)
+                .setProgress(100, Math.max(0, state.percent()), state.percent() < 0)
+                .setContentText(state.etaSeconds() > 0 ? getString(R.string.file_eta,
+                        android.text.format.DateUtils.formatElapsedTime(state.etaSeconds())) : null)
+                .setOnlyAlertOnce(true)
                 .setOngoing(true)
-                .addAction(new Notification.Action.Builder(null, getString(R.string.file_cancel), stop).build())
+                .addAction(new Notification.Action.Builder(null, getString(supportsResume() ? R.string.file_pause : R.string.file_cancel), stop).build())
                 .build();
     }
 
-    private static void holdGrant(ContentResolver resolver, Uri uri, int flags, List<Grant> grants) {
+    private static boolean holdGrant(ContentResolver resolver, Uri uri, int flags, List<Grant> grants) {
         for (var permission : resolver.getPersistedUriPermissions()) {
             if (permission.getUri().equals(uri)) {
                 if (permission.isReadPermission()) {
@@ -281,8 +529,10 @@ public final class FileSubtitleService extends Service {
                 grants.add(new Grant(uri, flags));
             } catch (SecurityException ignored) {
                 // The activity's temporary grant is usable with providers that cannot persist it.
+                return false;
             }
         }
+        return true;
     }
 
     private static void releaseGrants(ContentResolver resolver, Request job) {

@@ -27,6 +27,7 @@ import java.util.zip.ZipInputStream;
 
 public final class ModelPackStore {
     private static final String MARKER = "tonsentence-model.txt";
+    private static final String MANIFEST = "tonsentence-plugin.properties";
     private static final String LICENSE = "MODEL-LICENSE.txt";
     private static final String NOTICE = "NOTICE.txt";
     private static final int LICENSE_LIMIT = 128 * 1024;
@@ -140,8 +141,17 @@ public final class ModelPackStore {
         long done = 0;
         int reported = 0;
         Set<String> notices = new HashSet<>();
+        boolean manifestSeen = false;
         for (ZipEntry entry; (entry = archive.getNextEntry()) != null; ) {
             String path = entry.getName();
+            if (MANIFEST.equals(path)) {
+                if (manifestSeen || entry.isDirectory()) {
+                    throw invalid();
+                }
+                verifyManifest(archive, pack);
+                manifestSeen = true;
+                continue;
+            }
             if ((LICENSE.equals(path) || NOTICE.equals(path)) && notices.add(path) && !entry.isDirectory()) {
                 copyLicense(archive, staging.resolve(path), buffer);
                 continue;
@@ -177,6 +187,32 @@ public final class ModelPackStore {
             done += size;
         }
         if (!remaining.isEmpty() || !notices.contains(LICENSE)) {
+            throw invalid();
+        }
+    }
+
+    private static void verifyManifest(InputStream input, ModelPack pack) throws IOException {
+        byte[] bytes = new byte[1025];
+        int offset = 0;
+        for (int count; offset < bytes.length
+                && (count = input.read(bytes, offset, bytes.length - offset)) != -1;) {
+            offset += count;
+        }
+        if (offset == bytes.length) {
+            throw invalid();
+        }
+        Map<String, String> expected = Map.of(
+                "id", pack.id(), "kind", pack.kind().wireName(), "engine", pack.engine(),
+                "apiVersion", Integer.toString(pack.apiVersion()));
+        Map<String, String> actual = new LinkedHashMap<>();
+        for (String line : new String(bytes, 0, offset, StandardCharsets.UTF_8).split("\\R")) {
+            int equals = line.indexOf('=');
+            if (equals <= 0 || actual.putIfAbsent(line.substring(0, equals),
+                    line.substring(equals + 1)) != null) {
+                throw invalid();
+            }
+        }
+        if (!actual.equals(expected)) {
             throw invalid();
         }
     }

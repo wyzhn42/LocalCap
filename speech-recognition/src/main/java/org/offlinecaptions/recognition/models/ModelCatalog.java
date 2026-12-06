@@ -34,8 +34,14 @@ public final class ModelCatalog {
                     assets.add(new ModelPack.Asset(file.getString("path"), file.getLong("bytes"),
                             file.getString("sha256")));
                 }
+                String kind = pack.optString("kind", "speech-recognition");
+                if (!ModelPack.PluginKind.SPEECH_RECOGNITION.wireName().equals(kind)
+                        || !SpeechPluginAdapters.supports(pack.getString("engine"))) {
+                    throw new JSONException("Unsupported plugin: " + pack.getString("id"));
+                }
                 packs.add(new ModelPack(pack.getString("id"), pack.getString("engine"),
-                        pack.getString("name"), assets));
+                        pack.getString("name"), assets, ModelPack.PluginKind.SPEECH_RECOGNITION,
+                        pack.optInt("apiVersion", 1)));
             }
             return new ModelPackStore(context.getFilesDir().toPath().resolve("model-packs"), packs);
         } catch (IOException | JSONException error) {

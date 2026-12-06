@@ -48,6 +48,7 @@ public final class MainActivity extends AppCompatActivity {
     private static final int REQUEST_FILES = 6;
     private static final int REQUEST_FILE_FOLDER = 7;
     private static final int REQUEST_INPUT_FOLDER = 8;
+    private static final int REQUEST_FILE_NOTIFICATIONS = 9;
     private static final String RELEASE_PAGE = "https://github.com/wyzhn42/TonSentence-Subtitle/releases/latest";
     private static final String ASKED_AUDIO = "asked_audio";
     private static final String ASKED_NOTIFICATIONS = "asked_notifications";
@@ -76,6 +77,7 @@ public final class MainActivity extends AppCompatActivity {
         DynamicColors.applyToActivityIfAvailable(this);
         super.onCreate(savedInstanceState);
         preferences = CaptionSettings.preferences(this);
+        FileSubtitleService.restore(this);
         if (savedInstanceState != null) {
             localStatus = savedInstanceState.getInt("local_status");
             inputFolder = savedInstanceState.getParcelable("input_folder");
@@ -95,8 +97,9 @@ public final class MainActivity extends AppCompatActivity {
         models = ModelImports.get(this);
         screen = new MainScreen(this, preferences, this::toggleCaptions, this::importModel,
                 () -> openReleasePage(RELEASE_PAGE + "#assets"), () -> openReleasePage(RELEASE_PAGE),
-                this::chooseModel, new MainScreen.FileActions(this::pickFiles, this::pickInputFolder,
-                        this::pickOutputFolder, this::generateFiles, () -> FileSubtitleService.cancel(this), this::stopCaptions),
+                this::chooseModel, this::downloadPlugin, new MainScreen.FileActions(this::pickFiles, this::pickInputFolder,
+                        this::pickOutputFolder, this::generateFiles, () -> FileSubtitleService.cancel(this), this::stopCaptions,
+                        () -> FileSubtitleService.discard(this)),
                 BuildConfig.VERSION_NAME, edition());
         setContentView(screen.view());
         if (savedInstanceState != null) {
@@ -199,9 +202,9 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private boolean canGenerateFiles(ModelPack model) {
-        return model != null && !models.state().busy() && !CaptionService.isRunning()
-                && !FileSubtitleService.state().active() && inputScan == null
-                && !selectedFiles.isEmpty() && outputFolder != null;
+        return !models.state().busy() && !CaptionService.isRunning() && !FileSubtitleService.state().active()
+                && (FileSubtitleService.state().resumable()
+                || (model != null && inputScan == null && !selectedFiles.isEmpty() && outputFolder != null));
     }
 
     private ModelPack selectedModel() {
@@ -213,7 +216,7 @@ public final class MainActivity extends AppCompatActivity {
         if (bundled == 0) {
             return R.string.edition_lite;
         }
-        return bundled == 1 ? R.string.edition_standard : R.string.edition_full;
+        return bundled == 1 ? R.string.edition_standard : R.string.edition_large;
     }
 
     private void chooseModel(ModelPack pack) {
@@ -222,6 +225,10 @@ public final class MainActivity extends AppCompatActivity {
             localStatus = 0;
             updateStatus();
         }
+    }
+
+    private void downloadPlugin(ModelPack pack) {
+        openReleasePage(RELEASE_PAGE + "/download/TonSentence-model-" + Uri.encode(pack.id()) + ".zip");
     }
 
     private void openReleasePage(String url) {
@@ -291,10 +298,22 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void generateFiles() {
-        ModelPack model = selectedModel();
-        if (canGenerateFiles(model)) {
-            FileSubtitleService.start(this, selectedFiles, inputFolder, outputFolder, model);
+        if (!canGenerateFiles(selectedModel())) return;
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                && !preferences.getBoolean(ASKED_NOTIFICATIONS, false)) {
+            preferences.edit().putBoolean(ASKED_NOTIFICATIONS, true).apply();
+            requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, REQUEST_FILE_NOTIFICATIONS);
+            return;
         }
+        startOrResumeFiles();
+    }
+
+    private void startOrResumeFiles() {
+        ModelPack model = selectedModel();
+        if (!canGenerateFiles(model)) return;
+        if (FileSubtitleService.state().resumable()) FileSubtitleService.resume(this);
+        else FileSubtitleService.start(this, selectedFiles, inputFolder, outputFolder, model);
     }
 
     private void receiveFiles(Intent data) {
@@ -449,6 +468,10 @@ public final class MainActivity extends AppCompatActivity {
     @Override
     public void onRequestPermissionsResult(int request, String[] permissions, int[] grants) {
         super.onRequestPermissionsResult(request, permissions, grants);
+        if (request == REQUEST_FILE_NOTIFICATIONS) {
+            startOrResumeFiles(); // A denied notification does not block a user-initiated export.
+            return;
+        }
         if (request != REQUEST_PERMISSIONS) {
             return;
         }

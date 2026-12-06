@@ -9,18 +9,19 @@ import android.provider.OpenableColumns;
 
 import org.offlinecaptions.core.PcmResampler;
 import org.offlinecaptions.core.SrtWriter;
-import org.offlinecaptions.recognition.SherpaSpeechRecognizer;
-import org.offlinecaptions.recognition.SherpaSpeechRecognizer.TimedText;
+import org.offlinecaptions.core.TimedSpeechRecognizer;
+import org.offlinecaptions.core.TimedSpeechRecognizer.TimedText;
 
 import java.io.IOException;
+import java.io.BufferedWriter;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
-import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
-import java.util.function.IntConsumer;
+import java.util.function.LongConsumer;
 
 final class FileSubtitleExporter {
     static final int SAMPLE_RATE = 16_000;
@@ -28,13 +29,11 @@ final class FileSubtitleExporter {
     private final Context context;
     private final ContentResolver resolver;
     private final Uri directory;
-    private final SherpaSpeechRecognizer recognizer;
     private final Set<String> usedNames = new HashSet<>();
 
-    FileSubtitleExporter(Context context, Uri folder, SherpaSpeechRecognizer recognizer) throws IOException {
+    FileSubtitleExporter(Context context, Uri folder) throws IOException {
         this.context = context;
         this.resolver = context.getContentResolver();
-        this.recognizer = recognizer;
         String id = DocumentsContract.getTreeDocumentId(folder);
         directory = DocumentsContract.buildDocumentUriUsingTree(folder, id);
         Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(folder, id);
@@ -52,29 +51,37 @@ final class FileSubtitleExporter {
         }
     }
 
-    String export(Uri media, String name, IntConsumer progress) throws IOException, InterruptedException {
-        Path temporary = Files.createTempFile(context.getCacheDir().toPath(), "captions-", ".srt");
-        try {
+    String export(Uri media, String name, TimedSpeechRecognizer recognizer,
+                  ExportCheckpoint checkpoint, LongConsumer progress)
+            throws IOException, InterruptedException {
+        checkpoint.restorePrefix();
+        if (!checkpoint.decoded) {
             recognizer.reset();
-            try (var output = Files.newBufferedWriter(temporary)) {
-                SrtWriter writer = new SrtWriter(output);
-                Timeline audio = new Timeline(recognizer, writer, progress);
-                FileAudioDecoder.read(context, media, audio::accept);
-                audio.finishRun();
-                if (writer.count() == 0) {
-                    return null;
+            try (var output = Files.newBufferedWriter(checkpoint.srt, StandardOpenOption.APPEND)) {
+                SrtWriter writer = new SrtWriter(output, checkpoint.cues, checkpoint.lastEndMs);
+                Timeline audio = new Timeline(recognizer, writer, output, checkpoint, progress);
+                try {
+                    FileAudioDecoder.read(context, media, checkpoint.nextUs, audio::accept);
+                    if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+                    audio.finishRun();
+                    audio.save(true);
+                } catch (InterruptedException interrupted) {
+                    // Save finalized cues, never a partially decoded ASR segment.
+                    Thread.interrupted();
+                    try { audio.save(false); }
+                    catch (IOException error) { interrupted.addSuppressed(error); }
+                    finally { Thread.currentThread().interrupt(); }
+                    throw interrupted;
                 }
             }
-            if (Thread.currentThread().isInterrupted()) {
-                throw new InterruptedException();
-            }
-            return publish(temporary, name);
-        } finally {
-            Files.deleteIfExists(temporary);
         }
+        if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+        return checkpoint.cues == 0 ? null : publish(checkpoint, name);
     }
 
-    private String publish(Path content, String inputName) throws IOException {
+    // Name reservation is the only shared part of export; audio decoding remains independent.
+    private synchronized Uri reserve(ExportCheckpoint checkpoint, String inputName) throws IOException {
+        if (checkpoint.target != null) return checkpoint.target;
         int extension = inputName.lastIndexOf('.');
         String base = extension > 0 ? inputName.substring(0, extension) : inputName;
         base = base.replace('/', '_').replace('\\', '_');
@@ -83,26 +90,31 @@ final class FileSubtitleExporter {
             name = base + " (" + suffix + ").srt";
         }
         Uri document = DocumentsContract.createDocument(resolver, directory, "application/x-subrip", name);
-        if (document == null) {
-            throw new IOException("Could not create an SRT document");
-        }
+        if (document == null) throw new IOException("Could not create an SRT document");
         try {
-            try (OutputStream output = resolver.openOutputStream(document, "w")) {
-                if (output == null) {
-                    throw new IOException("Could not write an SRT document");
-                }
-                Files.copy(content, output);
-            }
-        } catch (IOException | RuntimeException error) {
+            checkpoint.target = document;
+            checkpoint.save();
+        } catch (IOException error) {
+            checkpoint.target = null;
             try {
                 DocumentsContract.deleteDocument(resolver, document);
-            } catch (IOException | RuntimeException cleanupError) {
-                error.addSuppressed(cleanupError);
+            } catch (IOException | RuntimeException cleanup) {
+                error.addSuppressed(cleanup);
             }
             throw error;
         }
         usedNames.add(name.toLowerCase(Locale.ROOT));
-        return displayName(resolver, document, name);
+        return document;
+    }
+
+    private String publish(ExportCheckpoint checkpoint, String inputName) throws IOException {
+        Uri document = reserve(checkpoint, inputName);
+        // Rewrite the same document on resume if interrupted during publishing.
+        try (OutputStream output = resolver.openOutputStream(document, "wt")) {
+            if (output == null) throw new IOException("Could not write an SRT document");
+            Files.copy(checkpoint.srt, output);
+        }
+        return displayName(resolver, document, inputName + ".srt");
     }
 
     static String displayName(ContentResolver resolver, Uri uri, String fallback) {
@@ -119,9 +131,12 @@ final class FileSubtitleExporter {
 
     private static final class Timeline {
         private static final long DISCONTINUITY_US = 80_000;
-        private final SherpaSpeechRecognizer recognizer;
+        private final TimedSpeechRecognizer recognizer;
         private final SrtWriter output;
-        private final IntConsumer progress;
+        private final LongConsumer progress;
+        private final BufferedWriter writer;
+        private final ExportCheckpoint checkpoint;
+        private final long resumeUs;
         private final short[] block = new short[SAMPLE_RATE / 10];
         private PcmResampler resampler;
         private int rate;
@@ -132,16 +147,27 @@ final class FileSubtitleExporter {
         private long samplesRead;
         private long segmentStartUs;
         private int blockSize;
-        private int reportedProgress = -1;
-
-        Timeline(SherpaSpeechRecognizer recognizer, SrtWriter output, IntConsumer progress) {
+        Timeline(TimedSpeechRecognizer recognizer, SrtWriter output, BufferedWriter writer,
+                 ExportCheckpoint checkpoint, LongConsumer progress) {
             this.recognizer = recognizer;
             this.output = output;
+            this.writer = writer;
+            this.checkpoint = checkpoint;
             this.progress = progress;
+            resumeUs = checkpoint.nextUs;
+            segmentStartUs = resumeUs;
         }
 
         void accept(ByteBuffer pcm, int sampleRate, int channelCount, boolean floatPcm,
                     long presentationUs, long durationUs) throws IOException {
+            int frameBytes = channelCount * (floatPcm ? Float.BYTES : Short.BYTES);
+            if (presentationUs < resumeUs) {
+                int frames = pcm.remaining() / frameBytes;
+                long skip = (long) Math.ceil((resumeUs - presentationUs) * (double) sampleRate / 1_000_000);
+                if (skip >= frames) return;
+                pcm.position(pcm.position() + (int) skip * frameBytes);
+                presentationUs += skip * 1_000_000 / sampleRate;
+            }
             if (resampler == null || rate != sampleRate || channels != channelCount || floats != floatPcm
                     || Math.abs(expectedPts - presentationUs) > DISCONTINUITY_US) {
                 finishRun();
@@ -165,13 +191,7 @@ final class FileSubtitleExporter {
                     feedBlock();
                 }
             }
-            if (durationUs > 0) {
-                int percent = (int) Math.min(99, Math.max(0, expectedPts) * 100 / durationUs);
-                if (percent > reportedProgress) {
-                    reportedProgress = percent;
-                    progress.accept(percent);
-                }
-            }
+            progress.accept(expectedPts);
         }
 
         private void feedBlock() throws IOException {
@@ -207,6 +227,16 @@ final class FileSubtitleExporter {
                 output.append(start, Math.min(endUs, Math.max(end, start + 350_000)), result.text());
             }
             segmentStartUs = endUs;
+            if (segmentStartUs - checkpoint.nextUs >= 20_000_000L) save(false);
+        }
+
+        void save(boolean decoded) throws IOException {
+            writer.flush();
+            checkpoint.nextUs = Math.max(checkpoint.nextUs, segmentStartUs);
+            checkpoint.cues = output.count();
+            checkpoint.lastEndMs = output.lastEndMs();
+            checkpoint.decoded = decoded;
+            checkpoint.save();
         }
     }
 }

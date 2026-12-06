@@ -15,7 +15,7 @@ import com.k2fsa.sherpa.onnx.OnlineRecognizerResult;
 import com.k2fsa.sherpa.onnx.OnlineStream;
 import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig;
 
-import org.offlinecaptions.core.SpeechRecognizer;
+import org.offlinecaptions.core.TimedSpeechRecognizer;
 
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -24,7 +24,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Drives the selected streaming model and optional sentence-level decoder. */
-public final class SherpaSpeechRecognizer implements SpeechRecognizer {
+public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
     private static final int MAX_SECONDS = 12;
     private static final double MIN_MEAN_SQUARE = 0.00003;
     private static final Pattern WORD = Pattern.compile("[a-zA-Z]+(?:'[a-zA-Z]+)?");
@@ -41,20 +41,18 @@ public final class SherpaSpeechRecognizer implements SpeechRecognizer {
     private double squareSum;
     private String cachedPartial;
 
-    public record TimedText(String text, float firstTokenSeconds, float lastTokenSeconds) {}
-
-    private SherpaSpeechRecognizer(Path directory, String engine, int sampleRate) {
+    private SherpaSpeechRecognizer(Path directory, String engine, int sampleRate, int threads) {
         this.sampleRate = sampleRate;
         promptEnglish = engine.equals("qwen");
         boolean streamOnly = engine.equals("nemotron");
         OfflineRecognizerConfig finalConfig = switch (engine) {
             case "nemotron" -> null;
-            case "whisper" -> whisperConfig(directory, sampleRate);
-            case "qwen" -> qwenConfig(directory, sampleRate);
+            case "whisper" -> whisperConfig(directory, sampleRate, threads);
+            case "qwen" -> qwenConfig(directory, sampleRate, threads);
             default -> throw new IllegalArgumentException("Unknown speech engine: " + engine);
         };
         phrase = streamOnly ? null : new float[(MAX_SECONDS + 1) * sampleRate];
-        online = new OnlineRecognizer(null, onlineConfig(directory, sampleRate, streamOnly));
+        online = new OnlineRecognizer(null, onlineConfig(directory, sampleRate, streamOnly, threads));
         OnlineStream stream = null;
         try {
             stream = online.createStream("");
@@ -70,7 +68,11 @@ public final class SherpaSpeechRecognizer implements SpeechRecognizer {
     }
 
     public static SherpaSpeechRecognizer open(Path directory, String engine, int sampleRate) {
-        return new SherpaSpeechRecognizer(directory, engine, sampleRate);
+        return new SherpaSpeechRecognizer(directory, engine, sampleRate, availableThreads());
+    }
+
+    public static SherpaSpeechRecognizer open(Path directory, String engine, int sampleRate, int threads) {
+        return new SherpaSpeechRecognizer(directory, engine, sampleRate, Math.max(1, threads));
     }
 
     @Override
@@ -123,6 +125,7 @@ public final class SherpaSpeechRecognizer implements SpeechRecognizer {
     }
 
     /** Finalizes a file segment and starts a stream with a fresh timestamp origin. */
+    @Override
     public TimedText completeFileSegment() {
         if (samplesWritten == 0) {
             return new TimedText("", Float.NaN, Float.NaN);
@@ -208,7 +211,7 @@ public final class SherpaSpeechRecognizer implements SpeechRecognizer {
         }
     }
 
-    private static OnlineRecognizerConfig onlineConfig(Path directory, int sampleRate, boolean nemotron) {
+    private static OnlineRecognizerConfig onlineConfig(Path directory, int sampleRate, boolean nemotron, int threads) {
         OnlineTransducerModelConfig transducer = new OnlineTransducerModelConfig();
         String suffix = nemotron ? ".int8.onnx" : "-epoch-99-avg-1.int8.onnx";
         Path models = directory.resolve(nemotron ? "nemotron" : "online");
@@ -218,7 +221,7 @@ public final class SherpaSpeechRecognizer implements SpeechRecognizer {
         OnlineModelConfig model = new OnlineModelConfig();
         model.setTransducer(transducer);
         model.setTokens(asset(models, "tokens.txt"));
-        model.setNumThreads(nemotron ? availableThreads() : 1);
+        model.setNumThreads(nemotron ? threads : 1);
 
         OnlineRecognizerConfig config = new OnlineRecognizerConfig();
         config.getFeatConfig().setSampleRate(sampleRate);
@@ -232,7 +235,7 @@ public final class SherpaSpeechRecognizer implements SpeechRecognizer {
         return config;
     }
 
-    private static OfflineRecognizerConfig whisperConfig(Path directory, int sampleRate) {
+    private static OfflineRecognizerConfig whisperConfig(Path directory, int sampleRate, int threads) {
         OfflineWhisperModelConfig whisper = new OfflineWhisperModelConfig();
         whisper.setEncoder(asset(directory, "whisper/base.en-encoder.int8.onnx"));
         whisper.setDecoder(asset(directory, "whisper/base.en-decoder.int8.onnx"));
@@ -242,7 +245,7 @@ public final class SherpaSpeechRecognizer implements SpeechRecognizer {
         OfflineModelConfig model = new OfflineModelConfig();
         model.setWhisper(whisper);
         model.setTokens(asset(directory, "whisper/base.en-tokens.txt"));
-        model.setNumThreads(availableThreads());
+        model.setNumThreads(threads);
 
         OfflineRecognizerConfig config = new OfflineRecognizerConfig();
         config.getFeatConfig().setSampleRate(sampleRate);
@@ -250,7 +253,7 @@ public final class SherpaSpeechRecognizer implements SpeechRecognizer {
         return config;
     }
 
-    private static OfflineRecognizerConfig qwenConfig(Path directory, int sampleRate) {
+    private static OfflineRecognizerConfig qwenConfig(Path directory, int sampleRate, int threads) {
         OfflineQwen3AsrModelConfig qwen = new OfflineQwen3AsrModelConfig();
         qwen.setConvFrontend(asset(directory, "qwen/conv_frontend.onnx"));
         qwen.setEncoder(asset(directory, "qwen/encoder.int8.onnx"));
@@ -259,7 +262,7 @@ public final class SherpaSpeechRecognizer implements SpeechRecognizer {
         qwen.setMaxNewTokens(128);
         OfflineModelConfig model = new OfflineModelConfig();
         model.setQwen3Asr(qwen);
-        model.setNumThreads(availableThreads());
+        model.setNumThreads(threads);
         OfflineRecognizerConfig config = new OfflineRecognizerConfig();
         config.getFeatConfig().setSampleRate(sampleRate);
         config.getFeatConfig().setFeatureDim(128);

@@ -21,7 +21,7 @@ final class FileAudioDecoder {
                    long presentationUs, long durationUs) throws IOException;
     }
 
-    static void read(Context context, Uri uri, Listener listener) throws IOException, InterruptedException {
+    static void read(Context context, Uri uri, long resumeUs, Listener listener) throws IOException, InterruptedException {
         MediaExtractor extractor = new MediaExtractor();
         try {
             extractor.setDataSource(context, uri, null);
@@ -30,11 +30,29 @@ final class FileAudioDecoder {
                 String mime = format.getString(MediaFormat.KEY_MIME);
                 if (mime != null && mime.startsWith("audio/")) {
                     extractor.selectTrack(index);
+                    if (resumeUs > 0) extractor.seekTo(Math.max(0, resumeUs - 500_000), MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
                     decode(extractor, format, mime, listener);
                     return;
                 }
             }
             throw new IOException("Media file contains no audio track");
+        } finally {
+            extractor.release();
+        }
+    }
+
+    static long durationUs(Context context, Uri uri) throws IOException {
+        MediaExtractor extractor = new MediaExtractor();
+        try {
+            extractor.setDataSource(context, uri, null);
+            for (int i = 0; i < extractor.getTrackCount(); i++) {
+                MediaFormat format = extractor.getTrackFormat(i);
+                String mime = format.getString(MediaFormat.KEY_MIME);
+                if (mime != null && mime.startsWith("audio/")) {
+                    return format.containsKey(MediaFormat.KEY_DURATION) ? format.getLong(MediaFormat.KEY_DURATION) : 0;
+                }
+            }
+            return 0;
         } finally {
             extractor.release();
         }
@@ -64,11 +82,10 @@ final class FileAudioDecoder {
         boolean inputEnded = false;
         long lastOutput = SystemClock.elapsedRealtime();
         while (!Thread.currentThread().isInterrupted()) {
-            if (!inputEnded) {
+            for (int queued = 0; !inputEnded && queued < 8; queued++) {
                 int input = codec.dequeueInputBuffer(0);
-                if (input >= 0) {
-                    inputEnded = queueInput(extractor, codec, input);
-                }
+                if (input < 0) break;
+                inputEnded = queueInput(extractor, codec, input);
             }
             int output = codec.dequeueOutputBuffer(info, POLL_US);
             if (output == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {

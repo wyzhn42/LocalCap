@@ -11,7 +11,7 @@
 - `:app` 管界面、设置、权限、前台服务和通知。实时会话在 `CaptionService`、`CaptionWorker`。批量导出在 `:app` 的 `files/` 包，后台通过 SAF 遍历授权目录，结果交给现有导出服务。
 - `:caption-core` 保持 JVM 独立，负责字幕更新、PCM 重采样和 SRT。播放采集在 `:playback-capture`，模型及原生资源在 `:speech-recognition`。两条识别路径共用 16 kHz 单声道 PCM，原生实例由 `RecognitionSlot` 串行管理。
 - 实时采集与识别分线程，队列有上限。跳过积压 PCM 后重建识别流，字幕文本去重后提交主线程。批量文件使用媒体时间戳，逐文件重置识别状态。保持同名输出保护、单文件失败后继续和取消清理。
-- 模型目录为 `speech-recognition/src/main/assets/model-packs.json`。变更权重时分配新包 ID，固定上游版本、大小、SHA-256 和许可证。导入沿用 `ModelPackStore` 的校验和原子写入。Lite、Standard、Full 共用代码，内置模型按需解包。
+- 模型目录为 `speech-recognition/src/main/assets/model-packs.json`。变更权重时分配新包 ID，固定上游版本、大小、SHA-256 和许可证。导入沿用 `ModelPackStore` 的校验和原子写入。Lite、Standard、Large 共用代码，内置模型按需解包。
 
 ## aislop删除规则
 
@@ -26,5 +26,5 @@
 
 ## 发版
 
-- 更新 `gradle.properties` 的版本名和递增版本码，验证目标提交。推送与版本名一致的 `vX.Y.Z` 标签，由 Actions 构建三个 APK 和三个独立模型 ZIP，签名 APK 后发布产物及校验和。普通分支可用于接续开发。发版后核对资产、SHA-256 和原签名证书。
+- 更新 `gradle.properties` 的版本名和递增版本码，验证目标提交。推送与版本名一致的 `vX.Y.Z` 标签，由 Actions 构建三个 APK 和模型目录中的独立插件 ZIP。APK 签名、所有资产通过校验后，仅上传 APK 与 ZIP；下载表格和 SHA-256 写入 Release 正文。普通分支可用于接续开发。发版后核对资产、链接、SHA-256 和原签名证书。
 - 签名材料使用现有仓库 Actions Secrets。保持私钥和密码在仓库以外。打包脚本、体积限制和重跑步骤见 [发版说明](docs/github-release.md)。

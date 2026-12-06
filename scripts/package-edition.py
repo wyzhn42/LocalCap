@@ -15,11 +15,13 @@ RELEASE_ASSET_LIMIT = 2 * 1024 ** 3
 
 
 def packs_for(edition, catalog):
-    if edition == 'Lite':
-        return []
-    if edition == 'Standard':
-        return [next(pack for pack in catalog if pack['id'] == 'whisper-en-v1')]
-    return catalog
+    model_ids = {
+        'Lite': (),
+        'Standard': ('nemotron-en-v1',),
+        'Large': ('nemotron-en-v1', 'whisper-en-v1'),
+    }
+    by_id = {pack['id']: pack for pack in catalog}
+    return [by_id[identifier] for identifier in model_ids[edition]]
 
 
 def verified_archive(directory, pack):
@@ -60,7 +62,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('base', type=Path)
     parser.add_argument('models', type=Path)
-    parser.add_argument('edition', choices=('Lite', 'Standard', 'Full'))
+    parser.add_argument('edition', choices=('Lite', 'Standard', 'Large'))
     parser.add_argument('output', type=Path)
     args = parser.parse_args()
     package(args.base, args.models, args.edition, args.output)
