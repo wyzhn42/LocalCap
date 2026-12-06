@@ -7,6 +7,9 @@ import android.net.Uri;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 
+import org.offlinecaptions.core.AudioPauses;
+import org.offlinecaptions.core.AudioPauses.Pause;
+import org.offlinecaptions.core.PauseCueSegmenter;
 import org.offlinecaptions.core.PcmResampler;
 import org.offlinecaptions.core.SrtWriter;
 import org.offlinecaptions.core.TimedSpeechRecognizer;
@@ -19,6 +22,7 @@ import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.StandardOpenOption;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.function.LongConsumer;
@@ -52,14 +56,14 @@ final class FileSubtitleExporter {
     }
 
     String export(Uri media, String name, TimedSpeechRecognizer recognizer,
-                  ExportCheckpoint checkpoint, LongConsumer progress)
+                  ExportCheckpoint checkpoint, boolean pauseBased, LongConsumer progress)
             throws IOException, InterruptedException {
         checkpoint.restorePrefix();
         if (!checkpoint.decoded) {
             recognizer.reset();
             try (var output = Files.newBufferedWriter(checkpoint.srt, StandardOpenOption.APPEND)) {
                 SrtWriter writer = new SrtWriter(output, checkpoint.cues, checkpoint.lastEndMs);
-                Timeline audio = new Timeline(recognizer, writer, output, checkpoint, progress);
+                Timeline audio = new Timeline(recognizer, writer, output, checkpoint, pauseBased, progress);
                 try {
                     FileAudioDecoder.read(context, media, checkpoint.nextUs, audio::accept);
                     if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
@@ -137,6 +141,7 @@ final class FileSubtitleExporter {
         private final BufferedWriter writer;
         private final ExportCheckpoint checkpoint;
         private final long resumeUs;
+        private final AudioPauses pauseDetector;
         private final short[] block = new short[SAMPLE_RATE / 10];
         private PcmResampler resampler;
         private int rate;
@@ -148,11 +153,12 @@ final class FileSubtitleExporter {
         private long segmentStartUs;
         private int blockSize;
         Timeline(TimedSpeechRecognizer recognizer, SrtWriter output, BufferedWriter writer,
-                 ExportCheckpoint checkpoint, LongConsumer progress) {
+                 ExportCheckpoint checkpoint, boolean pauseBased, LongConsumer progress) {
             this.recognizer = recognizer;
             this.output = output;
             this.writer = writer;
             this.checkpoint = checkpoint;
+            pauseDetector = pauseBased ? new AudioPauses(SAMPLE_RATE) : null;
             this.progress = progress;
             resumeUs = checkpoint.nextUs;
             segmentStartUs = resumeUs;
@@ -195,6 +201,7 @@ final class FileSubtitleExporter {
         }
 
         private void feedBlock() throws IOException {
+            if (pauseDetector != null) pauseDetector.accept(block, blockSize);
             samplesRead += blockSize;
             boolean endpoint = recognizer.accept(block, blockSize);
             blockSize = 0;
@@ -215,6 +222,7 @@ final class FileSubtitleExporter {
             if (endUs <= segmentStartUs) {
                 return;
             }
+            List<Pause> pauses = pauseDetector == null ? List.of() : pauseDetector.take(segmentStartUs);
             TimedText result = recognizer.completeFileSegment();
             if (!result.text().isEmpty()) {
                 long start = Float.isFinite(result.firstTokenSeconds())
@@ -224,7 +232,12 @@ final class FileSubtitleExporter {
                         ? segmentStartUs + (long) (result.lastTokenSeconds() * 1_000_000) + 450_000
                         : endUs;
                 start = Math.max(segmentStartUs, Math.min(start, endUs - 1_000));
-                output.append(start, Math.min(endUs, Math.max(end, start + 350_000)), result.text());
+                end = Math.min(endUs, Math.max(end, start + 350_000));
+                if (pauseDetector == null) {
+                    output.append(start, end, result.text());
+                } else {
+                    PauseCueSegmenter.append(output, start, end, segmentStartUs, result, pauses);
+                }
             }
             segmentStartUs = endUs;
             if (segmentStartUs - checkpoint.nextUs >= 20_000_000L) save(false);

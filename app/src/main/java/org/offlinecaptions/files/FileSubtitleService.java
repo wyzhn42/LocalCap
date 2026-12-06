@@ -70,7 +70,7 @@ public final class FileSubtitleService extends Service {
 
     private record Grant(Uri uri, int flags) {}
     private record Request(List<Input> inputs, Uri directory, String modelId, List<Grant> grants,
-                           String id, List<Result> results, boolean persistent) {}
+                           String id, List<Result> results, boolean persistent, boolean pauseBased) {}
     private static final String JOURNAL = "file-export";
     private static final String ACTIVE = "active";
     private static boolean loaded;
@@ -134,7 +134,7 @@ public final class FileSubtitleService extends Service {
                 grants.add(new Grant(Uri.parse(permission.getString("uri")), permission.getInt("flags")));
             }
             request = new Request(inputs, Uri.parse(json.getString("directory")), json.getString("model"),
-                    grants, id, results, true);
+                    grants, id, results, true, json.optBoolean("pause_based", false));
             update(new State(false, false, true, List.copyOf(results), -1, -1, R.string.file_resume_ready));
         } catch (IllegalArgumentException | JSONException error) {
             Log.w("TonSentenceFiles", "Invalid saved job", error);
@@ -142,7 +142,8 @@ public final class FileSubtitleService extends Service {
         }
     }
 
-    public static void start(Context context, List<Input> inputs, Uri inputFolder, Uri folder, ModelPack model) {
+    public static void start(Context context, List<Input> inputs, Uri inputFolder, Uri folder, ModelPack model,
+                             boolean pauseBased) {
         restore(context);
         if (state.active() || request != null) return;
         List<Grant> grants = new ArrayList<>();
@@ -158,7 +159,7 @@ public final class FileSubtitleService extends Service {
         List<Result> pending = new ArrayList<>();
         for (Input input : inputs) pending.add(new Result(input.displayPath(), Step.WAITING, "", 0));
         request = new Request(List.copyOf(inputs), folder, model.id(), grants, UUID.randomUUID().toString(),
-                pending, persistent);
+                pending, persistent, pauseBased);
         if (persistent && !save(context, request)) {
             releaseGrants(resolver, request);
             request = null;
@@ -200,7 +201,7 @@ public final class FileSubtitleService extends Service {
         if (!job.persistent()) return true;
         try {
             JSONObject json = new JSONObject().put("id", job.id()).put("directory", job.directory().toString())
-                    .put("model", job.modelId());
+                    .put("model", job.modelId()).put("pause_based", job.pauseBased());
             JSONArray items = new JSONArray();
             synchronized (job.results()) {
                 for (int i = 0; i < job.inputs().size(); i++) {
@@ -391,7 +392,7 @@ public final class FileSubtitleService extends Service {
         Result result;
         try {
             String filename = exporter.export(input.uri(), input.name(), recognizer,
-                    new ExportCheckpoint(directory, index), mediaUs -> {
+                    new ExportCheckpoint(directory, index), job.pauseBased(), mediaUs -> {
                         progress.update(index, mediaUs);
                         long now = SystemClock.elapsedRealtime();
                         long old = lastUpdate.get();

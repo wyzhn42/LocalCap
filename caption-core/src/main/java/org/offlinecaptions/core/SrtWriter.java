@@ -104,6 +104,15 @@ public final class SrtWriter {
         }
     }
 
+    void appendCue(long startUs, long endUs, String text) throws IOException {
+        long start = Math.max(previousEnd, startUs / 1_000);
+        long end = endUs / 1_000;
+        if (end <= start) throw new IllegalArgumentException("Invalid cue timing");
+        output.write((count + 1) + "\n" + timestamp(start) + " --> " + timestamp(end) + "\n" + text + "\n\n");
+        count++;
+        previousEnd = end;
+    }
+
     private static List<Line> lines(String caption, int lineWidth) {
         List<Line> result = new ArrayList<>();
         BreakIterator chars = BreakIterator.getCharacterInstance(Locale.ROOT);
@@ -182,7 +191,7 @@ public final class SrtWriter {
         return !ABBREVIATIONS.contains(word) && (word.length() != 1 || wide(word.codePointAt(0)));
     }
 
-    private static int width(String text) {
+    static int width(String text) {
         int width = 0;
         for (int i = 0; i < text.length(); ) {
             int cp = text.codePointAt(i);

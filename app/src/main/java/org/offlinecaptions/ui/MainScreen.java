@@ -61,11 +61,14 @@ public final class MainScreen {
     private final ScrollView pluginsPage;
     private final LinearLayout overlayContent;
     private final LinearLayout aboutContent;
+    private final LinearLayout exportOptions;
+    private final TextView exportAppliesNext;
     private BottomSheetDialog sheet;
     private int currentSheet;
     public static final int SHEET_MODEL = 1;
     public static final int SHEET_OVERLAY = 2;
     public static final int SHEET_ABOUT = 3;
+    public static final int SHEET_EXPORT_OPTIONS = 4;
     private final LinearLayout modelList;
     private final TextView modelHint;
     private final TextView modelStatus;
@@ -150,7 +153,25 @@ public final class MainScreen {
                 R.drawable.ic_action_style, () -> openSheet(SHEET_OVERLAY));
         add(captions, overlay, 8);
 
-        fileSubtitles = new FileSubtitlePage(context, fileActions, this::openModels);
+        fileSubtitles = new FileSubtitlePage(context, fileActions, this::openModels,
+                () -> openSheet(SHEET_EXPORT_OPTIONS));
+        boolean pauseBased = settings.getBoolean(CaptionSettings.PAUSE_BASED_EXPORT, false);
+        fileSubtitles.setPauseBased(pauseBased);
+        exportOptions = column(24);
+        add(exportOptions, heading(R.string.export_options), 0);
+        MaterialSwitch pauseSwitch = new MaterialSwitch(context);
+        pauseSwitch.setText(R.string.export_pause_based);
+        pauseSwitch.setMinHeight(dp(context, 48));
+        pauseSwitch.setChecked(pauseBased);
+        add(exportOptions, pauseSwitch, 16);
+        add(exportOptions, text(R.string.export_pause_description, 16, ON_SURFACE), 8);
+        exportAppliesNext = text(R.string.export_applies_next, 15, ON_VARIANT);
+        exportAppliesNext.setVisibility(View.GONE);
+        add(exportOptions, exportAppliesNext, 8);
+        pauseSwitch.setOnCheckedChangeListener((button, checked) -> {
+            settings.edit().putBoolean(CaptionSettings.PAUSE_BASED_EXPORT, checked).apply();
+            fileSubtitles.setPauseBased(checked);
+        });
         filesPage = column(0);
         filesPage.addView(scrollContent(fileSubtitles, true), new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
@@ -270,7 +291,7 @@ public final class MainScreen {
     }
 
     public void openSheet(int panel) {
-        if (panel == currentSheet || panel < SHEET_MODEL || panel > SHEET_ABOUT) {
+        if (panel == currentSheet || panel < SHEET_MODEL || panel > SHEET_EXPORT_OPTIONS) {
             return;
         }
         if (panel == SHEET_MODEL) {
@@ -278,7 +299,11 @@ public final class MainScreen {
             return;
         }
         closeSheet();
-        LinearLayout content = panel == SHEET_OVERLAY ? overlayContent : aboutContent;
+        LinearLayout content = switch (panel) {
+            case SHEET_OVERLAY -> overlayContent;
+            case SHEET_EXPORT_OPTIONS -> exportOptions;
+            default -> aboutContent;
+        };
         if (content.getParent() instanceof ViewGroup parent) {
             parent.removeView(content);
         }
@@ -336,6 +361,7 @@ public final class MainScreen {
     public void renderFiles(List<String> inputs, String source, String destination, FileSubtitleService.State batch,
                             boolean canGenerate, boolean liveRunning, int scanMessage,
                             ModelPack selected, CharSequence modelStatusText) {
+        exportAppliesNext.setVisibility(batch.active() || batch.resumable() ? View.VISIBLE : View.GONE);
         fileSubtitles.render(inputs, source, destination, batch, canGenerate, liveRunning, scanMessage,
                 modelValue(selected, modelStatusText));
     }

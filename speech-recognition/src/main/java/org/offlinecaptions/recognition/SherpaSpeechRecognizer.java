@@ -139,7 +139,8 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
             float[] timestamps = result.getTimestamps();
             return new TimedText(refine(result.getText().trim()),
                     timestamps.length == 0 ? Float.NaN : timestamps[0],
-                    timestamps.length == 0 ? Float.NaN : timestamps[timestamps.length - 1]);
+                    timestamps.length == 0 ? Float.NaN : timestamps[timestamps.length - 1],
+                    result.getTokens(), timestamps);
         } finally {
             reset();
         }

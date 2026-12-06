@@ -32,6 +32,9 @@ final class FileSubtitlePage extends LinearLayout {
     private static final int PREVIEW_ROWS = 8;
     private final StatusCard sourceCard;
     private final StatusCard model;
+    private final StatusCard options;
+    private boolean pauseBased;
+    private boolean hasSavedJob;
     private final MaterialButton stopLive;
     private final TextView liveNotice;
     private final LinearLayout footer;
@@ -52,7 +55,7 @@ final class FileSubtitlePage extends LinearLayout {
     private List<Result> renderedResults = Collections.emptyList();
 
 
-    FileSubtitlePage(Context context, MainScreen.FileActions actions, Runnable onModel) {
+    FileSubtitlePage(Context context, MainScreen.FileActions actions, Runnable onModel, Runnable onOptions) {
         super(context);
         setOrientation(VERTICAL);
         int padding = dp(context, 24);
@@ -85,6 +88,8 @@ final class FileSubtitlePage extends LinearLayout {
         model = new StatusCard(context, R.string.current_model, R.drawable.ic_tab_plugins, onModel);
         model.setId(R.id.file_model);
         add(model, 8);
+        options = new StatusCard(context, R.string.export_options, R.drawable.ic_action_style, onOptions);
+        add(options, 8);
 
         liveNotice = label(14);
         liveNotice.setText(R.string.file_stop_live);
@@ -128,6 +133,16 @@ final class FileSubtitlePage extends LinearLayout {
         add(seeResults, 0);
     }
 
+    void setPauseBased(boolean enabled) {
+        pauseBased = enabled;
+        updateExportSetting();
+    }
+
+    private void updateExportSetting() {
+        CharSequence mode = getContext().getText(pauseBased ? R.string.export_pause_based : R.string.export_default_split);
+        options.setValue(hasSavedJob ? getContext().getString(R.string.export_next_mode, mode) : mode);
+    }
+
     View footer() {
         return footer;
     }
@@ -136,6 +151,8 @@ final class FileSubtitlePage extends LinearLayout {
                 boolean liveRunning, int scanMessage, CharSequence modelValue) {
         Context context = getContext();
         selectedFiles = files;
+        hasSavedJob = batch.active() || batch.resumable();
+        updateExportSetting();
         sourceCard.setValue(!source.isEmpty() ? source : !files.isEmpty()
                 ? selectionTitle() : context.getText(R.string.file_choose_source));
         folder.setValue(destination.isEmpty() ? context.getText(R.string.file_pick_folder) : destination);

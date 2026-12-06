@@ -26,14 +26,27 @@ files are skipped; an interrupted output copy normally rewrites the same documen
 provider controls its own storage consistency; this does not promise crash atomicity on
 third-party cloud drives.
 
-SRT output uses ASR endpoints and the first/last available token timestamps for each ASR
-segment, then splits the recognized text using punctuation and readability constraints.
-Long unpunctuated output is split using available word/character boundaries. Cue times inside
-a segment are estimated, not word-aligned. This is layout and timing post-processing: it
-does not infer punctuation or rewrite the transcript. A future punctuation adapter should
-receive the original tokens and timestamps, only add punctuation, and leave token ordering
-and timing intact. Compare it to the current deterministic splitter on the same clips,
-checking excessive cue length, short flashing cues, and manually annotated sentence breaks.
+Default SRT output still uses existing punctuation and readability constraints. The
+optional **Export settings → Split at speech pauses** mode also uses low-energy
+intervals in the audio, token times and English phrase-boundary heuristics. It
+chooses cue boundaries together rather than cutting at every quiet interval, caps
+the line width to two lines of up to 42 display columns where possible, and keeps
+the recognized words and punctuation unchanged.
+
+Token times are accepted only when the normalized token pieces exactly match the
+final transcript and the timestamps are monotonic. For example, if Whisper or Qwen
+changed the words, the original Zipformer token timestamps are not copied onto the
+changed words. The exporter instead estimates word positions within the segment
+and uses nearby pauses with a weaker weight. Cues remain monotonic; the per-word
+times are estimates, not forced alignment. There is no change to live captions.
+
+The option is off by default. The exporter saves the choice with each new job;
+changing it does not affect an active or paused job. No extra model or internet
+connection is required. Background music and rapid speech can still make quiet
+intervals ambiguous.
+
+This first iteration does not add punctuation. An optional text boundary model
+can be evaluated separately if insufficient pauses still cause awkward breaks.
 
 ## Android smoke checklist
 
@@ -46,5 +59,9 @@ checking excessive cue length, short flashing cues, and manually annotated sente
    same two files with sequential and two-worker settings and log total wall time,
    thermal conditions and memory. Verify that live captions and a file job are still
    mutually exclusive.
-4. Compare a punctuation-rich spoken clip and a long unpunctuated Nemotron transcript.
-   Check that no source words are lost or duplicated at adjacent cue boundaries.
+4. Generate both default and pause-based SRTs from the same audio and model. Compare
+   an unpunctuated stretch, a pause inside a phrase and fast dialogue with music.
+   Check that no words are lost or duplicated, timecodes remain in order, and
+   the setting does not change a previously paused job. The TED examples in
+   [live caption checks](live-caption-check.md) also have official transcripts; use
+   legally available local audio for file export.

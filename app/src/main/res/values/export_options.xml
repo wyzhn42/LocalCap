@@ -1,0 +1,8 @@
+<resources>
+    <string name="export_options">导出设置</string>
+    <string name="export_pause_based">按停顿分段</string>
+    <string name="export_default_split">默认分段</string>
+    <string name="export_pause_description">导出时会参考语音里的停顿来分段，字幕文字保持不变。</string>
+    <string name="export_applies_next">改动只对新任务生效。已经开始的任务会沿用原设置。</string>
+    <string name="export_next_mode">下次导出：%1$s</string>
+</resources>

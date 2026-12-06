@@ -315,7 +315,8 @@ public final class MainActivity extends AppCompatActivity {
         ModelPack model = selectedModel();
         if (!canGenerateFiles(model)) return;
         if (FileSubtitleService.state().resumable()) FileSubtitleService.resume(this);
-        else FileSubtitleService.start(this, selectedFiles, inputFolder, outputFolder, model);
+        else FileSubtitleService.start(this, selectedFiles, inputFolder, outputFolder, model,
+                preferences.getBoolean(CaptionSettings.PAUSE_BASED_EXPORT, false));
     }
 
     private void receiveFiles(Intent data) {
