@@ -2,18 +2,18 @@
 <resources>
     <string name="tab_plugins">Plugins</string>
     <string name="plugin_heading">Models and plugins</string>
-    <string name="plugin_hint">Import the downloaded plugin ZIP without extracting it.</string>
+    <string name="plugin_hint">After downloading a plugin, tap Import plugin ZIP.</string>
     <string name="plugin_empty">No speech model is installed.</string>
-    <string name="plugin_metadata">About %1$d MiB of weights\n%2$s</string>
+    <string name="plugin_metadata">Model files: about %1$d MiB\n%2$s</string>
     <string name="plugin_bundled">Bundled</string>
     <string name="plugin_installed">Installed</string>
     <string name="plugin_not_installed">Not installed</string>
     <string name="plugin_active">In use</string>
     <string name="plugin_use">Use model</string>
-    <string name="plugin_recommended">Recommended default</string>
-    <string name="plugin_nemotron_detail">Streaming English recognition with capitalization and punctuation.</string>
-    <string name="plugin_whisper_detail">Lightweight English option. Zipformer drafts text; Whisper refines each phrase.</string>
-    <string name="plugin_qwen_detail">Zipformer streams a draft; Qwen refines English phrases and requires more memory.</string>
-    <string name="plugin_asr_detail">On-device speech recognition.</string>
-    <string name="plugin_download_zip">Download this plugin ZIP</string>
+    <string name="plugin_recommended">Default model</string>
+    <string name="plugin_nemotron_detail">Transcribes English as it plays and adds capitalization and punctuation.</string>
+    <string name="plugin_whisper_detail">Zipformer generates captions first. At the end of each segment, Whisper transcribes it again to correct the captions.</string>
+    <string name="plugin_qwen_detail">Zipformer generates captions first. Qwen transcribes each completed English segment again to correct the captions. This model needs more memory.</string>
+    <string name="plugin_asr_detail">Recognizes speech on this device.</string>
+    <string name="plugin_download_zip">Download plugin ZIP</string>
 </resources>

@@ -1,14 +1,14 @@
 <resources>
     <string name="file_pause">Pause export</string>
     <string name="file_pausing">Pausing…</string>
-    <string name="file_resume">Resume previous export</string>
-    <string name="file_resume_ready">Progress saved. Resume from the last checkpoint.</string>
-    <string name="file_discard">Discard job</string>
-    <string name="file_discard_confirm">Unfinished progress will be deleted. Exported subtitles will be kept.</string>
-    <string name="file_eta">Estimated time left for the batch: %1$s</string>
-    <string name="file_eta_estimating">Estimating time left. An estimate needs the total audio duration.</string>
-    <string name="file_batch_fraction">%1$d/%2$d files processed · %3$d%% overall</string>
-    <string name="file_batch_count">%1$d/%2$d files processed</string>
-    <string name="file_background">You can lock the screen or switch apps. Progress is saved.</string>
-    <string name="file_background_no_resume">You can lock the screen; this file provider does not allow resuming after exit.</string>
+    <string name="file_resume">Resume subtitle export</string>
+    <string name="file_resume_ready">Your progress was saved. You can continue exporting subtitles.</string>
+    <string name="file_discard">Discard this job</string>
+    <string name="file_discard_confirm">You will not be able to resume this job. Any subtitle files already exported will stay in your folder.</string>
+    <string name="file_eta">Estimated time left for all files: %1$s</string>
+    <string name="file_eta_estimating">Time left is not yet available</string>
+    <string name="file_batch_fraction">%1$d of %2$d files processed (%3$d%% overall)</string>
+    <string name="file_batch_count">%1$d of %2$d files processed</string>
+    <string name="file_background">The export continues when you lock the screen or switch apps. If you close the app, your progress will be saved.</string>
+    <string name="file_background_no_resume">The export continues with the screen locked. If you close the app, you will not be able to resume this job.</string>
 </resources>
