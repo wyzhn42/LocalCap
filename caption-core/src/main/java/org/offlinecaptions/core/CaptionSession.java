@@ -13,10 +13,16 @@ public final class CaptionSession {
 
     private final int chunkSamples;
     private final LongSupplier elapsedMillis;
+    private final boolean twoPass;
 
     public CaptionSession(int chunkSamples, LongSupplier elapsedMillis) {
+        this(chunkSamples, elapsedMillis, false);
+    }
+
+    public CaptionSession(int chunkSamples, LongSupplier elapsedMillis, boolean twoPass) {
         this.chunkSamples = chunkSamples;
         this.elapsedMillis = elapsedMillis;
+        this.twoPass = twoPass;
     }
 
     public void run(PcmSource audio, SpeechRecognizer recognizer, Consumer<CaptionUpdate> onCaption)
@@ -25,6 +31,7 @@ public final class CaptionSession {
         long lastAudio = elapsedMillis.getAsLong();
         long captionChangedAt = 0;
         String finalText = "";
+        TwoPassCaptionDisplay display = twoPass ? new TwoPassCaptionDisplay() : null;
         CaptionUpdate lastUpdateSent = new CaptionUpdate("", WaitingState.WAITING_FOR_PLAYBACK);
         while (!Thread.currentThread().isInterrupted()) {
             int count = audio.read(samples);
@@ -35,6 +42,7 @@ public final class CaptionSession {
             if (audio.hasDiscontinuity()) {
                 recognizer.reset();
                 finalText = "";
+                if (display != null) display.reset();
             }
             long now = elapsedMillis.getAsLong();
             boolean audible = hasSignal(samples, count);
@@ -45,23 +53,29 @@ public final class CaptionSession {
 
             String partial = "";
             if (endpoint) {
+                String raw = display == null ? "" : recognizer.partialText().trim();
                 String completed = recognizer.completedText().trim();
-                if (!completed.isEmpty()) {
+                long completedAt = elapsedMillis.getAsLong();
+                if (!completed.isEmpty() && (display == null
+                        || !display.isImmediateDowngrade(finalText, completed, raw, completedAt))) {
                     finalText = completed;
-                    captionChangedAt = elapsedMillis.getAsLong();
+                    captionChangedAt = completedAt;
+                    if (display != null) display.finalizeText(completed, raw, completedAt);
                 }
             } else {
                 partial = recognizer.partialText().trim();
             }
 
-            if (now - captionChangedAt >= IDLE_TIMEOUT_MS) {
+            if (now - captionChangedAt >= IDLE_TIMEOUT_MS && !finalText.isEmpty()) {
                 finalText = "";
             }
-            String caption = partial.isEmpty() ? finalText : partial;
+            String caption = display == null ? (partial.isEmpty() ? finalText : partial)
+                    : display.present(finalText, partial, now);
             WaitingState waitingState = WaitingState.LISTENING;
             if (now - lastAudio >= IDLE_TIMEOUT_MS) {
                 caption = "";
                 finalText = "";
+                if (display != null) display.reset();
                 waitingState = WaitingState.NO_AUDIO;
             } else if (caption.isEmpty() && lastUpdateSent.waitingState() == WaitingState.WAITING_FOR_PLAYBACK
                     && !audible) {

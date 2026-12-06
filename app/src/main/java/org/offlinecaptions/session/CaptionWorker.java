@@ -59,11 +59,12 @@ public final class CaptionWorker implements Runnable {
             }
             failure = Failure.CAPTURE;
             // Two-pass engines run sentence refinement on this worker.
-            int queueMillis = pack.engine().equals("nemotron") ? STREAMING_QUEUE_MS : TWO_PASS_QUEUE_MS;
+            boolean twoPass = pack.engine().equals("whisper") || pack.engine().equals("qwen");
+            int queueMillis = twoPass ? TWO_PASS_QUEUE_MS : STREAMING_QUEUE_MS;
             try (PcmSource audio = AndroidPlaybackSource.open(
                     context, projection, SAMPLE_RATE, CHUNK_SAMPLES, queueMillis)) {
                 listener.onReady();
-                new CaptionSession(CHUNK_SAMPLES, SystemClock::elapsedRealtime)
+                new CaptionSession(CHUNK_SAMPLES, SystemClock::elapsedRealtime, twoPass)
                         .run(audio, recognizer, listener::onCaption);
             }
         } catch (InterruptedException error) {

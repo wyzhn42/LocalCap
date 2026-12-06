@@ -63,15 +63,100 @@ public class CaptionSessionTest {
                 new CaptionUpdate("", LISTENING), new CaptionUpdate("after the gap", LISTENING)), updates);
     }
 
+    @Test
+    public void twoPassDoesNotReplaceCorrectedCaptionWithRawReplay() {
+        assertEquals(List.of(
+                new CaptionUpdate("WHAT DID YOU", LISTENING),
+                new CaptionUpdate("What did you mean?", LISTENING),
+                new CaptionUpdate("I CAN EXPLAIN", LISTENING),
+                new CaptionUpdate("I can explain.", LISTENING)), process(true,
+                new Frame(100, true, false, "WHAT DID YOU"),
+                new Frame(300, true, true, "What did you mean?", false, "WHAT DID YOU MEAN"),
+                new Frame(360, true, false, "WHAT DID YOU MEAN"),
+                new Frame(480, true, false, ""),
+                new Frame(1300, true, false, "WHAT DID YOU"),
+                new Frame(1400, true, false, "I CAN"),
+                new Frame(1580, true, false, "I CAN EXPLAIN"),
+                new Frame(1710, true, false, ""),
+                new Frame(1900, true, true, "I can explain.", false, "I CAN EXPLAIN")));
+    }
+
+    @Test
+    public void twoPassDoesNotDowngradeSameFinalWordsButAllowsLaterSpeech() {
+        assertEquals(List.of(
+                new CaptionUpdate("Let's keep going.", LISTENING),
+                new CaptionUpdate("LETS KEEP GOING", LISTENING)), process(true,
+                new Frame(200, true, true, "Let's keep going.", false, "LETS KEEP GOING"),
+                new Frame(550, true, true, "LETS KEEP GOING"),
+                new Frame(2450, true, false, "LETS KEEP GOING"),
+                new Frame(2640, true, false, "LETS KEEP GOING")));
+    }
+
+    @Test
+    public void twoPassEmptyInterimDoesNotBounceBackToPreviousFinal() {
+        assertEquals(List.of(
+                new CaptionUpdate("It is ready.", LISTENING),
+                new CaptionUpdate("WE SHOULD LEAVE", LISTENING),
+                new CaptionUpdate("We should leave.", LISTENING)), process(true,
+                new Frame(200, true, true, "It is ready."),
+                new Frame(1100, true, false, "WE SHOULD"),
+                new Frame(1300, true, false, "WE SHOULD LEAVE"),
+                new Frame(1400, true, false, ""),
+                new Frame(1480, true, false, "WE SHOULD LEAVE"),
+                new Frame(1800, true, true, "We should leave.")));
+    }
+
+    @Test
+    public void anAlreadySuppressedReplayCannotFlashWhenItsWindowExpires() {
+        assertEquals(List.of(
+                new CaptionUpdate("That makes sense.", LISTENING),
+                new CaptionUpdate("NOW TRY AGAIN", LISTENING)), process(true,
+                new Frame(200, true, true, "That makes sense."),
+                new Frame(400, true, false, "THAT MAKES SENSE"),
+                new Frame(2480, true, false, "THAT MAKES SENSE"),
+                new Frame(2680, true, false, "THAT MAKES SENSE"),
+                new Frame(2820, true, false, "NOW TRY"),
+                new Frame(3020, true, false, "NOW TRY AGAIN")));
+    }
+
+    @Test
+    public void aTransientDifferentPartialDoesNotReplaceTwoPassFinal() {
+        assertEquals(List.of(
+                new CaptionUpdate("This is the answer.", LISTENING),
+                new CaptionUpdate("NEXT QUESTION", LISTENING)), process(true,
+                new Frame(200, true, true, "This is the answer."),
+                new Frame(1200, true, false, "OTHER"),
+                new Frame(1220, true, false, ""),
+                new Frame(1250, true, false, "NEXT"),
+                new Frame(1450, true, false, "NEXT QUESTION")));
+    }
+
+    @Test
+    public void streamingOnlyDoesNotDelayDraftUpdates() {
+        assertEquals(List.of(
+                new CaptionUpdate("Hello.", LISTENING),
+                new CaptionUpdate("next", LISTENING)), process(false,
+                new Frame(200, true, true, "Hello."),
+                new Frame(220, true, false, "next")));
+    }
+
     private static List<CaptionUpdate> process(Frame... frames) {
+        return process(false, frames);
+    }
+
+    private static List<CaptionUpdate> process(boolean twoPass, Frame... frames) {
         ScriptedAudio stream = new ScriptedAudio(frames);
-        CaptionSession session = new CaptionSession(1600, stream::elapsedMillis);
+        CaptionSession session = new CaptionSession(1600, stream::elapsedMillis, twoPass);
         List<CaptionUpdate> updates = new ArrayList<>();
         assertThrows(EOFException.class, () -> session.run(stream, stream, updates::add));
         return updates;
     }
 
-    private record Frame(long at, boolean audible, boolean completed, String text, boolean gap) {
+    private record Frame(long at, boolean audible, boolean completed, String text, boolean gap, String raw) {
+        Frame(long at, boolean audible, boolean completed, String text, boolean gap) {
+            this(at, audible, completed, text, gap, text);
+        }
+
         Frame(long at, boolean audible, boolean completed, String text) {
             this(at, audible, completed, text, false);
         }
@@ -112,7 +197,7 @@ public class CaptionSessionTest {
 
         @Override
         public String partialText() {
-            return frames[index].text();
+            return frames[index].raw();
         }
 
         @Override
