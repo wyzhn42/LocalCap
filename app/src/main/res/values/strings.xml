@@ -60,7 +60,7 @@
     <string name="edition_standard" translatable="false">Standard</string>
     <string name="edition_large" translatable="false">Large</string>
     <string name="version_info">%1$s %2$s</string>
-    <string name="tab_files">文件转 SRT</string>
+    <string name="tab_files">字幕导出</string>
     <string name="file_input_folder">视频文件夹</string>
     <string name="file_scanning">正在查找视频…</string>
     <string name="file_input_empty">没有在这个文件夹及其子文件夹中找到视频。</string>
