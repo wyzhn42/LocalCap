@@ -10,6 +10,7 @@ import android.text.TextUtils;
 import android.text.format.DateUtils;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Gravity;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -90,6 +91,7 @@ final class FileSubtitlePage extends LinearLayout {
         add(model, 8);
         options = new StatusCard(context, R.string.export_options, R.drawable.ic_action_style, onOptions);
         add(options, 8);
+        addFileQuestions();
 
         liveNotice = label(14);
         liveNotice.setText(R.string.file_stop_live);
@@ -131,6 +133,48 @@ final class FileSubtitlePage extends LinearLayout {
                 .setItems(renderedResults.stream().map(this::resultText).toArray(String[]::new), null)
                 .setPositiveButton(android.R.string.ok, null).show());
         add(seeResults, 0);
+    }
+
+    private void addFileQuestions() {
+        Context context = getContext();
+        LinearLayout answers = new LinearLayout(context);
+        answers.setOrientation(VERTICAL);
+        answers.setPadding(dp(context, 12), 0, dp(context, 12), dp(context, 8));
+        answers.setVisibility(View.GONE);
+        addAnswer(answers, R.string.file_faq_audio_track, R.string.file_faq_audio_track_answer);
+        addAnswer(answers, R.string.file_faq_lock_screen, R.string.file_faq_lock_screen_answer);
+        addAnswer(answers, R.string.file_faq_resume, R.string.file_faq_resume_answer);
+
+        MaterialButton show = new MaterialButton(context, null,
+                android.R.attr.borderlessButtonStyle);
+        show.setText(R.string.file_faq_show);
+        show.setAllCaps(false);
+        show.setMinHeight(dp(context, 48));
+        show.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        show.setOnClickListener(view -> {
+            boolean expanding = answers.getVisibility() != View.VISIBLE;
+            answers.setVisibility(expanding ? View.VISIBLE : View.GONE);
+            show.setText(expanding ? R.string.file_faq_hide : R.string.file_faq_show);
+        });
+        add(show, 4);
+        add(answers, 0);
+    }
+
+    private void addAnswer(LinearLayout parent, int question, int answer) {
+        TextView title = label(16);
+        title.setText(question);
+        title.setTypeface(null, Typeface.BOLD);
+        title.setAccessibilityHeading(true);
+        LinearLayout.LayoutParams questionLayout = new LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        questionLayout.topMargin = dp(getContext(), 10);
+        parent.addView(title, questionLayout);
+        TextView body = label(15);
+        body.setText(answer);
+        LinearLayout.LayoutParams answerLayout = new LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        answerLayout.topMargin = dp(getContext(), 4);
+        parent.addView(body, answerLayout);
     }
 
     void setPauseBased(boolean enabled) {
