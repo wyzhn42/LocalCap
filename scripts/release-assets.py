@@ -9,19 +9,21 @@ import re
 from urllib.parse import quote
 
 
-CATALOG = Path(__file__).resolve().parents[1] / 'speech-recognition/src/main/assets/model-packs.json'
+ROOT = Path(__file__).resolve().parents[1]
+RELEASE_NOTES = ROOT / 'docs/release-notes'
+CATALOG = ROOT / 'speech-recognition/src/main/assets/model-packs.json'
 TAG_PATTERN = r'v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)'
 REPO_PATTERN = r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+'
 PLUGIN_ID = r'[a-z0-9][a-z0-9-]*'
 EDITIONS = {
-    'Lite': '无内置模型，可自行安装所需插件',
+    'Lite': '无内置模型',
     'Standard': '内置默认的 Nemotron 英语模型',
-    'Large': '内置 Nemotron 和 Whisper，不内置 Qwen',
+    'Large': '内置 Nemotron 和 Whisper',
 }
 PLUGIN_DETAILS = {
     'nemotron-en-v1': '默认英语识别，流式输出大小写和标点',
     'whisper-en-v1': '轻量英语识别，使用 Whisper 校正句尾',
-    'qwen-asr-v1': '较大的识别插件，使用 Qwen 校正定稿',
+    'qwen-asr-v1': '多语言识别，自动判断语音的语言',
 }
 
 
@@ -66,16 +68,27 @@ def verify(directory, names):
     return checksums
 
 
+def read_changelog(tag):
+    path = RELEASE_NOTES / f'{tag}.md'
+    lines = path.read_text(encoding='utf-8').strip().splitlines()
+    if not lines or any(not line.startswith('- ') or not line[2:].strip() for line in lines):
+        raise ValueError(f'Write one or more "- " bullets, without headings, in {path}')
+    return lines
+
+
 def prepare(directory, tag, repository, notes, upload_list):
     if not re.fullmatch(TAG_PATTERN, tag) or not re.fullmatch(REPO_PATTERN, repository):
         raise ValueError('Invalid release tag or repository')
+    changelog = read_changelog(tag)
     catalog = json.loads(CATALOG.read_text(encoding='utf-8'))
     names = expected_assets(tag, catalog)
     checksums = verify(directory, names)
     lines = [
-        '## 下载',
+        '## 更新日志',
         '',
-        '任选一个 APK 安装，要求 Android 10 或更新版本。模型插件可在应用内导入。覆盖更新请使用同一正式签名的 APK。',
+        *changelog,
+        '',
+        '## 下载',
         '',
         '| 类型 | 名称 | 大小 | 说明 | 下载 |',
         '| --- | --- | ---: | --- | --- |',

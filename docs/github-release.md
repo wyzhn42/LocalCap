@@ -41,7 +41,7 @@ gh repo clone wyzhn42/TonSentence-Subtitle
 cd TonSentence-Subtitle
 ```
 
-1. 确认版本、测试及工作流已经提交，并把提交推到当前仓库。
+1. 在 `docs/release-notes/vX.Y.Z.md` 写本版的更新条目，每行一条 `- ` 列表，不加标题或空行。发布正文固定为「更新日志 → 下载表格 → SHA-256」，无需手动拼接下载链接。确认版本、更新条目、测试及工作流已经提交，并把提交推到当前仓库。
 2. 从发版提交读取 `appVersionName`，确认相应标签尚未使用，再创建并推送。
 
    ```sh

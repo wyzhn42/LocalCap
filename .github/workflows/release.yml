@@ -107,5 +107,5 @@ jobs:
           mapfile -t files < "$RUNNER_TEMP/tonsentence-assets.txt"
           args=()
           for file in "${files[@]}"; do args+=("./$file"); done
-          gh release create "$RELEASE_TAG" --verify-tag --generate-notes \
+          gh release create "$RELEASE_TAG" --verify-tag \
             --notes-file "$RUNNER_TEMP/tonsentence-notes.md" "${args[@]}"
