@@ -15,4 +15,7 @@ public interface TimedSpeechRecognizer extends SpeechRecognizer {
 
     /** Flush the current file segment and reset the recognizer to a fresh time origin. */
     TimedText completeFileSegment();
+
+    /** Device actually selected for this recognizer, e.g. "CPU"; do not infer from the chipset. */
+    String executionDevice();
 }

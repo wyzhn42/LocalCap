@@ -25,6 +25,8 @@ import java.util.regex.Pattern;
 
 /** Drives the selected streaming model and optional sentence-level decoder. */
 public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
+    private static final String EXECUTION_PROVIDER = "cpu";
+    private static final String EXECUTION_DEVICE = "CPU";
     private static final int MAX_SECONDS = 12;
     private static final double MIN_MEAN_SQUARE = 0.00003;
     private static final Pattern WORD = Pattern.compile("[a-zA-Z]+(?:'[a-zA-Z]+)?");
@@ -33,7 +35,7 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
     private final OnlineRecognizer online;
     private OnlineStream onlineStream;
     private final OfflineRecognizer finalizer;
-    private final boolean promptEnglish;
+    private final MultilingualSegment multilingual;
     private final int sampleRate;
     private final float[] phrase;
     private float[] normalized = new float[0];
@@ -43,7 +45,8 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
 
     private SherpaSpeechRecognizer(Path directory, String engine, int sampleRate, int threads) {
         this.sampleRate = sampleRate;
-        promptEnglish = engine.equals("qwen");
+        boolean autoLanguage = engine.equals("qwen");
+        multilingual = autoLanguage ? new MultilingualSegment(sampleRate) : null;
         boolean streamOnly = engine.equals("nemotron");
         OfflineRecognizerConfig finalConfig = switch (engine) {
             case "nemotron" -> null;
@@ -51,18 +54,18 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
             case "qwen" -> qwenConfig(directory, sampleRate, threads);
             default -> throw new IllegalArgumentException("Unknown speech engine: " + engine);
         };
-        phrase = streamOnly ? null : new float[(MAX_SECONDS + 1) * sampleRate];
-        online = new OnlineRecognizer(null, onlineConfig(directory, sampleRate, streamOnly, threads));
+        phrase = streamOnly || autoLanguage ? null : new float[(MAX_SECONDS + 1) * sampleRate];
+        online = autoLanguage ? null : new OnlineRecognizer(null, onlineConfig(directory, sampleRate, streamOnly, threads));
         OnlineStream stream = null;
         try {
-            stream = online.createStream("");
+            stream = online == null ? null : online.createStream("");
             finalizer = finalConfig == null ? null : new OfflineRecognizer(null, finalConfig);
             onlineStream = stream;
         } catch (RuntimeException | LinkageError error) {
             if (stream != null) {
                 stream.release();
             }
-            online.release();
+            if (online != null) online.release();
             throw error;
         }
     }
@@ -77,6 +80,7 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
 
     @Override
     public boolean accept(short[] pcm, int count) {
+        if (multilingual != null) return multilingual.accept(pcm, count);
         if (normalized.length != count) {
             normalized = new float[count];
         }
@@ -108,6 +112,7 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
 
     @Override
     public String partialText() {
+        if (multilingual != null) return "";
         if (cachedPartial == null) {
             cachedPartial = online.getResult(onlineStream).getText().trim();
         }
@@ -116,6 +121,7 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
 
     @Override
     public String completedText() {
+        if (multilingual != null) return completeMultilingual().text();
         try {
             return refine(partialText());
         } finally {
@@ -127,6 +133,7 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
     /** Finalizes a file segment and starts a stream with a fresh timestamp origin. */
     @Override
     public TimedText completeFileSegment() {
+        if (multilingual != null) return completeMultilingual();
         if (samplesWritten == 0) {
             return new TimedText("", Float.NaN, Float.NaN);
         }
@@ -148,6 +155,10 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
 
     @Override
     public void reset() {
+        if (multilingual != null) {
+            multilingual.reset();
+            return;
+        }
         OnlineStream next = online.createStream("");
         onlineStream.release();
         onlineStream = next;
@@ -160,6 +171,35 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
         cachedPartial = null;
     }
 
+    private TimedText completeMultilingual() {
+        try {
+            MultilingualSegment.Speech speech = multilingual.speech();
+            if (speech == null || Thread.currentThread().isInterrupted()) {
+                return new TimedText("", Float.NaN, Float.NaN);
+            }
+            OfflineStream stream = finalizer.createStream();
+            try {
+                // Leave language unset: Sherpa's Qwen backend identifies each segment automatically.
+                stream.acceptWaveform(speech.audio(), sampleRate);
+                finalizer.decode(stream);
+                String text = finalizer.getResult(stream).getText().trim();
+                return new TimedText(usefulMultilingualText(text) ? text : "",
+                        speech.firstSeconds(), speech.lastSeconds());
+            } finally {
+                stream.release();
+            }
+        } finally {
+            multilingual.reset();
+        }
+    }
+
+    static boolean usefulMultilingualText(String text) {
+        String soundCueCheck = text.trim().replace('（', '(').replace('）', ')')
+                .replace('【', '[').replace('】', ']');
+        return !SOUND_CUE.matcher(soundCueCheck).matches()
+                && text.codePoints().anyMatch(Character::isLetterOrDigit);
+    }
+
     private String refine(String partial) {
         if (finalizer == null || samplesWritten < sampleRate * 4 / 5 || squareSum / samplesWritten < MIN_MEAN_SQUARE
                 || Thread.currentThread().isInterrupted()) {
@@ -167,9 +207,6 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
         }
         OfflineStream stream = finalizer.createStream();
         try {
-            if (promptEnglish) {
-                stream.setOption("language", "English");
-            }
             stream.acceptWaveform(Arrays.copyOf(phrase, samplesWritten), sampleRate);
             finalizer.decode(stream);
             String refined = finalizer.getResult(stream).getText().trim();
@@ -200,16 +237,21 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
     @Override
     public void close() {
         try {
-            onlineStream.release();
+            if (onlineStream != null) onlineStream.release();
         } finally {
             try {
-                online.release();
+                if (online != null) online.release();
             } finally {
                 if (finalizer != null) {
                     finalizer.release();
                 }
             }
         }
+    }
+
+    @Override
+    public String executionDevice() {
+        return EXECUTION_DEVICE;
     }
 
     private static OnlineRecognizerConfig onlineConfig(Path directory, int sampleRate, boolean nemotron, int threads) {
@@ -222,6 +264,7 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
         OnlineModelConfig model = new OnlineModelConfig();
         model.setTransducer(transducer);
         model.setTokens(asset(models, "tokens.txt"));
+        model.setProvider(EXECUTION_PROVIDER);
         model.setNumThreads(nemotron ? threads : 1);
 
         OnlineRecognizerConfig config = new OnlineRecognizerConfig();
@@ -246,6 +289,7 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
         OfflineModelConfig model = new OfflineModelConfig();
         model.setWhisper(whisper);
         model.setTokens(asset(directory, "whisper/base.en-tokens.txt"));
+        model.setProvider(EXECUTION_PROVIDER);
         model.setNumThreads(threads);
 
         OfflineRecognizerConfig config = new OfflineRecognizerConfig();
@@ -263,6 +307,7 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
         qwen.setMaxNewTokens(128);
         OfflineModelConfig model = new OfflineModelConfig();
         model.setQwen3Asr(qwen);
+        model.setProvider(EXECUTION_PROVIDER);
         model.setNumThreads(threads);
         OfflineRecognizerConfig config = new OfflineRecognizerConfig();
         config.getFeatConfig().setSampleRate(sampleRate);

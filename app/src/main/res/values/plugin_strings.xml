@@ -13,7 +13,7 @@
     <string name="plugin_recommended">默认模型</string>
     <string name="plugin_nemotron_detail">实时识别英语，字幕包含大小写和标点。</string>
     <string name="plugin_whisper_detail">Zipformer 先生成字幕。每段语音结束后，Whisper 会重新识别这一段，校正字幕。</string>
-    <string name="plugin_qwen_detail">Zipformer 先生成字幕。每段英语语音结束后，Qwen 会重新识别这一段，校正字幕。这个模型需要更多内存。</string>
+    <string name="plugin_qwen_detail">自动识别普通话、英语、日语等。每段结束后显示字幕，内存需求较高。</string>
     <string name="plugin_asr_detail">在设备上识别语音。</string>
     <string name="plugin_download_zip">下载插件 ZIP 文件</string>
 </resources>

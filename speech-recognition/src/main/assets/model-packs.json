@@ -91,7 +91,7 @@
     "engine": "qwen",
     "kind": "speech-recognition",
     "apiVersion": 1,
-    "name": "Zipformer + Qwen",
+    "name": "Qwen3-ASR (multilingual)",
     "license": "docs/model-licenses/qwen-en.txt",
     "assets": [
       {

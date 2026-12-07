@@ -58,9 +58,11 @@ public final class CaptionWorker implements Runnable {
                 return;
             }
             failure = Failure.CAPTURE;
-            // Two-pass engines run sentence refinement on this worker.
-            boolean twoPass = pack.engine().equals("whisper") || pack.engine().equals("qwen");
-            int queueMillis = twoPass ? TWO_PASS_QUEUE_MS : STREAMING_QUEUE_MS;
+            // Whisper interleaves a live draft with refinement. Qwen emits whole
+            // segments, but also needs extra queue time for an offline decode.
+            boolean twoPass = pack.engine().equals("whisper");
+            boolean segmentDecode = twoPass || pack.engine().equals("qwen");
+            int queueMillis = segmentDecode ? TWO_PASS_QUEUE_MS : STREAMING_QUEUE_MS;
             try (PcmSource audio = AndroidPlaybackSource.open(
                     context, projection, SAMPLE_RATE, CHUNK_SAMPLES, queueMillis)) {
                 listener.onReady();

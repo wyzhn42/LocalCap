@@ -35,7 +35,7 @@
 | --- | ---: | --- |
 | `TonSentence-model-whisper-en-v1.zip` | 195 MiB | **轻量**。与 `0.1.1` 的识别方式相同。Zipformer 实时生成初稿，Whisper 在句尾校正。 |
 | `TonSentence-model-nemotron-en-v1.zip` | 631 MiB | **实时**。英语流式识别，直接输出大小写和标点。适合更在意字幕及时性和可读性的播放场景。 |
-| `TonSentence-model-qwen-asr-v1.zip` | 983 MiB | **媒体**。Zipformer 实时生成初稿，Qwen 校正英文定稿。内存占用较高。 |
+| `TonSentence-model-qwen-asr-v1.zip` | 983 MiB | **多语言**。Qwen 自动识别语言，每段语音结束后输出字幕，内存占用较高。见[支持语言和使用限制](docs/multilingual-asr.md)。 |
 
 导入时，系统中要同时容纳下载包和解压后的权重。文件大小与运行内存不同。实测方法和结果见 [模型对照](docs/model-benchmarks.md)。每个下载包附有模型许可证和适用的署名文件。
 
