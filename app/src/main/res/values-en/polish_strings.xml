@@ -2,8 +2,10 @@
     <string name="plugin_size_only">Model files: about %1$d MiB</string>
     <string name="about_version_info">Version %1$s · %2$s</string>
     <string name="about_description">Show live captions for audio playing on your device, or create SRT subtitles from video and audio files.</string>
-    <string name="about_privacy">Where is audio processed?</string>
-    <string name="about_privacy_detail">Speech recognition runs on this device. Live mode does not save audio or captions. File mode saves the SRT to the folder you choose.</string>
+    <string name="about_privacy">Where is audio transcribed?</string>
+    <string name="about_privacy_detail">All audio is transcribed on this device.</string>
+    <string name="about_storage">Does the app save audio or subtitles?</string>
+    <string name="about_storage_detail">In live mode, the app does not save audio or captions. When you transcribe a file, the app saves the SRT subtitles to the folder you choose.</string>
     <string name="about_source">View source code</string>
     <string name="about_feedback">Report an issue on GitHub</string>
 </resources>

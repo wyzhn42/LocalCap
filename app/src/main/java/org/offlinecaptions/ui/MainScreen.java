@@ -247,6 +247,11 @@ public final class MainScreen {
         privacy.setAccessibilityHeading(true);
         add(aboutContent, privacy, 20);
         add(aboutContent, text(R.string.about_privacy_detail, 15, ON_VARIANT), 6);
+        TextView storage = text(R.string.about_storage, 17, ON_SURFACE);
+        storage.setTypeface(null, Typeface.BOLD);
+        storage.setAccessibilityHeading(true);
+        add(aboutContent, storage, 16);
+        add(aboutContent, text(R.string.about_storage_detail, 15, ON_VARIANT), 6);
         MaterialButton update = iconButton(R.string.check_updates, R.drawable.ic_action_external, true, onUpdate);
         update.setId(R.id.check_updates);
         add(aboutContent, update, 16);

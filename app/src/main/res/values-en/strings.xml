@@ -48,7 +48,7 @@
     <string name="model_local">%1$s (imported)</string>
     <string name="model_whisper">Whisper</string>
     <string name="model_nemotron">Nemotron</string>
-    <string name="model_qwen">Qwen</string>
+    <string name="model_qwen">Qwen Multilingual</string>
     <string name="model_invalid">Could not verify this plugin. Download its ZIP again from the release page.</string>
     <string name="model_no_space">There is not enough storage. Free up space and try again.</string>
     <string name="model_import_failed">Could not import the plugin. Check the ZIP file and available storage.</string>
@@ -56,7 +56,7 @@
     <string name="check_updates">Check for updates</string>
     <string name="release_open_failed">Could not open the GitHub release page.</string>
     <string name="version_info">%1$s %2$s</string>
-    <string name="tab_files">Export SRT</string>
+    <string name="tab_files">Transcribe files</string>
     <string name="file_input_folder">Video folder</string>
     <string name="file_scanning">Looking for videos…</string>
     <string name="file_input_empty">No videos found in this folder or its subfolders.</string>
