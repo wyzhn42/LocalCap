@@ -17,6 +17,7 @@ final class ExportCheckpoint {
     long nextUs;
     long bytes;
     long lastEndMs;
+    long generatedAtMs;
     int cues;
     boolean decoded;
     Uri target;
@@ -33,11 +34,12 @@ final class ExportCheckpoint {
             nextUs = Long.parseLong(values.getProperty("time", "0"));
             bytes = Long.parseLong(values.getProperty("bytes", "0"));
             lastEndMs = Long.parseLong(values.getProperty("end", "0"));
+            generatedAtMs = Long.parseLong(values.getProperty("generated", "0"));
             cues = Integer.parseInt(values.getProperty("cues", "0"));
             decoded = Boolean.parseBoolean(values.getProperty("decoded", "false"));
             String uri = values.getProperty("target");
             if (uri != null) target = Uri.parse(uri);
-            if (nextUs < 0 || bytes < 0 || lastEndMs < 0 || cues < 0) throw new NumberFormatException();
+            if (nextUs < 0 || bytes < 0 || lastEndMs < 0 || generatedAtMs < 0 || cues < 0) throw new NumberFormatException();
         } catch (IllegalArgumentException error) {
             throw new IOException("Invalid subtitle checkpoint", error);
         }
@@ -61,6 +63,7 @@ final class ExportCheckpoint {
         values.setProperty("time", Long.toString(nextUs));
         values.setProperty("bytes", Long.toString(bytes));
         values.setProperty("end", Long.toString(lastEndMs));
+        values.setProperty("generated", Long.toString(generatedAtMs));
         values.setProperty("cues", Integer.toString(cues));
         values.setProperty("decoded", Boolean.toString(decoded));
         if (target != null) values.setProperty("target", target.toString());

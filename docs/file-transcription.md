@@ -26,6 +26,11 @@ files are skipped; an interrupted output copy normally rewrites the same documen
 provider controls its own storage consistency; this does not promise crash atomicity on
 third-party cloud drives.
 
+If the first speech cue starts after 00:00:00,000, the exported SRT opens with a
+single line showing TonSentence, the generation time (UTC), the model and the
+actual inference device. It takes at most two seconds and never shifts a speech cue.
+If the first cue starts at zero, the intro is omitted.
+
 Default SRT output still uses existing punctuation and readability constraints. The
 optional **Export settings → Split at speech pauses** mode also uses low-energy
 intervals in the audio, token times and English phrase-boundary heuristics. It

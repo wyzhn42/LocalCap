@@ -12,15 +12,19 @@ import org.offlinecaptions.core.AudioPauses.Pause;
 import org.offlinecaptions.core.PauseCueSegmenter;
 import org.offlinecaptions.core.PcmResampler;
 import org.offlinecaptions.core.SrtWriter;
+import org.offlinecaptions.core.SrtIntro;
 import org.offlinecaptions.core.TimedSpeechRecognizer;
 import org.offlinecaptions.core.TimedSpeechRecognizer.TimedText;
 
 import java.io.IOException;
 import java.io.BufferedWriter;
 import java.io.OutputStream;
+import java.io.OutputStreamWriter;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardOpenOption;
+import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -56,7 +60,7 @@ final class FileSubtitleExporter {
     }
 
     String export(Uri media, String name, TimedSpeechRecognizer recognizer,
-                  ExportCheckpoint checkpoint, boolean pauseBased, LongConsumer progress)
+                  ExportCheckpoint checkpoint, boolean pauseBased, String modelName, LongConsumer progress)
             throws IOException, InterruptedException {
         checkpoint.restorePrefix();
         if (!checkpoint.decoded) {
@@ -80,7 +84,8 @@ final class FileSubtitleExporter {
             }
         }
         if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
-        return checkpoint.cues == 0 ? null : publish(checkpoint, name);
+        return checkpoint.cues == 0 ? null
+                : publish(checkpoint, name, modelName, recognizer.executionDevice());
     }
 
     // Name reservation is the only shared part of export; audio decoding remains independent.
@@ -111,12 +116,21 @@ final class FileSubtitleExporter {
         return document;
     }
 
-    private String publish(ExportCheckpoint checkpoint, String inputName) throws IOException {
+    private String publish(ExportCheckpoint checkpoint, String inputName, String modelName,
+                           String executionDevice) throws IOException {
+        if (checkpoint.generatedAtMs == 0) {
+            checkpoint.generatedAtMs = System.currentTimeMillis();
+            checkpoint.save();
+        }
         Uri document = reserve(checkpoint, inputName);
         // Rewrite the same document on resume if interrupted during publishing.
         try (OutputStream output = resolver.openOutputStream(document, "wt")) {
             if (output == null) throw new IOException("Could not write an SRT document");
-            Files.copy(checkpoint.srt, output);
+            try (var input = Files.newBufferedReader(checkpoint.srt);
+                 var text = new OutputStreamWriter(output, StandardCharsets.UTF_8)) {
+                SrtIntro.write(input, text, Instant.ofEpochMilli(checkpoint.generatedAtMs),
+                        modelName, executionDevice);
+            }
         }
         return displayName(resolver, document, inputName + ".srt");
     }

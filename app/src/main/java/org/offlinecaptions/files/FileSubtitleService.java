@@ -339,7 +339,7 @@ public final class FileSubtitleService extends Service {
                         healthy.incrementAndGet();
                         for (int index; !stopping && (index = next.getAndIncrement()) < size;) {
                             if (done[index]) continue;
-                            runFile(job, exporter, recognizer, directory, progress, lastUpdate, index);
+                            runFile(job, exporter, recognizer, directory, model.name(), progress, lastUpdate, index);
                         }
                     } catch (InterruptedException ignored) {
                         Thread.currentThread().interrupt();
@@ -385,14 +385,14 @@ public final class FileSubtitleService extends Service {
     }
 
     private void runFile(Request job, FileSubtitleExporter exporter, TimedSpeechRecognizer recognizer,
-                         Path directory, BatchProgress progress, AtomicLong lastUpdate, int index)
+                         Path directory, String modelName, BatchProgress progress, AtomicLong lastUpdate, int index)
             throws InterruptedException {
         Input input = job.inputs().get(index);
         setResult(job, index, new Result(input.displayPath(), Step.PROCESSING, "", 0));
         Result result;
         try {
             String filename = exporter.export(input.uri(), input.name(), recognizer,
-                    new ExportCheckpoint(directory, index), job.pauseBased(), mediaUs -> {
+                    new ExportCheckpoint(directory, index), job.pauseBased(), modelName, mediaUs -> {
                         progress.update(index, mediaUs);
                         long now = SystemClock.elapsedRealtime();
                         long old = lastUpdate.get();
