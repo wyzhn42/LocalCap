@@ -6,5 +6,5 @@
     <string name="file_faq_lock_screen">锁屏后，字幕还会继续生成吗？</string>
     <string name="file_faq_lock_screen_answer">锁屏后，应用可以在后台继续生成字幕。</string>
     <string name="file_faq_resume">任务中断后，可以从保存的进度继续吗？</string>
-    <string name="file_faq_resume_answer">再次打开应用后，如果应用仍有权限读取原文件并写入你所选择的文件夹，点击「继续生成字幕」，即可从上次保存的位置继续。</string>
+    <string name="file_faq_resume_answer">再次打开应用后，如果应用仍有权限读取原文件并写入你所选择的文件夹，可以点击「继续生成字幕」，从上次保存的位置接着处理。</string>
 </resources>

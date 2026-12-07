@@ -41,7 +41,7 @@ public final class ModelCatalog {
                 }
                 packs.add(new ModelPack(pack.getString("id"), pack.getString("engine"),
                         pack.getString("name"), assets, ModelPack.PluginKind.SPEECH_RECOGNITION,
-                        pack.optInt("apiVersion", 1)));
+                        pack.optInt("apiVersion", 1), pack.getString("version")));
             }
             return new ModelPackStore(context.getFilesDir().toPath().resolve("model-packs"), packs);
         } catch (IOException | JSONException error) {

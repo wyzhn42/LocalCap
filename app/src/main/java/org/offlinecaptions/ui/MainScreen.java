@@ -195,7 +195,6 @@ public final class MainScreen {
         add(inferenceSettings, tryNnapi, 12);
         if (accelerationSupported) {
             add(inferenceSettings, text(R.string.inference_nnapi_support, 16, ON_SURFACE), 8);
-            add(inferenceSettings, text(R.string.inference_nnapi_limits, 16, ON_SURFACE), 8);
             tryNnapi.setOnCheckedChangeListener((button, checked) -> onAccelerationChanged.accept(checked));
         } else {
             add(inferenceSettings, text(R.string.inference_nnapi_unavailable, 16, ON_SURFACE), 8);
@@ -495,6 +494,9 @@ public final class MainScreen {
             TextView size = text(0, 14, ON_VARIANT);
             size.setText(context.getString(R.string.plugin_size_only, Math.round(pack.bytes() / 1048576.0)));
             add(contents, size, 6);
+            TextView version = text(0, 14, ON_VARIANT);
+            version.setText(context.getString(R.string.plugin_version_label, pack.version()));
+            add(contents, version, 4);
             add(contents, text(switch (pack.engine()) {
                 case "nemotron" -> R.string.plugin_nemotron_detail;
                 case "whisper" -> R.string.plugin_whisper_detail;

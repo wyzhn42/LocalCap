@@ -6,5 +6,5 @@
     <string name="file_faq_lock_screen">Will transcription continue if I lock the screen?</string>
     <string name="file_faq_lock_screen_answer">The app can continue generating subtitles in the background while the screen is locked.</string>
     <string name="file_faq_resume">Can I continue from where I left off?</string>
-    <string name="file_faq_resume_answer">When you reopen the app, you can resume from the last saved point if it can still read the original files and write subtitles to the folder you chose.</string>
+    <string name="file_faq_resume_answer">When you reopen the app, tap Resume subtitle export to continue from the last saved point. The app still needs to be able to read the original files and write to the folder you chose.</string>
 </resources>

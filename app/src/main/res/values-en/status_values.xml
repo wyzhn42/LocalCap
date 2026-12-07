@@ -2,10 +2,10 @@
     <string name="usage_memory_value">Memory %1$s</string>
     <string name="usage_memory_cpu_value">Memory %1$s\nCPU %2$s</string>
     <string name="acceleration_cpu">Off (CPU)</string>
-    <string name="acceleration_unavailable">Unavailable (CPU)</string>
-    <string name="acceleration_recovered">Turned off after an unexpected exit</string>
+    <string name="acceleration_unavailable">Using CPU</string>
+    <string name="acceleration_recovered">Switched to CPU after an unexpected exit</string>
     <string name="acceleration_next">Try with the next Whisper session</string>
     <string name="acceleration_fallback">Fell back to CPU</string>
-    <string name="acceleration_unverified">NNAPI requested; hardware unverified</string>
+    <string name="acceleration_unverified">NNAPI requested, awaiting confirmation</string>
     <string name="acceleration_enabled">NNAPI + CPU</string>
 </resources>

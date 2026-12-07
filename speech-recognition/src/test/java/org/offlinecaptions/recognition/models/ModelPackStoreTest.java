@@ -83,6 +83,46 @@ public final class ModelPackStoreTest {
     }
 
     @Test
+    public void acceptsVersionOneAndRejectsWrongVersionsEvenWhenInstalled() throws IOException {
+        assertEquals("1.0.0", PACK.version());
+        String manifest = "id=known-v1\nkind=speech-recognition\nengine=whisper\napiVersion=1\n";
+        assertEquals(PACK, store.importArchive(archive(PACK.id(), PATH, "abc",
+                manifest + "version=1.0.0\n"), ignored -> {}));
+        assertInvalid(archive(PACK.id(), PATH, "abc", manifest + "version=1.1.0\n"));
+        assertInvalid(archive(PACK.id(), PATH, "abc", manifest + "version=01.0.0\n"));
+        assertInvalid(archive(PACK.id(), PATH, "abd", manifest + "version=1.0.0\n"));
+        assertTrue(store.isInstalled(PACK));
+        assertEquals(PACK, store.importArchive(archive(PACK.id(), PATH, "abc", manifest), ignored -> {}));
+    }
+
+    @Test
+    public void aNewCatalogVersionDoesNotReuseOrOverwriteOldInstallation() throws IOException {
+        String manifest = "id=known-v1\nkind=speech-recognition\nengine=whisper\napiVersion=1\n";
+        store.importArchive(archive(PACK.id(), PATH, "abc"), ignored -> {});
+        assertEquals(root.resolve(PACK.id()), store.directory(PACK));
+
+        ModelPack next = new ModelPack(PACK.id(), PACK.engine(), PACK.name(), PACK.assets(),
+                PACK.kind(), PACK.apiVersion(), "1.1.0");
+        store = new ModelPackStore(root, List.of(next));
+        assertFalse(store.isInstalled(next));
+        assertInvalid(archive(PACK.id(), PATH, "abc"));
+        assertInvalid(archive(PACK.id(), PATH, "abc", manifest));
+        assertInvalid(archive(PACK.id(), PATH, "abc", manifest + "version=1.0.0\n"));
+        assertEquals(next, store.importArchive(archive(PACK.id(), PATH, "abc",
+                manifest + "version=1.1.0\n"), ignored -> {}));
+        assertEquals(root.resolve("known-v1@1.1.0"), store.directory(next));
+        assertTrue(store.isInstalled(next));
+        assertTrue(store.isInstalled(PACK));
+    }
+
+    @Test
+    public void rejectsInvalidVersionAndDuplicateIdInCatalog() {
+        assertThrows(IllegalArgumentException.class, () -> new ModelPack(PACK.id(), PACK.engine(),
+                PACK.name(), PACK.assets(), PACK.kind(), PACK.apiVersion(), "01.2.3"));
+        assertThrows(IllegalArgumentException.class, () -> new ModelPackStore(root, List.of(PACK, PACK)));
+    }
+
+    @Test
     public void prefersNemotronAndKeepsExplicitChoice() {
         ModelPack nemotron = new ModelPack(ModelLibrary.DEFAULT_SPEECH_ID, "nemotron", "Nemotron", List.of());
         var whisper = new ModelLibrary.Option(PACK, false, true);

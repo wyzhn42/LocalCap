@@ -2,7 +2,7 @@
     <string name="export_options">Export settings</string>
     <string name="export_pause_based">Split at speech pauses</string>
     <string name="export_default_split">Default splitting</string>
-    <string name="export_pause_description">Uses pauses in speech to help decide where each subtitle ends. The words stay the same.</string>
-    <string name="export_applies_next">Changes apply to new exports. Exports already started keep their original settings.</string>
+    <string name="export_pause_description">This setting uses pauses in speech to choose where subtitles end and keeps the recognized words as they are.</string>
+    <string name="export_applies_next">New exports use the updated settings. Exports already started keep their original settings.</string>
     <string name="export_next_mode">Next export: %1$s</string>
 </resources>

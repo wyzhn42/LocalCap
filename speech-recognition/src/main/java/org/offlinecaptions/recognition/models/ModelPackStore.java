@@ -50,7 +50,9 @@ public final class ModelPackStore {
     public ModelPackStore(Path root, Collection<ModelPack> catalog) {
         this.root = root;
         for (ModelPack pack : catalog) {
-            this.catalog.put(pack.id(), pack);
+            if (this.catalog.putIfAbsent(pack.id(), pack) != null) {
+                throw new IllegalArgumentException("Duplicate plugin ID: " + pack.id());
+            }
         }
     }
 
@@ -73,7 +75,7 @@ public final class ModelPackStore {
     }
 
     public Path directory(ModelPack pack) {
-        return root.resolve(pack.id());
+        return root.resolve(pack.acceptsLegacyVersion() ? pack.id() : pack.id() + "@" + pack.version());
     }
 
     public boolean isInstalled(ModelPack pack) {
@@ -108,6 +110,8 @@ public final class ModelPackStore {
             Path staging = root.resolve(".importing");
             deleteDirectory(staging);
             if (isInstalled(pack)) {
+                // Still verify the provided archive: a matching ID alone does not prove its version.
+                extract(archive, pack, null, progress);
                 progress.accept(100);
                 return pack;
             }
@@ -153,7 +157,7 @@ public final class ModelPackStore {
                 continue;
             }
             if ((LICENSE.equals(path) || NOTICE.equals(path)) && notices.add(path) && !entry.isDirectory()) {
-                copyLicense(archive, staging.resolve(path), buffer);
+                copyLicense(archive, staging == null ? null : staging.resolve(path), buffer);
                 continue;
             }
             ModelPack.Asset asset = remaining.remove(path);
@@ -161,18 +165,18 @@ public final class ModelPackStore {
                     || (entry.getSize() >= 0 && entry.getSize() != asset.bytes())) {
                 throw invalid();
             }
-            Path target = staging.resolve(asset.path());
-            Files.createDirectories(target.getParent());
+            Path target = staging == null ? null : staging.resolve(asset.path());
+            if (target != null) Files.createDirectories(target.getParent());
             MessageDigest digest = newDigest();
             long size = 0;
-            try (OutputStream output = Files.newOutputStream(target)) {
+            try (OutputStream output = target == null ? null : Files.newOutputStream(target)) {
                 for (int count; (count = archive.read(buffer)) != -1; ) {
                     checkInterrupted();
                     size += count;
                     if (size > asset.bytes()) {
                         throw invalid();
                     }
-                    output.write(buffer, 0, count);
+                    if (output != null) output.write(buffer, 0, count);
                     digest.update(buffer, 0, count);
                     int percentage = (int) Math.min(99, (done + size) * 100 / totalBytes);
                     if (percentage > reported) {
@@ -186,7 +190,8 @@ public final class ModelPackStore {
             }
             done += size;
         }
-        if (!remaining.isEmpty() || !notices.contains(LICENSE)) {
+        if (!remaining.isEmpty() || !notices.contains(LICENSE)
+                || (!manifestSeen && !pack.acceptsLegacyVersion())) {
             throw invalid();
         }
     }
@@ -212,7 +217,9 @@ public final class ModelPackStore {
                 throw invalid();
             }
         }
-        if (!actual.equals(expected)) {
+        String declaredVersion = actual.remove("version");
+        if (!actual.equals(expected)
+                || (declaredVersion == null ? !pack.acceptsLegacyVersion() : !pack.version().equals(declaredVersion))) {
             throw invalid();
         }
     }
@@ -231,13 +238,13 @@ public final class ModelPackStore {
 
     private static void copyLicense(InputStream input, Path target, byte[] buffer) throws IOException {
         int size = 0;
-        try (OutputStream output = Files.newOutputStream(target)) {
+        try (OutputStream output = target == null ? null : Files.newOutputStream(target)) {
             for (int count; (count = input.read(buffer)) != -1; ) {
                 size += count;
                 if (size > LICENSE_LIMIT) {
                     throw invalid();
                 }
-                output.write(buffer, 0, count);
+                if (output != null) output.write(buffer, 0, count);
             }
         }
     }

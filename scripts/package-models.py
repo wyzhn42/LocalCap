@@ -10,6 +10,8 @@ import time
 import urllib.request
 import zipfile
 
+from plugin_manifest import ID_ENTRY, MANIFEST_ENTRY, manifest_bytes
+
 
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = ROOT / 'speech-recognition/src/main/assets/model-packs.json'
@@ -52,14 +54,13 @@ def model_file(asset, cache, local):
 
 
 def package(pack, output, cache, local):
+    manifest = manifest_bytes(pack)
     path = output / f"TonSentence-model-{pack['id']}.zip"
     temporary = path.with_suffix('.zip.tmp')
     try:
         with zipfile.ZipFile(temporary, 'w', compression=zipfile.ZIP_STORED) as archive:
-            archive.writestr('tonsentence-model.txt', pack['id'] + '\n')
-            archive.writestr('tonsentence-plugin.properties',
-                             f"id={pack['id']}\nkind={pack['kind']}\n"
-                             f"engine={pack['engine']}\napiVersion={pack['apiVersion']}\n")
+            archive.writestr(ID_ENTRY, pack['id'] + '\n')
+            archive.writestr(MANIFEST_ENTRY, manifest)
             for asset in pack['assets']:
                 archive.write(model_file(asset, cache, local), asset['path'])
             archive.write(ROOT / pack['license'], 'MODEL-LICENSE.txt')
