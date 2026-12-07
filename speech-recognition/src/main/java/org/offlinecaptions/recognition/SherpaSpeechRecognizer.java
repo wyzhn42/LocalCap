@@ -17,6 +17,7 @@ import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig;
 import com.k2fsa.sherpa.onnx.TonSentenceNnapi;
 
 import org.offlinecaptions.core.TimedSpeechRecognizer;
+import org.offlinecaptions.core.SrtWriter;
 
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -105,6 +106,11 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
     }
 
     @Override
+    public void beginLive() {
+        if (multilingual != null) multilingual.beginLive();
+    }
+
+    @Override
     public boolean accept(short[] pcm, int count) {
         if (multilingual != null) return multilingual.accept(pcm, count);
         if (normalized.length != count) {
@@ -147,7 +153,7 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
 
     @Override
     public String completedText() {
-        if (multilingual != null) return completeMultilingual().text();
+        if (multilingual != null) return SrtWriter.sentenceLines(completeMultilingual().text());
         try {
             return refine(partialText());
         } finally {

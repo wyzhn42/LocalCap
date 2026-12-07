@@ -4,8 +4,8 @@ package org.offlinecaptions.recognition;
 final class MultilingualSegment {
     private static final int FRAME_MILLIS = 20;
     private static final int MIN_ACTIVE_MILLIS = 100;
-    private static final int TRAILING_PAUSE_MILLIS = 600;
-    private static final int MAX_MILLIS = 12_000;
+    private static final int FILE_MAX_MILLIS = 12_000;
+    private static final int LIVE_MAX_MILLIS = 4_500;
     private static final int NO_SPEECH_MILLIS = 1_200;
     // Raw signed 16-bit PCM RMS, not a neural voice-activity classifier.
     private static final double ACTIVE_RMS = 110;
@@ -14,8 +14,8 @@ final class MultilingualSegment {
 
     private final int sampleRate;
     private final int frameSamples;
-    private final int maxSamples;
     private final short[] audio;
+    private boolean live;
     private int used;
     private int inFrame;
     private long framePower;
@@ -29,10 +29,14 @@ final class MultilingualSegment {
         }
         this.sampleRate = sampleRate;
         frameSamples = millis(FRAME_MILLIS);
-        maxSamples = millis(MAX_MILLIS);
         // Leave room for the last incoming block; the live/file callers feed at most 100 ms.
-        audio = new short[maxSamples + millis(1000)];
+        audio = new short[millis(FILE_MAX_MILLIS + 1000)];
         reset();
+    }
+
+    void beginLive() {
+        reset();
+        live = true;
     }
 
     boolean accept(short[] block, int count) {
@@ -48,8 +52,16 @@ final class MultilingualSegment {
                 sealFrame();
             }
         }
-        return used >= maxSamples || (first < 0 ? used >= millis(NO_SPEECH_MILLIS)
-                : used - last >= millis(TRAILING_PAUSE_MILLIS));
+        if (first < 0) return used >= millis(NO_SPEECH_MILLIS);
+        int length = used - first;
+        if (used >= millis(live ? LIVE_MAX_MILLIS : FILE_MAX_MILLIS)) return true;
+        if (activeSamples < millis(MIN_ACTIVE_MILLIS)) return used - last >= millis(600);
+        // Give brief syllable gaps time to continue. Prefer progressively shorter pauses
+        // once a long sentence has accumulated, instead of waiting for the hard limit.
+        int pause = live ? (length >= millis(2_000) ? 220
+                : activeSamples >= millis(220) ? 360 : 500)
+                : (length >= millis(4_000) ? 360 : 600);
+        return used - last >= millis(pause);
     }
 
     Speech speech() {

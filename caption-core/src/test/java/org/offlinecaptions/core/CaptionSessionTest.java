@@ -66,9 +66,9 @@ public class CaptionSessionTest {
     @Test
     public void twoPassDoesNotReplaceCorrectedCaptionWithRawReplay() {
         assertEquals(List.of(
-                new CaptionUpdate("WHAT DID YOU", LISTENING),
+                new CaptionUpdate("What did you", LISTENING),
                 new CaptionUpdate("What did you mean?", LISTENING),
-                new CaptionUpdate("I CAN EXPLAIN", LISTENING),
+                new CaptionUpdate("I can explain", LISTENING),
                 new CaptionUpdate("I can explain.", LISTENING)), process(true,
                 new Frame(100, true, false, "WHAT DID YOU"),
                 new Frame(300, true, true, "What did you mean?", false, "WHAT DID YOU MEAN"),
@@ -85,7 +85,7 @@ public class CaptionSessionTest {
     public void twoPassDoesNotDowngradeSameFinalWordsButAllowsLaterSpeech() {
         assertEquals(List.of(
                 new CaptionUpdate("Let's keep going.", LISTENING),
-                new CaptionUpdate("LETS KEEP GOING", LISTENING)), process(true,
+                new CaptionUpdate("Lets keep going", LISTENING)), process(true,
                 new Frame(200, true, true, "Let's keep going.", false, "LETS KEEP GOING"),
                 new Frame(550, true, true, "LETS KEEP GOING"),
                 new Frame(2450, true, false, "LETS KEEP GOING"),
@@ -96,7 +96,7 @@ public class CaptionSessionTest {
     public void twoPassEmptyInterimDoesNotBounceBackToPreviousFinal() {
         assertEquals(List.of(
                 new CaptionUpdate("It is ready.", LISTENING),
-                new CaptionUpdate("WE SHOULD LEAVE", LISTENING),
+                new CaptionUpdate("We should leave", LISTENING),
                 new CaptionUpdate("We should leave.", LISTENING)), process(true,
                 new Frame(200, true, true, "It is ready."),
                 new Frame(1100, true, false, "WE SHOULD"),
@@ -110,7 +110,7 @@ public class CaptionSessionTest {
     public void anAlreadySuppressedReplayCannotFlashWhenItsWindowExpires() {
         assertEquals(List.of(
                 new CaptionUpdate("That makes sense.", LISTENING),
-                new CaptionUpdate("NOW TRY AGAIN", LISTENING)), process(true,
+                new CaptionUpdate("Now try again", LISTENING)), process(true,
                 new Frame(200, true, true, "That makes sense."),
                 new Frame(400, true, false, "THAT MAKES SENSE"),
                 new Frame(2480, true, false, "THAT MAKES SENSE"),
@@ -123,12 +123,30 @@ public class CaptionSessionTest {
     public void aTransientDifferentPartialDoesNotReplaceTwoPassFinal() {
         assertEquals(List.of(
                 new CaptionUpdate("This is the answer.", LISTENING),
-                new CaptionUpdate("NEXT QUESTION", LISTENING)), process(true,
+                new CaptionUpdate("Next question", LISTENING)), process(true,
                 new Frame(200, true, true, "This is the answer."),
                 new Frame(1200, true, false, "OTHER"),
                 new Frame(1220, true, false, ""),
                 new Frame(1250, true, false, "NEXT"),
                 new Frame(1450, true, false, "NEXT QUESTION")));
+    }
+
+    @Test
+    public void twoPassKeepsSentenceCaseWhenRefinementReturnsTheDraft() {
+        assertEquals(List.of(new CaptionUpdate("I saw NASA on TV.", LISTENING)), process(true,
+                new Frame(100, true, false, "I SAW NASA ON TV."),
+                new Frame(300, true, true, "I SAW NASA ON TV.")));
+    }
+
+    @Test
+    public void twoPassUsesFinalPunctuationAndCaseVerbatim() {
+        assertEquals(List.of(new CaptionUpdate("I saw NASA", LISTENING),
+                new CaptionUpdate("I saw NASA!", LISTENING)), process(true,
+                new Frame(100, true, false, "I SAW NASA"),
+                new Frame(300, true, true, "I saw NASA!", false, "I SAW NASA")));
+        assertEquals("We use iOS and NASA", TwoPassCaptionDisplay.readableDraft("We use iOS and NASA"));
+        assertEquals("We are in the U.S. I’ll go at 5 PM.",
+                TwoPassCaptionDisplay.readableDraft("WE ARE IN THE U.S. I’LL GO AT 5 PM."));
     }
 
     @Test

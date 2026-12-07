@@ -112,6 +112,14 @@ public class FileSubtitleTest {
         assertEquals("1\n00:00:00,000 --> 00:00:01,000\n嗯。\n对。\n\n", output.toString());
     }
 
+    @Test
+    public void liveSentenceLinesKeepOriginalScriptsAndDecimalPoints() {
+        assertEquals("第一句。\nこんにちは！\nDr. Lee measured 3.5 cm.\nمرحبا؟",
+                SrtWriter.sentenceLines("第一句。こんにちは！ Dr. Lee measured 3.5 cm. مرحبا؟"));
+        assertEquals("原样输出", SrtWriter.sentenceLines("原样输出"));
+        assertEquals("", SrtWriter.sentenceLines(" "));
+    }
+
     private static long millis(String timestamp) {
         String[] values = timestamp.split("[:,]");
         return Long.parseLong(values[0]) * 3_600_000L + Long.parseLong(values[1]) * 60_000L

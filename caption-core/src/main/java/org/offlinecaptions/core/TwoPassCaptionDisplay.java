@@ -1,6 +1,8 @@
 package org.offlinecaptions.core;
 
 import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /** Presentation policy for streaming drafts followed by a slower corrected transcript. */
@@ -11,6 +13,12 @@ final class TwoPassCaptionDisplay {
     private static final long DRAFT_IDLE_MS = 5_000;
     private static final Pattern SEPARATORS = Pattern.compile("[^\\p{L}\\p{N}]+");
     private static final Pattern APOSTROPHES = Pattern.compile("['’]");
+
+    private static final Pattern DRAFT_WORD = Pattern.compile("(?<![\\p{L}\\p{M}])[A-Z]+(?:['’][A-Z]+)*(?![\\p{L}\\p{M}])");
+    private static final Pattern SENTENCE_GAP = Pattern.compile("[.!?][\\p{Pe}\\p{Pf}\"']*\\s+");
+    private static final Set<String> KEPT_UPPERCASE = Set.of(
+            "AI", "API", "CPU", "GPU", "GPS", "HTTP", "HTTPS", "ID", "NASA", "NATO", "PDF", "AM", "PM",
+            "RAM", "SRT", "TV", "UK", "UN", "URL", "USA", "USB", "VPN", "WIFI");
 
     private long finalizedAt;
     private long draftStartedAt;
@@ -50,7 +58,7 @@ final class TwoPassCaptionDisplay {
         }
         replayKey = "";
         if (finalText.isEmpty()) {
-            visibleDraft = partial;
+            visibleDraft = readableDraft(partial);
             draftVisibleAt = now;
             return visibleDraft;
         }
@@ -63,7 +71,7 @@ final class TwoPassCaptionDisplay {
         }
         draftKey = words;
         if (sinceFinal >= FINAL_HOLD_MS && now - draftStartedAt >= DRAFT_STABILITY_MS) {
-            visibleDraft = partial;
+            visibleDraft = readableDraft(partial);
             draftVisibleAt = now;
         }
         return visibleDraft.isEmpty() ? finalText : visibleDraft;
@@ -101,6 +109,37 @@ final class TwoPassCaptionDisplay {
         // A decoder may briefly emit an overlapping tail rather than the whole previous phrase.
         return candidate.indexOf(' ', candidate.indexOf(' ') + 1) >= 0
                 && prior.endsWith(" " + candidate);
+    }
+
+    static String readableDraft(String text) {
+        if (text.codePoints().anyMatch(Character::isLowerCase)) return text;
+        Matcher words = DRAFT_WORD.matcher(text);
+        StringBuilder styled = new StringBuilder(text.length());
+        int previous = 0;
+        while (words.find()) {
+            String word = words.group();
+            String gap = text.substring(previous, words.start());
+            boolean atSentenceStart = previous == 0 || SENTENCE_GAP.matcher(gap).find();
+            boolean initials = word.length() == 1 && (adjacentInitial(text, words.start() - 2)
+                    || adjacentInitial(text, words.end() + 1));
+            boolean identifier = words.start() > 0 && Character.isDigit(text.charAt(words.start() - 1))
+                    || words.end() < text.length() && Character.isDigit(text.charAt(words.end()));
+            if (!KEPT_UPPERCASE.contains(word) && !initials && !identifier) {
+                word = word.toLowerCase(Locale.ROOT);
+                if (atSentenceStart || word.equals("i") || word.startsWith("i'") || word.startsWith("i’")) {
+                    word = Character.toUpperCase(word.charAt(0)) + word.substring(1);
+                }
+            }
+            styled.append(gap).append(word);
+            previous = words.end();
+        }
+        return styled.append(text, previous, text.length()).toString();
+    }
+
+    private static boolean adjacentInitial(String text, int index) {
+        if (index < 0 || index >= text.length() || !Character.isUpperCase(text.charAt(index))) return false;
+        return index > 0 && text.charAt(index - 1) == '.' || index + 1 < text.length()
+                && text.charAt(index + 1) == '.';
     }
 
     private static int wordStyle(String text) {

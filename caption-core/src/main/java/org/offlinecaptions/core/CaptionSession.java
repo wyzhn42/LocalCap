@@ -27,6 +27,7 @@ public final class CaptionSession {
 
     public void run(PcmSource audio, SpeechRecognizer recognizer, Consumer<CaptionUpdate> onCaption)
             throws IOException, InterruptedException {
+        recognizer.beginLive();
         short[] samples = new short[chunkSamples];
         long lastAudio = elapsedMillis.getAsLong();
         long captionChangedAt = 0;
@@ -58,7 +59,10 @@ public final class CaptionSession {
                 long completedAt = elapsedMillis.getAsLong();
                 if (!completed.isEmpty() && (display == null
                         || !display.isImmediateDowngrade(finalText, completed, raw, completedAt))) {
-                    finalText = completed;
+                    // A failed/declined refinement returns the raw draft; keep displaying it in
+                    // the same style. Only a corrected result is trusted verbatim.
+                    finalText = display != null && completed.equals(raw)
+                            ? TwoPassCaptionDisplay.readableDraft(completed) : completed;
                     captionChangedAt = completedAt;
                     if (display != null) display.finalizeText(completed, raw, completedAt);
                 }

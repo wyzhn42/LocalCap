@@ -57,6 +57,40 @@ public final class MultilingualSegmentTest {
     }
 
     @Test
+    public void livePrefersAnEarlierPauseButDoesNotCutOnSyllableGaps() {
+        MultilingualSegment segment = new MultilingualSegment(RATE);
+        segment.beginLive();
+        for (int i = 0; i < 17; i++) assertFalse(segment.accept(VOICE, VOICE.length));
+        assertFalse(segment.accept(QUIET, QUIET.length));
+        assertFalse(segment.accept(VOICE, VOICE.length));
+        for (int i = 0; i < 2; i++) assertFalse(segment.accept(QUIET, QUIET.length));
+        assertTrue(segment.accept(QUIET, QUIET.length));
+        assertEquals(1.9, segment.speech().lastSeconds(), 0.0001);
+    }
+
+    @Test
+    public void uninterruptedLiveSpeechIsBoundedAndProfileSurvivesReset() {
+        MultilingualSegment segment = new MultilingualSegment(RATE);
+        segment.beginLive();
+        for (int run = 0; run < 2; run++) {
+            for (int i = 0; i < 44; i++) assertFalse(segment.accept(VOICE, VOICE.length));
+            assertTrue(segment.accept(VOICE, VOICE.length));
+            assertEquals(4.5, segment.speech().lastSeconds(), 0.0001);
+            segment.reset();
+        }
+    }
+
+    @Test
+    public void briefLiveNoiseDoesNotGetDecoded() {
+        MultilingualSegment segment = new MultilingualSegment(RATE);
+        segment.beginLive();
+        assertFalse(segment.accept(VOICE, RATE / 50));
+        for (int i = 0; i < 5; i++) assertFalse(segment.accept(QUIET, QUIET.length));
+        assertTrue(segment.accept(QUIET, QUIET.length));
+        assertNull(segment.speech());
+    }
+
+    @Test
     public void acceptsMultipleScriptsAndRejectsEmptyOutputs() {
         assertTrue(SherpaSpeechRecognizer.usefulMultilingualText("你好，世界！"));
         assertTrue(SherpaSpeechRecognizer.usefulMultilingualText("こんにちは。"));

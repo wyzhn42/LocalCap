@@ -12,7 +12,7 @@ public final class SrtWriter {
     private static final int LINE_WIDTH = 42;
     private static final long MAX_TARGET_MS = 6_000;
     private static final long SHORT_CUE_TARGET_MS = 700;
-    private static final String SENTENCE_END = "。！？!?…";
+    private static final String SENTENCE_END = "。！？!?…؟।॥";
     private static final String SOFT_END = "，、；：,;:";
     private static final String CLOSERS = "”’」』】）〕》〉\"')]}";
     private static final Set<String> ABBREVIATIONS = Set.of("mr", "mrs", "ms", "dr",
@@ -43,8 +43,23 @@ public final class SrtWriter {
         return previousEnd;
     }
 
+    /** Keep recognized sentence boundaries visible without changing the recognized script or adding punctuation. */
+    public static String sentenceLines(String text) {
+        String caption = normalize(text);
+        StringBuilder result = new StringBuilder(caption.length());
+        for (Line line : lines(caption, Math.max(1, width(caption)))) {
+            if (result.length() > 0) result.append('\n');
+            result.append(line.text());
+        }
+        return result.toString();
+    }
+
+    private static String normalize(String text) {
+        return text.replaceAll("[\\s\\p{Z}]+", " ").trim();
+    }
+
     public void append(long startUs, long endUs, String text) throws IOException {
-        String caption = text.replaceAll("[\\s\\p{Z}]+", " ").trim();
+        String caption = normalize(text);
         long start = Math.max(previousEnd, startUs / 1_000);
         long end = endUs / 1_000;
         if (caption.isEmpty() || start >= end) {
