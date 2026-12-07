@@ -11,7 +11,6 @@ import org.offlinecaptions.capture.AndroidPlaybackSource;
 import org.offlinecaptions.core.CaptionSession;
 import org.offlinecaptions.core.CaptionUpdate;
 import org.offlinecaptions.core.PcmSource;
-import org.offlinecaptions.core.SpeechRecognizer;
 import org.offlinecaptions.recognition.models.SpeechPluginAdapters;
 import org.offlinecaptions.recognition.models.ModelLibrary;
 import org.offlinecaptions.recognition.models.ModelPack;
@@ -53,7 +52,8 @@ public final class CaptionWorker implements Runnable {
     public void run() {
         Failure failure = Failure.MODEL;
         try (var slot = RecognitionSlot.acquire();
-             SpeechRecognizer recognizer = SpeechPluginAdapters.open(library.prepare(pack), pack, SAMPLE_RATE)) {
+             var recognizer = SpeechPluginAdapters.open(library.prepare(pack), pack, SAMPLE_RATE);
+             var active = RecognitionStatus.open(pack.name(), recognizer.executionDevice())) {
             if (Thread.currentThread().isInterrupted()) {
                 return;
             }

@@ -57,6 +57,10 @@ public final class MainScreen {
     private final TextView status;
     private final MaterialButton actionButton;
     private final StatusCard currentModel;
+    private final DashboardMetricCard resourceUsage;
+    private final DashboardMetricCard acceleration;
+    private CharSequence selectedModelValue = "";
+    private CharSequence activeModelValue = "";
     private final MaterialButton fileProgress;
     private final ScrollView pluginsPage;
     private final LinearLayout overlayContent;
@@ -146,12 +150,36 @@ public final class MainScreen {
         add(captions, actionButton, 16);
         fileProgress = button(R.string.file_view, true, () -> navigateTo(R.id.nav_files));
         add(captions, fileProgress, 8);
-        currentModel = new StatusCard(context, R.string.current_model, R.drawable.ic_tab_plugins, this::openModels);
-        currentModel.setId(R.id.current_model_card);
-        add(captions, currentModel, 20);
         StatusCard overlay = new StatusCard(context, R.string.appearance_label,
                 R.drawable.ic_action_style, () -> openSheet(SHEET_OVERLAY));
-        add(captions, overlay, 8);
+        add(captions, overlay, 12);
+
+        TextView dashboardHeading = text(R.string.dashboard_heading, 18, ON_SURFACE);
+        dashboardHeading.setTypeface(null, Typeface.BOLD);
+        dashboardHeading.setAccessibilityHeading(true);
+        add(captions, dashboardHeading, 20);
+        currentModel = new StatusCard(context, R.string.current_model, R.drawable.ic_tab_plugins, this::openModels);
+        currentModel.setId(R.id.current_model_card);
+        add(captions, currentModel, 8);
+
+        resourceUsage = new DashboardMetricCard(context, R.string.dashboard_resources, R.drawable.ic_dashboard_memory);
+        acceleration = new DashboardMetricCard(context, R.string.dashboard_acceleration, R.drawable.ic_dashboard_acceleration);
+        var configuration = context.getResources().getConfiguration();
+        int contentWidth = Math.min(640, configuration.screenWidthDp - (wide ? 104 : 0)) - 48;
+        if (contentWidth >= 440 * Math.max(1f, configuration.fontScale)) {
+            LinearLayout metrics = new LinearLayout(context);
+            metrics.setOrientation(LinearLayout.HORIZONTAL);
+            metrics.addView(resourceUsage, new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.MATCH_PARENT, 1));
+            LinearLayout.LayoutParams accelerationLayout = new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.MATCH_PARENT, 1);
+            accelerationLayout.setMarginStart(dp(context, 8));
+            metrics.addView(acceleration, accelerationLayout);
+            add(captions, metrics, 8);
+        } else {
+            add(captions, resourceUsage, 8);
+            add(captions, acceleration, 8);
+        }
 
         fileSubtitles = new FileSubtitlePage(context, fileActions, this::openModels,
                 () -> openSheet(SHEET_EXPORT_OPTIONS));
@@ -360,7 +388,26 @@ public final class MainScreen {
                 : action == R.string.start ? R.drawable.ic_state_play : R.drawable.ic_action_external);
         actionButton.setEnabled(controlsEnabled);
         fileProgress.setVisibility(exporting ? View.VISIBLE : View.GONE);
-        currentModel.setValue(modelValue(selected, modelStatusText));
+        selectedModelValue = modelValue(selected, modelStatusText);
+        updateModelCard();
+    }
+
+    /** The running job can have a different model from the next recognition job. */
+    public void renderActiveModel(CharSequence value) {
+        activeModelValue = value;
+        updateModelCard();
+    }
+
+    private void updateModelCard() {
+        currentModel.setValue(TextUtils.isEmpty(activeModelValue) ? selectedModelValue : activeModelValue);
+    }
+
+    public void renderResourceUsage(CharSequence value) {
+        resourceUsage.setValue(value);
+    }
+
+    public void renderAcceleration(CharSequence value) {
+        acceleration.setValue(value);
     }
 
     public void renderFiles(List<String> inputs, String source, String destination, FileSubtitleService.State batch,

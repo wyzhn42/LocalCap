@@ -15,6 +15,7 @@ import android.os.CancellationSignal;
 import android.os.OperationCanceledException;
 import android.provider.DocumentsContract;
 import android.provider.Settings;
+import android.text.format.Formatter;
 import android.util.Log;
 
 import androidx.appcompat.app.AppCompatActivity;
@@ -29,13 +30,19 @@ import org.offlinecaptions.recognition.models.ModelLibrary;
 import org.offlinecaptions.recognition.models.ModelPack;
 import org.offlinecaptions.settings.CaptionSettings;
 import org.offlinecaptions.settings.ModelImports;
+import org.offlinecaptions.session.ProcessUsage;
+import org.offlinecaptions.session.RecognitionStatus;
 import org.offlinecaptions.ui.MainScreen;
 
 import java.io.IOException;
+import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 public final class MainActivity extends AppCompatActivity {
@@ -72,6 +79,7 @@ public final class MainActivity extends AppCompatActivity {
     private int scanMessage;
     private Uri outputFolder;
     private String outputName = "";
+    private ScheduledExecutorService statusSampler;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -127,10 +135,15 @@ public final class MainActivity extends AppCompatActivity {
         models.addListener(modelListener);
         FileSubtitleService.addListener(fileListener);
         updateStatus();
+        startStatusSampler();
     }
 
     @Override
     protected void onStop() {
+        if (statusSampler != null) {
+            statusSampler.shutdownNow();
+            statusSampler = null;
+        }
         CaptionService.removeStatusListener(statusListener);
         models.removeListener(modelListener);
         FileSubtitleService.removeListener(fileListener);
@@ -201,6 +214,40 @@ public final class MainActivity extends AppCompatActivity {
         screen.renderCaption(message, action, canRunLive, fileState.active(), selected, modelFeedback);
         screen.renderFiles(filePaths, inputName, outputName, fileState, canGenerateFiles(selected), running,
                 scanMessage, selected, modelFeedback);
+        renderRecognitionStatus();
+    }
+
+    private void startStatusSampler() {
+        var sampler = Executors.newSingleThreadScheduledExecutor();
+        statusSampler = sampler;
+        var usage = new ProcessUsage();
+        sampler.scheduleWithFixedDelay(() -> {
+            ProcessUsage.Sample sample = usage.sample();
+            runOnUiThread(() -> {
+                if (statusSampler != sampler) return;
+                String memory = Formatter.formatShortFileSize(this, sample.memoryBytes());
+                String value = Double.isNaN(sample.cpuShare())
+                        ? getString(R.string.usage_memory_value, memory)
+                        : getString(R.string.usage_memory_cpu_value, memory,
+                                NumberFormat.getPercentInstance().format(sample.cpuShare()));
+                screen.renderResourceUsage(value);
+                renderRecognitionStatus();
+            });
+        }, 0, 3, TimeUnit.SECONDS);
+    }
+
+    private void renderRecognitionStatus() {
+        var active = RecognitionStatus.snapshot();
+        if (active.isEmpty()) {
+            screen.renderActiveModel("");
+            screen.renderAcceleration(getText(R.string.acceleration_idle));
+            return;
+        }
+        String device = active.stream().map(RecognitionStatus.Active::executionDevice)
+                .distinct().collect(Collectors.joining(" / "));
+        screen.renderActiveModel(active.stream().map(RecognitionStatus.Active::model)
+                .distinct().collect(Collectors.joining(" / ")));
+        screen.renderAcceleration("CPU".equals(device) ? getText(R.string.acceleration_cpu) : device);
     }
 
     private boolean canGenerateFiles(ModelPack model) {

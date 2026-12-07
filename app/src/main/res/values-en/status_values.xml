@@ -1,0 +1,6 @@
+<resources>
+    <string name="usage_memory_value">Memory %1$s</string>
+    <string name="usage_memory_cpu_value">Memory %1$s\nCPU %2$s</string>
+    <string name="acceleration_cpu">Off (CPU)</string>
+    <string name="acceleration_idle">No recognition running</string>
+</resources>

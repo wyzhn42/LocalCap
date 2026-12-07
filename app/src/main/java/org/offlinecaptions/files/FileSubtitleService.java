@@ -27,6 +27,7 @@ import org.offlinecaptions.recognition.models.ModelPack;
 import org.offlinecaptions.recognition.models.ModelPackStore;
 import org.offlinecaptions.recognition.models.SpeechPluginAdapters;
 import org.offlinecaptions.session.RecognitionSlot;
+import org.offlinecaptions.session.RecognitionStatus;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -335,7 +336,8 @@ public final class FileSubtitleService extends Service {
                 running.execute(() -> {
                     int threadBudget = Math.min(workers == 2 ? 2 : 3, Runtime.getRuntime().availableProcessors());
                     try (var recognizer = SpeechPluginAdapters.open(location, model,
-                            FileSubtitleExporter.SAMPLE_RATE, threadBudget)) {
+                            FileSubtitleExporter.SAMPLE_RATE, threadBudget);
+                         var active = RecognitionStatus.open(model.name(), recognizer.executionDevice())) {
                         healthy.incrementAndGet();
                         for (int index; !stopping && (index = next.getAndIncrement()) < size;) {
                             if (done[index]) continue;
