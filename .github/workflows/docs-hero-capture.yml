@@ -1,0 +1,78 @@
+name: Capture README screenshot
+on:
+  push:
+    branches: ['docs/hero-capture']
+    paths: ['.github/workflows/docs-hero-capture.yml']
+permissions:
+  contents: read
+jobs:
+  screenshot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 93eebbd5c4b0e3a9390442dd594789f3835d2d8f
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: platform-tools platforms;android-36 build-tools;36.0.0 emulator system-images;android-35;google_apis;x86_64
+      - name: Build debug APK
+        run: |
+          ./gradlew --no-daemon :app:assembleDebug
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          unzip -l "$apk" 'lib/x86_64/libsherpa-onnx-jni.so' 'lib/x86_64/libonnxruntime.so'
+      - name: Boot Android and capture two screens
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sdk="$ANDROID_HOME"
+          test -r /dev/kvm && test -w /dev/kvm
+          echo no | avdmanager create avd --force -n tonsentence --package 'system-images;android-35;google_apis;x86_64'
+          "$sdk/emulator/emulator" -avd tonsentence -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel on -memory 3072 -cores 2 >"$RUNNER_TEMP/android-emulator.log" 2>&1 &
+          trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
+          timeout 240 adb wait-for-device
+          timeout 240 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == "1" ]]; do sleep 2; done'
+          adb shell input keyevent 82
+          adb shell cmd uimode night no
+          adb shell wm size 900x1440
+          adb shell wm density 240
+          adb shell settings put system accelerometer_rotation 0
+          adb shell settings put system user_rotation 1
+          adb shell cmd statusbar collapse
+          adb install -t app/build/outputs/apk/debug/app-debug.apk
+          adb shell cmd locale set-app-locales org.offlinecaptions --user 0 --locales zh-CN || true
+          adb shell am start -W -n org.offlinecaptions/.MainActivity
+          sleep 8
+          adb shell pidof org.offlinecaptions
+          mkdir -p "$RUNNER_TEMP/hero"
+          adb exec-out screencap -p > "$RUNNER_TEMP/hero/live.png"
+          adb shell uiautomator dump /sdcard/window.xml
+          adb pull /sdcard/window.xml "$RUNNER_TEMP/window.xml"
+          python3 - "$RUNNER_TEMP/window.xml" <<'PY'
+          import re, subprocess, sys, xml.etree.ElementTree as ET
+          for node in ET.parse(sys.argv[1]).iter("node"):
+              label = node.get("text", "") + " " + node.get("content-desc", "")
+              if label.strip() in {"字幕识别", "Transcribe", "Transcription", "Subtitle recognition", "Recognize subtitles", "Export subtitles", "File transcription"}:
+                  x, y, x2, y2 = map(int, re.findall(r'\d+', node.get("bounds")))
+                  subprocess.run(["adb", "shell", "input", "tap", str((x+x2)//2), str((y+y2)//2)], check=True)
+                  break
+          else:
+              print("File screen tab not present in the UI hierarchy")
+          PY
+          sleep 3
+          adb exec-out screencap -p > "$RUNNER_TEMP/hero/transcription.png"
+      - name: Publish private CI artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: tonsentence-readme-screens
+          path: ${{ runner.temp }}/hero/*.png
+          retention-days: 3
+      - name: Show emulator diagnostics on failure
+        if: failure()
+        run: tail -100 "$RUNNER_TEMP/android-emulator.log" || true
