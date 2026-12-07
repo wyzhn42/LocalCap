@@ -62,7 +62,7 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               print(
                   f"packages=platforms;android-{versions['android-compile']} "
-                  f"build-tools;{versions['android-build-tools']}",
+                  f"build-tools;{versions['android-build-tools']} ndk;27.3.13750724",
                   file=output,
               )
           PYTHON
@@ -70,8 +70,21 @@ jobs:
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
           packages: ${{ steps.android-sdk.outputs.packages }}
+      - name: Build the ARM64 Sherpa JNI with NNAPI
+        if: ${{ hashFiles('scripts/build-sherpa-nnapi.sh') != '' }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/native-tools"
+          source "$RUNNER_TEMP/native-tools/bin/activate"
+          pip install --disable-pip-version-check 'cmake==3.31.10' 'ninja==1.13.2'
+          export ANDROID_NDK_HOME="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/ndk/27.3.13750724"
+          bash scripts/build-sherpa-nnapi.sh "$RUNNER_TEMP/sherpa-nnapi"
       - name: Test, lint and build unsigned APK
-        run: ./gradlew --no-daemon :caption-core:test :speech-recognition:testReleaseUnitTest :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
+        run: |
+          args=()
+          if [ -f "$RUNNER_TEMP/sherpa-nnapi/sherpa-nnapi.sha256" ]; then
+            args+=("-PsherpaNnapiRepo=$RUNNER_TEMP/sherpa-nnapi")
+          fi
+          ./gradlew --no-daemon "${args[@]}" :caption-core:test :speech-recognition:testReleaseUnitTest :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
       - name: Build separately downloadable model packs
         run: |
           model_cache=$(mktemp -d "$RUNNER_TEMP/tonsentence-models.XXXXXX")

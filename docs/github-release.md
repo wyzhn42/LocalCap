@@ -66,3 +66,15 @@ gh workflow run release.yml --ref main -f release_tag=vX.Y.Z
 - [GitHub Actions 的 GITHUB_TOKEN 权限](https://docs.github.com/en/actions/tutorials/authenticate-with-github_token)
 - [仓库 Actions Secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets)
 - [GitHub CLI 创建 Release](https://cli.github.com/manual/gh_release_create)
+
+## 验证 ARM64 的 NNAPI 构建
+
+正式发版时，工作流使用 Android NDK r27d，把 Sherpa 2.0.3 的 ARM64 JNI 按 Android API 27 重新编译。其他 ABI、Java 绑定和 ONNX Runtime 保持原样。可用下列命令在 Linux 上复现（需要 CMake 3.31.10、Ninja、Python 3.11+ 和 r27d）：
+
+```sh
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.3.13750724"
+bash scripts/build-sherpa-nnapi.sh "$PWD/build/sherpa-nnapi"
+./gradlew -PsherpaNnapiRepo="$PWD/build/sherpa-nnapi" :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
+```
+
+不传 `sherpaNnapiRepo` 时，本地构建仍使用上游 AAR，硬件开关不可用。启用 NNAPI 只影响下一次 Whisper 识别；Zipformer 初稿及其他模型继续使用 CPU。只有成功推理且查到图分配给 NNAPI 时，状态卡才显示「NNAPI + CPU」。Android 不提供具体加速器名称。打开后如果驱动导致进程异常退出，应用重启时会关闭此选项。

@@ -1,0 +1,6 @@
+<resources>
+    <string name="inference_try_nnapi">Try NNAPI</string>
+    <string name="inference_nnapi_support">The next time you start recognition with Whisper, the app will try to use the Android Neural Networks API (NNAPI). Other models still use the CPU.</string>
+    <string name="inference_nnapi_limits">The CPU handles operations NNAPI doesn’t support. The status card shows whether NNAPI ran, but Android doesn’t tell the app which accelerator it used.</string>
+    <string name="inference_nnapi_unavailable">NNAPI is unavailable in this app on this device. Speech recognition uses the CPU.</string>
+</resources>

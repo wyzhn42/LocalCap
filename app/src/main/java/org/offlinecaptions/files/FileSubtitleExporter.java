@@ -64,7 +64,7 @@ final class FileSubtitleExporter {
             throws IOException, InterruptedException {
         checkpoint.restorePrefix();
         if (!checkpoint.decoded) {
-            recognizer.reset();
+            recognizer.beginFile();
             try (var output = Files.newBufferedWriter(checkpoint.srt, StandardOpenOption.APPEND)) {
                 SrtWriter writer = new SrtWriter(output, checkpoint.cues, checkpoint.lastEndMs);
                 Timeline audio = new Timeline(recognizer, writer, output, checkpoint, pauseBased, progress);
@@ -85,7 +85,7 @@ final class FileSubtitleExporter {
         }
         if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
         return checkpoint.cues == 0 ? null
-                : publish(checkpoint, name, modelName, recognizer.executionDevice());
+                : publish(checkpoint, name, modelName, checkpoint.executionDevice);
     }
 
     // Name reservation is the only shared part of export; audio decoding remains independent.
@@ -262,8 +262,17 @@ final class FileSubtitleExporter {
             checkpoint.nextUs = Math.max(checkpoint.nextUs, segmentStartUs);
             checkpoint.cues = output.count();
             checkpoint.lastEndMs = output.lastEndMs();
+            checkpoint.executionDevice = mergeExecutionDevices(checkpoint.executionDevice,
+                    recognizer.exportExecutionDevice());
             checkpoint.decoded = decoded;
             checkpoint.save();
         }
+    }
+
+    static String mergeExecutionDevices(String previous, String current) {
+        if (previous.equals(current) || "CPU".equals(current)) return previous;
+        if ("CPU".equals(previous)) return current;
+        if ("NNAPI + CPU".equals(previous) || "NNAPI + CPU".equals(current)) return "NNAPI + CPU";
+        return previous + " / " + current;
     }
 }

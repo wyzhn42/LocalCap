@@ -15,6 +15,7 @@ import org.offlinecaptions.recognition.models.SpeechPluginAdapters;
 import org.offlinecaptions.recognition.models.ModelLibrary;
 import org.offlinecaptions.recognition.models.ModelPack;
 import org.offlinecaptions.recognition.models.ModelPackStore;
+import org.offlinecaptions.settings.HardwareAcceleration;
 
 import java.io.IOException;
 
@@ -51,9 +52,12 @@ public final class CaptionWorker implements Runnable {
     @Override
     public void run() {
         Failure failure = Failure.MODEL;
+        boolean tryNnapi = SpeechPluginAdapters.supportsNnapi(pack.engine()) && HardwareAcceleration.enabled(context);
         try (var slot = RecognitionSlot.acquire();
-             var recognizer = SpeechPluginAdapters.open(library.prepare(pack), pack, SAMPLE_RATE);
-             var active = RecognitionStatus.open(pack.name(), recognizer.executionDevice())) {
+             var attempt = HardwareAcceleration.open(context, tryNnapi);
+             var recognizer = SpeechPluginAdapters.open(library.prepare(pack), pack, SAMPLE_RATE,
+                     Math.min(2, Runtime.getRuntime().availableProcessors()), attempt.active());
+             var active = RecognitionStatus.open(pack.name(), recognizer::executionDevice, attempt.active())) {
             if (Thread.currentThread().isInterrupted()) {
                 return;
             }

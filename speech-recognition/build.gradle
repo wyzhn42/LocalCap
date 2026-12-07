@@ -1,4 +1,5 @@
 import java.security.MessageDigest
+import java.util.zip.ZipFile
 
 plugins {
     alias(libs.plugins.android.library)
@@ -36,10 +37,22 @@ dependencies {
 
 tasks.register('verifySherpaArchive') {
     inputs.files(configurations.sherpaArchive)
+    inputs.property('nnapi', providers.gradleProperty('sherpaNnapiRepo').isPresent())
     doLast {
+        def archive = configurations.sherpaArchive.singleFile
         String expected = '4c766e2e74c9d33d595338c21fe3b305c73ba45d47e96a235675c33142a2ec50'
+        if (providers.gradleProperty('sherpaNnapiRepo').isPresent()) {
+            def staged = file(providers.gradleProperty('sherpaNnapiRepo').get())
+            expected = new File(staged, 'sherpa-nnapi.sha256').text.trim()
+            new ZipFile(archive).withCloseable { zip ->
+                def entry = zip.getEntry('jni/arm64-v8a/libsherpa-onnx-jni.so')
+                if (entry == null || !zip.getInputStream(entry).withCloseable { stream ->
+                    new String(stream.bytes, 'ISO-8859-1').contains('OrtSessionOptionsAppendExecutionProvider_Nnapi')
+                }) throw new GradleException('Arm64 Sherpa JNI is missing NNAPI')
+            }
+        }
         def digest = MessageDigest.getInstance('SHA-256')
-        configurations.sherpaArchive.singleFile.withInputStream { stream ->
+        archive.withInputStream { stream ->
             byte[] buffer = new byte[65536]
             for (int count = stream.read(buffer); count != -1; count = stream.read(buffer)) {
                 digest.update(buffer, 0, count)

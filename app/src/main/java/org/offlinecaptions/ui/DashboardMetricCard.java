@@ -8,6 +8,9 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.text.TextUtils;
 import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -16,13 +19,17 @@ import com.google.android.material.color.MaterialColors;
 
 import org.offlinecaptions.R;
 
-/** An informational card rather than a settings control. */
+/** A status metric, optionally linked to its settings. */
 @SuppressLint("ViewConstructor")
 final class DashboardMetricCard extends MaterialCardView {
     private final CharSequence label;
     private final TextView value;
 
     DashboardMetricCard(Context context, int labelResource, int icon) {
+        this(context, labelResource, icon, null);
+    }
+
+    DashboardMetricCard(Context context, int labelResource, int icon, Runnable onOpen) {
         super(context);
         label = context.getText(labelResource);
         int surface = com.google.android.material.R.attr.colorSurfaceContainer;
@@ -34,8 +41,19 @@ final class DashboardMetricCard extends MaterialCardView {
         setRadius(dp(context, 20));
         setScreenReaderFocusable(true);
         setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
-        setClickable(false);
-        setFocusable(false);
+        if (onOpen == null) {
+            setClickable(false);
+            setFocusable(false);
+        } else {
+            setOnClickListener(ignored -> onOpen.run());
+            setFocusable(true);
+            setAccessibilityDelegate(new View.AccessibilityDelegate() {
+                @Override public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+                    super.onInitializeAccessibilityNodeInfo(host, info);
+                    info.setClassName(Button.class.getName());
+                }
+            });
+        }
 
         LinearLayout content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -48,7 +66,22 @@ final class DashboardMetricCard extends MaterialCardView {
         title.setTextColor(MaterialColors.getColor(context, variant, Color.GRAY));
         title.setTextSize(14);
         StatusMark.show(title, icon, variant);
-        content.addView(title);
+        if (onOpen == null) {
+            content.addView(title);
+        } else {
+            LinearLayout titleRow = new LinearLayout(context);
+            titleRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            titleRow.addView(title, new LinearLayout.LayoutParams(0,
+                    LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            ImageView chevron = new ImageView(context);
+            chevron.setImageResource(R.drawable.ic_chevron);
+            chevron.setColorFilter(MaterialColors.getColor(context, variant, Color.GRAY));
+            LinearLayout.LayoutParams iconLayout = new LinearLayout.LayoutParams(dp(context, 20), dp(context, 20));
+            iconLayout.setMarginStart(dp(context, 4));
+            titleRow.addView(chevron, iconLayout);
+            content.addView(titleRow, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        }
 
         value = new TextView(context);
         value.setTextColor(MaterialColors.getColor(context, onSurface, Color.BLACK));

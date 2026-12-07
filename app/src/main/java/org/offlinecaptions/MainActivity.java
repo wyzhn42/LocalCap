@@ -28,7 +28,9 @@ import org.offlinecaptions.files.FileSubtitleService.Input;
 import org.offlinecaptions.files.FolderVideos;
 import org.offlinecaptions.recognition.models.ModelLibrary;
 import org.offlinecaptions.recognition.models.ModelPack;
+import org.offlinecaptions.recognition.SherpaSpeechRecognizer;
 import org.offlinecaptions.settings.CaptionSettings;
+import org.offlinecaptions.settings.HardwareAcceleration;
 import org.offlinecaptions.settings.ModelImports;
 import org.offlinecaptions.session.ProcessUsage;
 import org.offlinecaptions.session.RecognitionStatus;
@@ -110,7 +112,11 @@ public final class MainActivity extends AppCompatActivity {
                 this::chooseModel, this::downloadPlugin, new MainScreen.FileActions(this::pickFiles, this::pickInputFolder,
                         this::pickOutputFolder, this::generateFiles, () -> FileSubtitleService.cancel(this), this::stopCaptions,
                         () -> FileSubtitleService.discard(this)),
-                BuildConfig.VERSION_NAME, edition());
+                BuildConfig.VERSION_NAME, edition(), HardwareAcceleration.supported(),
+                HardwareAcceleration.enabled(this), enabled -> {
+                    HardwareAcceleration.setEnabled(this, enabled);
+                    renderRecognitionStatus();
+                });
         setContentView(screen.view());
         if (savedInstanceState != null) {
             screen.navigateTo(savedInstanceState.getInt("selected_tab", R.id.nav_captions));
@@ -240,14 +246,25 @@ public final class MainActivity extends AppCompatActivity {
         var active = RecognitionStatus.snapshot();
         if (active.isEmpty()) {
             screen.renderActiveModel("");
-            screen.renderAcceleration(getText(R.string.acceleration_idle));
+            int idle = !HardwareAcceleration.supported() ? R.string.acceleration_unavailable
+                    : HardwareAcceleration.recovered(this) ? R.string.acceleration_recovered
+                    : HardwareAcceleration.enabled(this) ? R.string.acceleration_next
+                    : R.string.acceleration_cpu;
+            screen.renderAcceleration(getText(idle));
             return;
         }
         String device = active.stream().map(RecognitionStatus.Active::executionDevice)
                 .distinct().collect(Collectors.joining(" / "));
         screen.renderActiveModel(active.stream().map(RecognitionStatus.Active::model)
                 .distinct().collect(Collectors.joining(" / ")));
-        screen.renderAcceleration("CPU".equals(device) ? getText(R.string.acceleration_cpu) : device);
+        int state = switch (device) {
+            case "CPU" -> R.string.acceleration_cpu;
+            case "CPU_FALLBACK" -> R.string.acceleration_fallback;
+            case SherpaSpeechRecognizer.NNAPI_REQUESTED -> R.string.acceleration_unverified;
+            case SherpaSpeechRecognizer.NNAPI_WITH_CPU -> R.string.acceleration_enabled;
+            default -> 0;
+        };
+        screen.renderAcceleration(state == 0 ? device : getText(state));
     }
 
     private boolean canGenerateFiles(ModelPack model) {

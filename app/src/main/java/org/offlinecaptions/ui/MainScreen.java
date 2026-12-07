@@ -66,6 +66,7 @@ public final class MainScreen {
     private final LinearLayout overlayContent;
     private final LinearLayout aboutContent;
     private final LinearLayout exportOptions;
+    private final LinearLayout inferenceSettings;
     private final TextView exportAppliesNext;
     private BottomSheetDialog sheet;
     private int currentSheet;
@@ -73,6 +74,7 @@ public final class MainScreen {
     public static final int SHEET_OVERLAY = 2;
     public static final int SHEET_ABOUT = 3;
     public static final int SHEET_EXPORT_OPTIONS = 4;
+    public static final int SHEET_INFERENCE_SETTINGS = 5;
     private final LinearLayout modelList;
     private final TextView modelHint;
     private final TextView modelStatus;
@@ -89,7 +91,8 @@ public final class MainScreen {
                       Runnable onImport, Runnable onDownload, Runnable onUpdate,
                       Runnable onSource, Runnable onFeedback,
                       Consumer<ModelPack> onSelect, Consumer<ModelPack> onDownloadPlugin, FileActions fileActions,
-                      String version, int edition) {
+                      String version, int edition, boolean accelerationSupported, boolean accelerationEnabled,
+                      Consumer<Boolean> onAccelerationChanged) {
         this.context = context;
         this.settings = settings;
         this.onSelect = onSelect;
@@ -163,7 +166,8 @@ public final class MainScreen {
         add(captions, currentModel, 8);
 
         resourceUsage = new DashboardMetricCard(context, R.string.dashboard_resources, R.drawable.ic_dashboard_memory);
-        acceleration = new DashboardMetricCard(context, R.string.dashboard_acceleration, R.drawable.ic_dashboard_acceleration);
+        acceleration = new DashboardMetricCard(context, R.string.dashboard_acceleration,
+                R.drawable.ic_dashboard_acceleration, () -> openSheet(SHEET_INFERENCE_SETTINGS));
         var configuration = context.getResources().getConfiguration();
         int contentWidth = Math.min(640, configuration.screenWidthDp - (wide ? 104 : 0)) - 48;
         if (contentWidth >= 440 * Math.max(1f, configuration.fontScale)) {
@@ -179,6 +183,22 @@ public final class MainScreen {
         } else {
             add(captions, resourceUsage, 8);
             add(captions, acceleration, 8);
+        }
+
+        inferenceSettings = column(24);
+        add(inferenceSettings, heading(R.string.dashboard_acceleration), 0);
+        MaterialSwitch tryNnapi = new MaterialSwitch(context);
+        tryNnapi.setText(R.string.inference_try_nnapi);
+        tryNnapi.setMinHeight(dp(context, 48));
+        tryNnapi.setChecked(accelerationSupported && accelerationEnabled);
+        tryNnapi.setEnabled(accelerationSupported);
+        add(inferenceSettings, tryNnapi, 12);
+        if (accelerationSupported) {
+            add(inferenceSettings, text(R.string.inference_nnapi_support, 16, ON_SURFACE), 8);
+            add(inferenceSettings, text(R.string.inference_nnapi_limits, 16, ON_SURFACE), 8);
+            tryNnapi.setOnCheckedChangeListener((button, checked) -> onAccelerationChanged.accept(checked));
+        } else {
+            add(inferenceSettings, text(R.string.inference_nnapi_unavailable, 16, ON_SURFACE), 8);
         }
 
         fileSubtitles = new FileSubtitlePage(context, fileActions, this::openModels,
@@ -324,7 +344,7 @@ public final class MainScreen {
     }
 
     public void openSheet(int panel) {
-        if (panel == currentSheet || panel < SHEET_MODEL || panel > SHEET_EXPORT_OPTIONS) {
+        if (panel == currentSheet || panel < SHEET_MODEL || panel > SHEET_INFERENCE_SETTINGS) {
             return;
         }
         if (panel == SHEET_MODEL) {
@@ -335,6 +355,7 @@ public final class MainScreen {
         LinearLayout content = switch (panel) {
             case SHEET_OVERLAY -> overlayContent;
             case SHEET_EXPORT_OPTIONS -> exportOptions;
+            case SHEET_INFERENCE_SETTINGS -> inferenceSettings;
             default -> aboutContent;
         };
         if (content.getParent() instanceof ViewGroup parent) {

@@ -2,5 +2,10 @@
     <string name="usage_memory_value">内存 %1$s</string>
     <string name="usage_memory_cpu_value">内存 %1$s\nCPU %2$s</string>
     <string name="acceleration_cpu">关（CPU）</string>
-    <string name="acceleration_idle">尚未开始识别</string>
+    <string name="acceleration_unavailable">不可用（CPU）</string>
+    <string name="acceleration_recovered">上次异常退出，已关闭</string>
+    <string name="acceleration_next">下次使用 Whisper 时尝试</string>
+    <string name="acceleration_fallback">已回退到 CPU</string>
+    <string name="acceleration_unverified">已请求 NNAPI，实际硬件未确认</string>
+    <string name="acceleration_enabled">NNAPI + CPU</string>
 </resources>

@@ -1,0 +1,106 @@
+--- a/sherpa-onnx/csrc/session.cc
++++ b/sherpa-onnx/csrc/session.cc
+@@ -513,7 +513,8 @@
+       // to enable different flags
+       uint32_t nnapi_flags = 0;
+       // nnapi_flags |= NNAPI_FLAG_USE_FP16;
+-      // nnapi_flags |= NNAPI_FLAG_CPU_DISABLED;
++      nnapi_flags |= NNAPI_FLAG_CPU_DISABLED;
++      sess_opts.AddConfigEntry("session.record_ep_graph_assignment_info", "1");
+       OrtStatus *status = OrtSessionOptionsAppendExecutionProvider_Nnapi(
+           sess_opts, nnapi_flags);
+ 
+--- a/sherpa-onnx/csrc/offline-whisper-model.cc
++++ b/sherpa-onnx/csrc/offline-whisper-model.cc
+@@ -6,6 +6,7 @@
+ 
+ #include <algorithm>
+ #include <cmath>
++#include <cstring>
+ #include <memory>
+ #include <string>
+ #include <tuple>
+@@ -32,6 +33,45 @@
+ #include "sherpa-onnx/csrc/text-utils.h"
+ 
+ namespace sherpa_onnx {
++
++#if __ANDROID_API__ >= 27 && ORT_API_VERSION >= 24
++namespace {
++// These bits describe partitions in successfully executed Whisper sessions.
++// The NNAPI driver does not reveal which physical accelerator it selected.
++constexpr int kObserved = 1;
++constexpr int kNnapi = 2;
++thread_local int nnapi_observed = 0;
++
++int ObserveProvider(const OrtSession *session) noexcept {
++  const auto &api = Ort::GetApi();
++  const OrtEpAssignedSubgraph *const *subgraphs = nullptr;
++  size_t count = 0;
++  if (auto status = api.Session_GetEpGraphAssignmentInfo(session, &subgraphs, &count)) {
++    api.ReleaseStatus(status);
++    return 0;
++  }
++  if (!count || !subgraphs) return 0;
++  for (size_t i = 0; i < count; ++i) {
++    const char *name = nullptr;
++    if (auto status = api.EpAssignedSubgraph_GetEpName(subgraphs[i], &name)) {
++      api.ReleaseStatus(status);
++      return 0;
++    }
++    if (name && std::strcmp(name, "NnapiExecutionProvider") == 0) {
++      return kObserved | kNnapi;
++    }
++  }
++  return kObserved;
++}
++}  // namespace
++
++extern "C" JNIEXPORT jint JNICALL
++Java_com_k2fsa_sherpa_onnx_TonSentenceNnapi_take(JNIEnv *, jclass) {
++  int result = nnapi_observed;
++  nnapi_observed = 0;
++  return result;
++}
++#endif
+ 
+ class OfflineWhisperModel::Impl {
+  public:
+@@ -137,6 +177,12 @@
+           encoder_output_names_ptr_.data(), encoder_output_names_ptr_.size());
+     }
+ 
++#if __ANDROID_API__ >= 27 && ORT_API_VERSION >= 24
++    if (config_.provider == "nnapi") {
++      if (encoder_assignment_ < 0) encoder_assignment_ = ObserveProvider(*encoder_sess_);
++      nnapi_observed |= encoder_assignment_;
++    }
++#endif
+     return {std::move(encoder_out[0]), std::move(encoder_out[1])};
+   }
+ 
+@@ -182,6 +228,13 @@
+           decoder_input.size(), decoder_output_names_ptr_.data(),
+           decoder_output_names_ptr_.size());
+     }
++
++#if __ANDROID_API__ >= 27 && ORT_API_VERSION >= 24
++    if (config_.provider == "nnapi") {
++      if (decoder_assignment_ < 0) decoder_assignment_ = ObserveProvider(*decoder_sess_);
++      nnapi_observed |= (decoder_assignment_ & kNnapi) | ((decoder_assignment_ & kObserved) << 2);
++    }
++#endif
+ 
+     // Handle attention output (4th output) if present
+     // For models without attention output, this remains nullptr
+@@ -447,6 +500,10 @@
+ 
+   Ort::MemoryInfo cpu_mem_info_;
+   std::unique_ptr<Ort::MemoryInfo> cuda_mem_info_;
++#if __ANDROID_API__ >= 27 && ORT_API_VERSION >= 24
++  int encoder_assignment_ = -1;
++  int decoder_assignment_ = -1;
++#endif
+   bool use_cuda_iobinding_ = false;
+ 
+   std::unique_ptr<Ort::Session> encoder_sess_;

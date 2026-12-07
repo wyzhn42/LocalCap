@@ -12,7 +12,8 @@ dependencyResolutionManagement {
         google()
         mavenCentral()
         ivy {
-            url = uri("https://github.com/k2-fsa/sherpa-onnx/releases/download")
+            url = uri(providers.gradleProperty('sherpaNnapiRepo').getOrElse(
+                    "https://github.com/k2-fsa/sherpa-onnx/releases/download"))
             patternLayout {
                 artifact("v[revision]/sherpa-onnx-[revision].[ext]")
             }

@@ -10,15 +10,15 @@ import java.util.Map;
 public final class SpeechPluginAdapters {
     @FunctionalInterface
     public interface Adapter {
-        TimedSpeechRecognizer open(Path verifiedAssets, int sampleRate, int threads);
+        TimedSpeechRecognizer open(Path verifiedAssets, int sampleRate, int threads, boolean tryNnapi);
     }
 
     private static final Map<String, Adapter> ADAPTERS = Map.of(
-            "nemotron", (assets, rate, threads) ->
+            "nemotron", (assets, rate, threads, tryNnapi) ->
                     SherpaSpeechRecognizer.open(assets, "nemotron", rate, threads),
-            "whisper", (assets, rate, threads) ->
-                    SherpaSpeechRecognizer.open(assets, "whisper", rate, threads),
-            "qwen", (assets, rate, threads) ->
+            "whisper", (assets, rate, threads, tryNnapi) ->
+                    SherpaSpeechRecognizer.open(assets, "whisper", rate, threads, tryNnapi),
+            "qwen", (assets, rate, threads, tryNnapi) ->
                     SherpaSpeechRecognizer.open(assets, "qwen", rate, threads));
 
     private SpeechPluginAdapters() {}
@@ -33,11 +33,20 @@ public final class SpeechPluginAdapters {
     }
 
     public static TimedSpeechRecognizer open(Path verifiedAssets, ModelPack pack, int sampleRate, int threads) {
+        return open(verifiedAssets, pack, sampleRate, threads, false);
+    }
+
+    public static boolean supportsNnapi(String engine) {
+        return "whisper".equals(engine);
+    }
+
+    public static TimedSpeechRecognizer open(Path verifiedAssets, ModelPack pack, int sampleRate, int threads,
+                                              boolean tryNnapi) {
         Adapter adapter = ADAPTERS.get(pack.engine());
         if (adapter == null || pack.kind() != ModelPack.PluginKind.SPEECH_RECOGNITION
                 || pack.apiVersion() != 1) {
             throw new IllegalArgumentException("Unsupported speech plugin: " + pack.id());
         }
-        return adapter.open(verifiedAssets, sampleRate, threads);
+        return adapter.open(verifiedAssets, sampleRate, threads, tryNnapi && supportsNnapi(pack.engine()));
     }
 }

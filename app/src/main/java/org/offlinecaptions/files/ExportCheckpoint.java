@@ -18,6 +18,7 @@ final class ExportCheckpoint {
     long bytes;
     long lastEndMs;
     long generatedAtMs;
+    String executionDevice = "CPU";
     int cues;
     boolean decoded;
     Uri target;
@@ -35,6 +36,7 @@ final class ExportCheckpoint {
             bytes = Long.parseLong(values.getProperty("bytes", "0"));
             lastEndMs = Long.parseLong(values.getProperty("end", "0"));
             generatedAtMs = Long.parseLong(values.getProperty("generated", "0"));
+            executionDevice = values.getProperty("execution_device", "CPU");
             cues = Integer.parseInt(values.getProperty("cues", "0"));
             decoded = Boolean.parseBoolean(values.getProperty("decoded", "false"));
             String uri = values.getProperty("target");
@@ -64,6 +66,7 @@ final class ExportCheckpoint {
         values.setProperty("bytes", Long.toString(bytes));
         values.setProperty("end", Long.toString(lastEndMs));
         values.setProperty("generated", Long.toString(generatedAtMs));
+        values.setProperty("execution_device", executionDevice);
         values.setProperty("cues", Integer.toString(cues));
         values.setProperty("decoded", Boolean.toString(decoded));
         if (target != null) values.setProperty("target", target.toString());

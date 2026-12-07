@@ -28,6 +28,7 @@ import org.offlinecaptions.recognition.models.ModelPackStore;
 import org.offlinecaptions.recognition.models.SpeechPluginAdapters;
 import org.offlinecaptions.session.RecognitionSlot;
 import org.offlinecaptions.session.RecognitionStatus;
+import org.offlinecaptions.settings.HardwareAcceleration;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -298,6 +299,7 @@ public final class FileSubtitleService extends Service {
 
     private void runBatch(Request job) {
         int problem = R.string.model_failed;
+        boolean nnapiEnabled = HardwareAcceleration.enabled(this);
         try (var slot = RecognitionSlot.acquire()) {
             ModelLibrary library = new ModelLibrary(this);
             ModelPack model = library.available(job.modelId());
@@ -327,6 +329,7 @@ public final class FileSubtitleService extends Service {
                 }
             }
             int workers = workerCount(model, pending);
+            boolean tryNnapi = nnapiEnabled && SpeechPluginAdapters.supportsNnapi(model.engine());
             BatchProgress progress = new BatchProgress(durations, starts, done, SystemClock.elapsedRealtime());
             AtomicInteger next = new AtomicInteger();
             AtomicLong lastUpdate = new AtomicLong();
@@ -335,9 +338,10 @@ public final class FileSubtitleService extends Service {
             for (int i = 0; i < workers && !stopping; i++) {
                 running.execute(() -> {
                     int threadBudget = Math.min(workers == 2 ? 2 : 3, Runtime.getRuntime().availableProcessors());
-                    try (var recognizer = SpeechPluginAdapters.open(location, model,
-                            FileSubtitleExporter.SAMPLE_RATE, threadBudget);
-                         var active = RecognitionStatus.open(model.name(), recognizer.executionDevice())) {
+                    try (var attempt = HardwareAcceleration.open(this, tryNnapi);
+                         var recognizer = SpeechPluginAdapters.open(location, model,
+                            FileSubtitleExporter.SAMPLE_RATE, threadBudget, attempt.active());
+                         var active = RecognitionStatus.open(model.name(), recognizer::executionDevice, attempt.active())) {
                         healthy.incrementAndGet();
                         for (int index; !stopping && (index = next.getAndIncrement()) < size;) {
                             if (done[index]) continue;

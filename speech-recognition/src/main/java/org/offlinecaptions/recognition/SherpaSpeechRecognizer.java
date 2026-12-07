@@ -14,6 +14,7 @@ import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig;
 import com.k2fsa.sherpa.onnx.OnlineRecognizerResult;
 import com.k2fsa.sherpa.onnx.OnlineStream;
 import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig;
+import com.k2fsa.sherpa.onnx.TonSentenceNnapi;
 
 import org.offlinecaptions.core.TimedSpeechRecognizer;
 
@@ -27,6 +28,8 @@ import java.util.regex.Pattern;
 public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
     private static final String EXECUTION_PROVIDER = "cpu";
     private static final String EXECUTION_DEVICE = "CPU";
+    public static final String NNAPI_REQUESTED = "NNAPI (unverified)";
+    public static final String NNAPI_WITH_CPU = "NNAPI + CPU";
     private static final int MAX_SECONDS = 12;
     private static final double MIN_MEAN_SQUARE = 0.00003;
     private static final Pattern WORD = Pattern.compile("[a-zA-Z]+(?:'[a-zA-Z]+)?");
@@ -34,7 +37,12 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
 
     private final OnlineRecognizer online;
     private OnlineStream onlineStream;
-    private final OfflineRecognizer finalizer;
+    private OfflineRecognizer finalizer;
+    private final OfflineRecognizerConfig whisperCpuConfig;
+    private boolean nnapiRequested;
+    private boolean usedNnapi;
+    private boolean unverifiedRun;
+    private volatile String executionDevice = EXECUTION_DEVICE;
     private final MultilingualSegment multilingual;
     private final int sampleRate;
     private final float[] phrase;
@@ -43,14 +51,17 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
     private double squareSum;
     private String cachedPartial;
 
-    private SherpaSpeechRecognizer(Path directory, String engine, int sampleRate, int threads) {
+    private SherpaSpeechRecognizer(Path directory, String engine, int sampleRate, int threads,
+                                  boolean tryNnapi) {
         this.sampleRate = sampleRate;
         boolean autoLanguage = engine.equals("qwen");
         multilingual = autoLanguage ? new MultilingualSegment(sampleRate) : null;
         boolean streamOnly = engine.equals("nemotron");
+        whisperCpuConfig = engine.equals("whisper")
+                ? whisperConfig(directory, sampleRate, threads, EXECUTION_PROVIDER) : null;
         OfflineRecognizerConfig finalConfig = switch (engine) {
             case "nemotron" -> null;
-            case "whisper" -> whisperConfig(directory, sampleRate, threads);
+            case "whisper" -> whisperCpuConfig;
             case "qwen" -> qwenConfig(directory, sampleRate, threads);
             default -> throw new IllegalArgumentException("Unknown speech engine: " + engine);
         };
@@ -59,7 +70,17 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
         OnlineStream stream = null;
         try {
             stream = online == null ? null : online.createStream("");
-            finalizer = finalConfig == null ? null : new OfflineRecognizer(null, finalConfig);
+            if (tryNnapi && whisperCpuConfig != null) {
+                try {
+                    finalizer = new OfflineRecognizer(null, whisperConfig(directory, sampleRate, threads, "nnapi"));
+                    nnapiRequested = true;
+                    executionDevice = NNAPI_REQUESTED;
+                } catch (RuntimeException | LinkageError unsupported) {
+                    finalizer = new OfflineRecognizer(null, whisperCpuConfig);
+                }
+            } else {
+                finalizer = finalConfig == null ? null : new OfflineRecognizer(null, finalConfig);
+            }
             onlineStream = stream;
         } catch (RuntimeException | LinkageError error) {
             if (stream != null) {
@@ -71,11 +92,16 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
     }
 
     public static SherpaSpeechRecognizer open(Path directory, String engine, int sampleRate) {
-        return new SherpaSpeechRecognizer(directory, engine, sampleRate, availableThreads());
+        return open(directory, engine, sampleRate, availableThreads(), false);
     }
 
     public static SherpaSpeechRecognizer open(Path directory, String engine, int sampleRate, int threads) {
-        return new SherpaSpeechRecognizer(directory, engine, sampleRate, Math.max(1, threads));
+        return open(directory, engine, sampleRate, threads, false);
+    }
+
+    public static SherpaSpeechRecognizer open(Path directory, String engine, int sampleRate, int threads,
+                                              boolean tryNnapi) {
+        return new SherpaSpeechRecognizer(directory, engine, sampleRate, Math.max(1, threads), tryNnapi);
     }
 
     @Override
@@ -205,12 +231,35 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
                 || Thread.currentThread().isInterrupted()) {
             return partial;
         }
+        float[] audio = Arrays.copyOf(phrase, samplesWritten);
+        String refined;
+        try {
+            if (nnapiRequested) TonSentenceNnapi.take();
+            refined = whisperText(audio);
+            if (nnapiRequested) {
+                executionDevice = whisperExecutionDevice(TonSentenceNnapi.take());
+                usedNnapi |= NNAPI_WITH_CPU.equals(executionDevice);
+                unverifiedRun |= NNAPI_REQUESTED.equals(executionDevice);
+            }
+        } catch (RuntimeException | LinkageError error) {
+            if (!nnapiRequested) throw error;
+            OfflineRecognizer previous = finalizer;
+            finalizer = null;
+            previous.release();
+            finalizer = new OfflineRecognizer(null, whisperCpuConfig);
+            nnapiRequested = false;
+            executionDevice = EXECUTION_DEVICE;
+            refined = whisperText(audio);
+        }
+        return usefulRefinement(refined) ? refined : partial;
+    }
+
+    private String whisperText(float[] audio) {
         OfflineStream stream = finalizer.createStream();
         try {
-            stream.acceptWaveform(Arrays.copyOf(phrase, samplesWritten), sampleRate);
+            stream.acceptWaveform(audio, sampleRate);
             finalizer.decode(stream);
-            String refined = finalizer.getResult(stream).getText().trim();
-            return usefulRefinement(refined) ? refined : partial;
+            return finalizer.getResult(stream).getText().trim();
         } finally {
             stream.release();
         }
@@ -251,7 +300,25 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
 
     @Override
     public String executionDevice() {
-        return EXECUTION_DEVICE;
+        return executionDevice;
+    }
+
+    @Override
+    public String exportExecutionDevice() {
+        return usedNnapi ? NNAPI_WITH_CPU : unverifiedRun ? NNAPI_REQUESTED : EXECUTION_DEVICE;
+    }
+
+    @Override
+    public void beginFile() {
+        usedNnapi = false;
+        unverifiedRun = false;
+        reset();
+    }
+
+    static String whisperExecutionDevice(int outcome) {
+        if ((outcome & TonSentenceNnapi.NNAPI) != 0) return NNAPI_WITH_CPU;
+        if ((outcome & TonSentenceNnapi.BOTH_OBSERVED) == TonSentenceNnapi.BOTH_OBSERVED) return EXECUTION_DEVICE;
+        return NNAPI_REQUESTED;
     }
 
     private static OnlineRecognizerConfig onlineConfig(Path directory, int sampleRate, boolean nemotron, int threads) {
@@ -279,7 +346,7 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
         return config;
     }
 
-    private static OfflineRecognizerConfig whisperConfig(Path directory, int sampleRate, int threads) {
+    private static OfflineRecognizerConfig whisperConfig(Path directory, int sampleRate, int threads, String provider) {
         OfflineWhisperModelConfig whisper = new OfflineWhisperModelConfig();
         whisper.setEncoder(asset(directory, "whisper/base.en-encoder.int8.onnx"));
         whisper.setDecoder(asset(directory, "whisper/base.en-decoder.int8.onnx"));
@@ -289,7 +356,7 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
         OfflineModelConfig model = new OfflineModelConfig();
         model.setWhisper(whisper);
         model.setTokens(asset(directory, "whisper/base.en-tokens.txt"));
-        model.setProvider(EXECUTION_PROVIDER);
+        model.setProvider(provider);
         model.setNumThreads(threads);
 
         OfflineRecognizerConfig config = new OfflineRecognizerConfig();
