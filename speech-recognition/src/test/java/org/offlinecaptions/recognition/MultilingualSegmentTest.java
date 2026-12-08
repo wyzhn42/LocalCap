@@ -73,9 +73,9 @@ public final class MultilingualSegmentTest {
         MultilingualSegment segment = new MultilingualSegment(RATE);
         segment.beginLive();
         for (int run = 0; run < 2; run++) {
-            for (int i = 0; i < 44; i++) assertFalse(segment.accept(VOICE, VOICE.length));
+            for (int i = 0; i < 74; i++) assertFalse(segment.accept(VOICE, VOICE.length));
             assertTrue(segment.accept(VOICE, VOICE.length));
-            assertEquals(4.5, segment.speech().lastSeconds(), 0.0001);
+            assertEquals(7.5, segment.speech().lastSeconds(), 0.0001);
             segment.reset();
         }
     }

@@ -5,7 +5,7 @@ final class MultilingualSegment {
     private static final int FRAME_MILLIS = 20;
     private static final int MIN_ACTIVE_MILLIS = 100;
     private static final int FILE_MAX_MILLIS = 12_000;
-    private static final int LIVE_MAX_MILLIS = 4_500;
+    private static final int LIVE_MAX_MILLIS = 7_500;
     private static final int NO_SPEECH_MILLIS = 1_200;
     // Raw signed 16-bit PCM RMS, not a neural voice-activity classifier.
     private static final double ACTIVE_RMS = 110;
