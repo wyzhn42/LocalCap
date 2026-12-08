@@ -35,7 +35,6 @@ final class FileSubtitlePage extends LinearLayout {
     private final StatusCard model;
     private final StatusCard options;
     private boolean pauseBased;
-    private boolean hasSavedJob;
     private final MaterialButton stopLive;
     private final TextView liveNotice;
     private final LinearLayout footer;
@@ -183,8 +182,8 @@ final class FileSubtitlePage extends LinearLayout {
     }
 
     private void updateExportSetting() {
-        CharSequence mode = getContext().getText(pauseBased ? R.string.export_pause_based : R.string.export_default_split);
-        options.setValue(hasSavedJob ? getContext().getString(R.string.export_next_mode, mode) : mode);
+        options.setValue(getContext().getText(pauseBased
+                ? R.string.export_pause_enabled : R.string.export_pause_disabled));
     }
 
     View footer() {
@@ -195,8 +194,6 @@ final class FileSubtitlePage extends LinearLayout {
                 boolean liveRunning, int scanMessage, CharSequence modelValue) {
         Context context = getContext();
         selectedFiles = files;
-        hasSavedJob = batch.active() || batch.resumable();
-        updateExportSetting();
         sourceCard.setValue(!source.isEmpty() ? source : !files.isEmpty()
                 ? selectionTitle() : context.getText(R.string.file_choose_source));
         folder.setValue(destination.isEmpty() ? context.getText(R.string.file_pick_folder) : destination);
