@@ -21,6 +21,7 @@ import org.offlinecaptions.core.SrtWriter;
 
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.function.Supplier;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -72,13 +73,13 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
         try {
             stream = online == null ? null : online.createStream("");
             if (tryNnapi && whisperCpuConfig != null) {
-                try {
-                    finalizer = new OfflineRecognizer(null, whisperConfig(directory, sampleRate, threads, "nnapi"));
+                finalizer = withWhisperCpuFallback(() -> {
+                    OfflineRecognizer accelerated = new OfflineRecognizer(null,
+                            whisperConfig(directory, sampleRate, threads, "nnapi"));
                     nnapiRequested = true;
                     executionDevice = NNAPI_REQUESTED;
-                } catch (RuntimeException | LinkageError unsupported) {
-                    finalizer = new OfflineRecognizer(null, whisperCpuConfig);
-                }
+                    return accelerated;
+                }, () -> new OfflineRecognizer(null, whisperCpuConfig));
             } else {
                 finalizer = finalConfig == null ? null : new OfflineRecognizer(null, finalConfig);
             }
@@ -238,26 +239,32 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
             return partial;
         }
         float[] audio = Arrays.copyOf(phrase, samplesWritten);
-        String refined;
-        try {
-            if (nnapiRequested) TonSentenceNnapi.take();
-            refined = whisperText(audio);
-            if (nnapiRequested) {
-                executionDevice = whisperExecutionDevice(TonSentenceNnapi.take());
-                usedNnapi |= NNAPI_WITH_CPU.equals(executionDevice);
-                unverifiedRun |= NNAPI_REQUESTED.equals(executionDevice);
-            }
-        } catch (RuntimeException | LinkageError error) {
-            if (!nnapiRequested) throw error;
+        String refined = nnapiRequested ? withWhisperCpuFallback(() -> {
+            TonSentenceNnapi.take();
+            String text = whisperText(audio);
+            executionDevice = whisperExecutionDevice(TonSentenceNnapi.take());
+            usedNnapi |= NNAPI_WITH_CPU.equals(executionDevice);
+            unverifiedRun |= NNAPI_REQUESTED.equals(executionDevice);
+            return text;
+        }, () -> {
             OfflineRecognizer previous = finalizer;
             finalizer = null;
             previous.release();
             finalizer = new OfflineRecognizer(null, whisperCpuConfig);
             nnapiRequested = false;
             executionDevice = EXECUTION_DEVICE;
-            refined = whisperText(audio);
-        }
+            return whisperText(audio);
+        }) : whisperText(audio);
         return usefulRefinement(refined) ? refined : partial;
+    }
+
+    static <T> T withWhisperCpuFallback(Supplier<T> accelerated, Supplier<T> cpu) {
+        try {
+            return accelerated.get();
+        } catch (Exception | LinkageError failure) {
+            // A JNI call can throw a checked Exception even if its Java API declares none.
+            return cpu.get();
+        }
     }
 
     private String whisperText(float[] audio) {
