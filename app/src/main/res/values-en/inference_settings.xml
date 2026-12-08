@@ -1,4 +1,12 @@
 <resources>
+    <string name="inference_settings">Recognition settings</string>
+    <string name="inference_nemotron_tuning">Reduce Nemotron CPU usage for live captions</string>
+    <string name="inference_nemotron_detail">(Experimental) Restart live captions to apply this setting.</string>
+    <string name="diagnostics_record">Record recognition diagnostics</string>
+    <string name="diagnostics_detail">The report stays on this device and includes the device model, recognition timings, and errors. It contains no audio, captions, or file names.</string>
+    <string name="diagnostics_export">Export diagnostic report</string>
+    <string name="diagnostics_saved">Diagnostic report saved.</string>
+    <string name="diagnostics_save_failed">Could not save the diagnostic report. Choose a different location.</string>
     <string name="inference_try_nnapi">Try NNAPI</string>
-    <string name="inference_nnapi_support">Turn this on to try NNAPI for Whisper’s second pass the next time you start recognition.</string>
+    <string name="inference_nnapi_support">(Experimental) Whisper uses NNAPI for the second pass when the driver accepts the model.</string>
 </resources>

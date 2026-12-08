@@ -26,6 +26,7 @@ import org.offlinecaptions.recognition.models.ModelLibrary;
 import org.offlinecaptions.recognition.models.ModelPack;
 import org.offlinecaptions.recognition.models.ModelPackStore;
 import org.offlinecaptions.recognition.models.SpeechPluginAdapters;
+import org.offlinecaptions.session.InferenceDiagnostics;
 import org.offlinecaptions.session.RecognitionSlot;
 import org.offlinecaptions.session.RecognitionStatus;
 import org.offlinecaptions.settings.HardwareAcceleration;
@@ -338,19 +339,30 @@ public final class FileSubtitleService extends Service {
             for (int i = 0; i < workers && !stopping; i++) {
                 running.execute(() -> {
                     int threadBudget = Math.min(workers == 2 ? 2 : 3, Runtime.getRuntime().availableProcessors());
+                    var trace = InferenceDiagnostics.open(this, "file", model.engine(), threadBudget);
+                    trace.stage("initializing nnapi_requested=" + tryNnapi);
                     try (var attempt = HardwareAcceleration.open(this, tryNnapi);
-                         var recognizer = SpeechPluginAdapters.open(location, model,
-                            FileSubtitleExporter.SAMPLE_RATE, threadBudget, attempt.active());
+                         var recognizer = SpeechPluginAdapters.openWithOptions(location, model,
+                            FileSubtitleExporter.SAMPLE_RATE, threadBudget, attempt.active(), null,
+                            trace::stage, trace::whisperFallback);
                          var active = RecognitionStatus.open(model.name(), recognizer::executionDevice, attempt.active(),
                                  SpeechPluginAdapters.supportsNnapi(model.engine()))) {
                         healthy.incrementAndGet();
-                        for (int index; !stopping && (index = next.getAndIncrement()) < size;) {
-                            if (done[index]) continue;
-                            runFile(job, exporter, recognizer, directory, model.name(), progress, lastUpdate, index);
+                        trace.ready(recognizer.executionDevice());
+                        try {
+                            for (int index; !stopping && (index = next.getAndIncrement()) < size;) {
+                                if (done[index]) continue;
+                                trace.stage("file_recognition_started");
+                                runFile(job, exporter, recognizer, directory, model.name(), progress, lastUpdate, index);
+                                trace.stage("file_recognition_returned backend=" + recognizer.executionDevice());
+                            }
+                        } finally {
+                            trace.summary("end", 0, recognizer.executionDevice(), true);
                         }
                     } catch (InterruptedException ignored) {
                         Thread.currentThread().interrupt();
                     } catch (RuntimeException | LinkageError error) {
+                        trace.stage("worker_error=" + error.getClass().getSimpleName());
                         Log.w("TonSentenceFiles", "Recognition worker failed", error);
                     }
                 });

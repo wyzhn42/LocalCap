@@ -32,6 +32,7 @@ public final class AndroidPlaybackSource implements PcmSource {
     private long expectedSequence;
     private long droppedPackets;
     private long maxQueueMillis;
+    private long lastPacketQueuedAt;
     private boolean discontinuity;
 
     private AndroidPlaybackSource(AudioRecord audio, int sampleRate, int chunkSamples, int queueMillis) {
@@ -88,6 +89,7 @@ public final class AndroidPlaybackSource implements PcmSource {
             try {
                 Packet packet = frames.poll(100, TimeUnit.MILLISECONDS);
                 if (packet != null) {
+                    lastPacketQueuedAt = packet.queuedAt();
                     maxQueueMillis = Math.max(maxQueueMillis, SystemClock.elapsedRealtime() - packet.queuedAt());
                     long missed = packet.sequence() - expectedSequence;
                     discontinuity = missed > 0;
@@ -117,6 +119,11 @@ public final class AndroidPlaybackSource implements PcmSource {
     public boolean hasDiscontinuity() {
         return discontinuity;
     }
+
+    // Read on the same thread as read().
+    public long lastPacketQueuedAtMillis() { return lastPacketQueuedAt; }
+
+    public long droppedPackets() { return droppedPackets; }
 
     private void record(int chunkSamples) {
         try {

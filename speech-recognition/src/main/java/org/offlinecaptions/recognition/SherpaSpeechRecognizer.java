@@ -21,6 +21,7 @@ import org.offlinecaptions.core.SrtWriter;
 
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -38,6 +39,7 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
     private static final Pattern SOUND_CUE = Pattern.compile("^(?:\\s*[\\[(][^\\]\\)]*[\\])])+\\s*$");
 
     private final OnlineRecognizer online;
+    private final Consumer<Throwable> onWhisperFallback;
     private OnlineStream onlineStream;
     private OfflineRecognizer finalizer;
     private final OfflineRecognizerConfig whisperCpuConfig;
@@ -54,7 +56,9 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
     private String cachedPartial;
 
     private SherpaSpeechRecognizer(Path directory, String engine, int sampleRate, int threads,
-                                  boolean tryNnapi) {
+                                  boolean tryNnapi, String onlineProvider,
+                                  Consumer<Throwable> onWhisperFallback) {
+        this.onWhisperFallback = onWhisperFallback;
         this.sampleRate = sampleRate;
         boolean autoLanguage = engine.equals("qwen");
         multilingual = autoLanguage ? new MultilingualSegment(sampleRate) : null;
@@ -68,7 +72,7 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
             default -> throw new IllegalArgumentException("Unknown speech engine: " + engine);
         };
         phrase = streamOnly || autoLanguage ? null : new float[(MAX_SECONDS + 1) * sampleRate];
-        online = autoLanguage ? null : new OnlineRecognizer(null, onlineConfig(directory, sampleRate, streamOnly, threads));
+        online = autoLanguage ? null : new OnlineRecognizer(null, onlineConfig(directory, sampleRate, streamOnly, threads, onlineProvider));
         OnlineStream stream = null;
         try {
             stream = online == null ? null : online.createStream("");
@@ -79,7 +83,7 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
                     nnapiRequested = true;
                     executionDevice = NNAPI_REQUESTED;
                     return accelerated;
-                }, () -> new OfflineRecognizer(null, whisperCpuConfig));
+                }, () -> new OfflineRecognizer(null, whisperCpuConfig), this.onWhisperFallback);
             } else {
                 finalizer = finalConfig == null ? null : new OfflineRecognizer(null, finalConfig);
             }
@@ -103,7 +107,26 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
 
     public static SherpaSpeechRecognizer open(Path directory, String engine, int sampleRate, int threads,
                                               boolean tryNnapi) {
-        return new SherpaSpeechRecognizer(directory, engine, sampleRate, Math.max(1, threads), tryNnapi);
+        return openWithOptions(directory, engine, sampleRate, threads, tryNnapi, null, ignored -> {}, ignored -> {});
+    }
+
+    public static SherpaSpeechRecognizer openWithOptions(Path directory, String engine, int sampleRate, int threads,
+            boolean tryNnapi, Path nemotronTuningCache, Consumer<String> onProfile,
+            Consumer<Throwable> onWhisperFallback) {
+        int threadCount = Math.max(1, threads);
+        if ("nemotron".equals(engine) && nemotronTuningCache != null && threadCount > 1) {
+            try (NemotronCpuProfile profile = NemotronCpuProfile.prepare(nemotronTuningCache)) {
+                onProfile.accept("nemotron_cpu_1ms_initializing");
+                SherpaSpeechRecognizer tuned = new SherpaSpeechRecognizer(directory, engine, sampleRate,
+                        threadCount, false, profile.provider(), onWhisperFallback);
+                onProfile.accept("nemotron_cpu_1ms_initialized");
+                return tuned;
+            } catch (Exception | LinkageError failure) {
+                onProfile.accept("nemotron_cpu_1ms_fallback:" + failure.getClass().getSimpleName());
+            }
+        }
+        return new SherpaSpeechRecognizer(directory, engine, sampleRate, threadCount, tryNnapi,
+                EXECUTION_PROVIDER, onWhisperFallback);
     }
 
     @Override
@@ -254,15 +277,21 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
             nnapiRequested = false;
             executionDevice = EXECUTION_DEVICE;
             return whisperText(audio);
-        }) : whisperText(audio);
+        }, onWhisperFallback) : whisperText(audio);
         return usefulRefinement(refined) ? refined : partial;
     }
 
     static <T> T withWhisperCpuFallback(Supplier<T> accelerated, Supplier<T> cpu) {
+        return withWhisperCpuFallback(accelerated, cpu, ignored -> {});
+    }
+
+    static <T> T withWhisperCpuFallback(Supplier<T> accelerated, Supplier<T> cpu,
+                                        Consumer<Throwable> onFallback) {
         try {
             return accelerated.get();
         } catch (Exception | LinkageError failure) {
             // A JNI call can throw a checked Exception even if its Java API declares none.
+            onFallback.accept(failure);
             return cpu.get();
         }
     }
@@ -334,7 +363,8 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
         return NNAPI_REQUESTED;
     }
 
-    private static OnlineRecognizerConfig onlineConfig(Path directory, int sampleRate, boolean nemotron, int threads) {
+    private static OnlineRecognizerConfig onlineConfig(Path directory, int sampleRate, boolean nemotron, int threads,
+                                                       String provider) {
         OnlineTransducerModelConfig transducer = new OnlineTransducerModelConfig();
         String suffix = nemotron ? ".int8.onnx" : "-epoch-99-avg-1.int8.onnx";
         Path models = directory.resolve(nemotron ? "nemotron" : "online");
@@ -344,7 +374,7 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
         OnlineModelConfig model = new OnlineModelConfig();
         model.setTransducer(transducer);
         model.setTokens(asset(models, "tokens.txt"));
-        model.setProvider(EXECUTION_PROVIDER);
+        model.setProvider(provider);
         model.setNumThreads(nemotron ? threads : 1);
 
         OnlineRecognizerConfig config = new OnlineRecognizerConfig();

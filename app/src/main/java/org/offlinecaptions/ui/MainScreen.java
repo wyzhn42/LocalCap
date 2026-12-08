@@ -34,6 +34,7 @@ import org.offlinecaptions.R;
 import org.offlinecaptions.files.FileSubtitleService;
 import org.offlinecaptions.recognition.models.ModelLibrary;
 import org.offlinecaptions.recognition.models.ModelPack;
+import org.offlinecaptions.session.InferenceDiagnostics;
 import org.offlinecaptions.settings.CaptionSettings;
 import org.offlinecaptions.settings.CaptionSettings.Appearance;
 import org.offlinecaptions.settings.CaptionSettings.IntSetting;
@@ -93,7 +94,7 @@ public final class MainScreen {
                       Runnable onSource, Runnable onFeedback,
                       Consumer<ModelPack> onSelect, Consumer<ModelPack> onDownloadPlugin, FileActions fileActions,
                       String version, int edition, boolean accelerationSupported, boolean accelerationEnabled,
-                      Consumer<Boolean> onAccelerationChanged) {
+                      Consumer<Boolean> onAccelerationChanged, Runnable onExportDiagnostics) {
         this.context = context;
         this.settings = settings;
         this.onSelect = onSelect;
@@ -187,7 +188,7 @@ public final class MainScreen {
         }
 
         inferenceSettings = column(24);
-        add(inferenceSettings, heading(R.string.dashboard_acceleration), 0);
+        add(inferenceSettings, heading(R.string.inference_settings), 0);
         accelerationExplanation = text(0, 16, ON_SURFACE);
         add(inferenceSettings, accelerationExplanation, 12);
         MaterialSwitch tryNnapi = new MaterialSwitch(context);
@@ -200,6 +201,25 @@ public final class MainScreen {
             add(inferenceSettings, text(R.string.inference_nnapi_support, 16, ON_SURFACE), 8);
             tryNnapi.setOnCheckedChangeListener((button, checked) -> onAccelerationChanged.accept(checked));
         }
+        MaterialSwitch tuneNemotron = new MaterialSwitch(context);
+        tuneNemotron.setText(R.string.inference_nemotron_tuning);
+        tuneNemotron.setMinHeight(dp(context, 48));
+        tuneNemotron.setChecked(settings.getBoolean(CaptionSettings.NEMOTRON_CPU_TUNING, false));
+        tuneNemotron.setOnCheckedChangeListener((button, checked) ->
+                settings.edit().putBoolean(CaptionSettings.NEMOTRON_CPU_TUNING, checked).apply());
+        add(inferenceSettings, tuneNemotron, 20);
+        add(inferenceSettings, text(R.string.inference_nemotron_detail, 16, ON_SURFACE), 4);
+
+        MaterialSwitch diagnostics = new MaterialSwitch(context);
+        diagnostics.setText(R.string.diagnostics_record);
+        diagnostics.setMinHeight(dp(context, 48));
+        diagnostics.setChecked(InferenceDiagnostics.enabled(context));
+        diagnostics.setOnCheckedChangeListener((button, checked) ->
+                InferenceDiagnostics.setEnabled(context, checked));
+        add(inferenceSettings, diagnostics, 20);
+        add(inferenceSettings, text(R.string.diagnostics_detail, 16, ON_SURFACE), 4);
+        add(inferenceSettings, iconButton(R.string.diagnostics_export, R.drawable.ic_action_external,
+                true, onExportDiagnostics), 8);
 
         fileSubtitles = new FileSubtitlePage(context, fileActions, this::openModels,
                 () -> openSheet(SHEET_EXPORT_OPTIONS));

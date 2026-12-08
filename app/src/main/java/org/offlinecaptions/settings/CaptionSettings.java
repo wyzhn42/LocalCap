@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 public final class CaptionSettings {
     public static final String MODEL_PACK = "model_pack";
     public static final String PAUSE_BASED_EXPORT = "pause_based_export";
+    public static final String NEMOTRON_CPU_TUNING = "nemotron_live_cpu_tuning";
     public static final String SHOW_STOP = "overlay_show_stop";
 
     public enum IntSetting {

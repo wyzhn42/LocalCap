@@ -17,6 +17,7 @@ import android.provider.DocumentsContract;
 import android.provider.Settings;
 import android.text.format.Formatter;
 import android.util.Log;
+import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 
@@ -33,11 +34,13 @@ import org.offlinecaptions.settings.CaptionSettings;
 import org.offlinecaptions.settings.AccelerationStatus;
 import org.offlinecaptions.settings.HardwareAcceleration;
 import org.offlinecaptions.settings.ModelImports;
+import org.offlinecaptions.session.InferenceDiagnostics;
 import org.offlinecaptions.session.ProcessUsage;
 import org.offlinecaptions.session.RecognitionStatus;
 import org.offlinecaptions.ui.MainScreen;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -59,6 +62,7 @@ public final class MainActivity extends AppCompatActivity {
     private static final int REQUEST_FILE_FOLDER = 7;
     private static final int REQUEST_INPUT_FOLDER = 8;
     private static final int REQUEST_FILE_NOTIFICATIONS = 9;
+    private static final int REQUEST_DIAGNOSTICS_EXPORT = 10;
     private static final String PROJECT_PAGE = "https://github.com/wyzhn42/TonSentence-Subtitle";
     private static final String RELEASE_PAGE = PROJECT_PAGE + "/releases/latest";
     private static final String ASKED_AUDIO = "asked_audio";
@@ -117,7 +121,7 @@ public final class MainActivity extends AppCompatActivity {
                 HardwareAcceleration.enabled(this), enabled -> {
                     HardwareAcceleration.setEnabled(this, enabled);
                     renderRecognitionStatus();
-                });
+                }, this::pickDiagnosticsDestination);
         setContentView(screen.view());
         if (savedInstanceState != null) {
             screen.navigateTo(savedInstanceState.getInt("selected_tab", R.id.nav_captions));
@@ -554,10 +558,43 @@ public final class MainActivity extends AppCompatActivity {
         }
     }
 
+    private void pickDiagnosticsDestination() {
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("text/plain")
+                .putExtra(Intent.EXTRA_TITLE, "TonSentence-diagnostics.txt");
+        try {
+            startActivityForResult(intent, REQUEST_DIAGNOSTICS_EXPORT);
+        } catch (ActivityNotFoundException error) {
+            Toast.makeText(this, R.string.model_picker_failed, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void writeDiagnostics(Uri destination) {
+        // A document provider can be slow even when the report itself is short.
+        new Thread(() -> {
+            int result;
+            try (var output = getContentResolver().openOutputStream(destination, "wt")) {
+                if (output == null) throw new IOException("Diagnostics document unavailable");
+                output.write(InferenceDiagnostics.report(this).getBytes(StandardCharsets.UTF_8));
+                result = R.string.diagnostics_saved;
+            } catch (IOException | RuntimeException error) {
+                result = R.string.diagnostics_save_failed;
+            }
+            int message = result;
+            runOnUiThread(() -> Toast.makeText(getApplicationContext(), message, Toast.LENGTH_SHORT).show());
+        }, "diagnostics-export").start();
+    }
+
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         switch (request) {
+            case REQUEST_DIAGNOSTICS_EXPORT:
+                if (result == RESULT_OK && data != null && data.getData() != null) {
+                    writeDiagnostics(data.getData());
+                }
+                break;
             case REQUEST_INPUT_FOLDER:
                 if (result == RESULT_OK && data != null && data.getData() != null) {
                     inputName = getString(R.string.file_folder_selected);

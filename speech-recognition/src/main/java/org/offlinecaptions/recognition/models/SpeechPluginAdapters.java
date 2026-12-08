@@ -5,6 +5,7 @@ import org.offlinecaptions.recognition.SherpaSpeechRecognizer;
 
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /** Host-compiled adapter registry. ZIP plugins carry data; the host owns executable code. */
 public final class SpeechPluginAdapters {
@@ -42,11 +43,24 @@ public final class SpeechPluginAdapters {
 
     public static TimedSpeechRecognizer open(Path verifiedAssets, ModelPack pack, int sampleRate, int threads,
                                               boolean tryNnapi) {
+        return adapter(pack).open(verifiedAssets, sampleRate, threads, tryNnapi && supportsNnapi(pack.engine()));
+    }
+
+    /** Runtime options are supplied by the host; they are not part of the plugin manifest. */
+    public static TimedSpeechRecognizer openWithOptions(Path verifiedAssets, ModelPack pack, int sampleRate, int threads,
+            boolean tryNnapi, Path nemotronTuningCache, Consumer<String> onProfile,
+            Consumer<Throwable> onWhisperFallback) {
+        adapter(pack);
+        return SherpaSpeechRecognizer.openWithOptions(verifiedAssets, pack.engine(), sampleRate, threads,
+                tryNnapi && supportsNnapi(pack.engine()), nemotronTuningCache, onProfile, onWhisperFallback);
+    }
+
+    private static Adapter adapter(ModelPack pack) {
         Adapter adapter = ADAPTERS.get(pack.engine());
         if (adapter == null || pack.kind() != ModelPack.PluginKind.SPEECH_RECOGNITION
                 || pack.apiVersion() != 1) {
             throw new IllegalArgumentException("Unsupported speech plugin: " + pack.id());
         }
-        return adapter.open(verifiedAssets, sampleRate, threads, tryNnapi && supportsNnapi(pack.engine()));
+        return adapter;
     }
 }

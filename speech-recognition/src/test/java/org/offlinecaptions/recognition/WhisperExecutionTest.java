@@ -2,7 +2,10 @@ package org.offlinecaptions.recognition;
 
 import org.junit.Test;
 
+import java.util.concurrent.atomic.AtomicReference;
+
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertSame;
 
 public class WhisperExecutionTest {
     @Test public void fallsBackForTheCheckedExceptionRaisedByTheAndroidDriver() {
@@ -14,6 +17,16 @@ public class WhisperExecutionTest {
     @Test public void fallsBackWhenTheNativeProviderCannotLink() {
         assertEquals("CPU", SherpaSpeechRecognizer.withWhisperCpuFallback(
                 () -> { throw new UnsatisfiedLinkError("provider"); }, () -> "CPU"));
+    }
+
+    @Test public void exposesTheFallbackCauseBeforeOpeningTheCpuBackend() {
+        Exception rejection = new Exception("driver rejected model");
+        var observed = new AtomicReference<Throwable>();
+        assertEquals("CPU", SherpaSpeechRecognizer.withWhisperCpuFallback(
+                () -> throwFromNative(rejection), () -> {
+                    assertSame(rejection, observed.get());
+                    return "CPU";
+                }, observed::set));
     }
 
     @Test public void keepsASuccessfulAcceleratedResult() {
