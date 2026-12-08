@@ -341,7 +341,8 @@ public final class FileSubtitleService extends Service {
                     try (var attempt = HardwareAcceleration.open(this, tryNnapi);
                          var recognizer = SpeechPluginAdapters.open(location, model,
                             FileSubtitleExporter.SAMPLE_RATE, threadBudget, attempt.active());
-                         var active = RecognitionStatus.open(model.name(), recognizer::executionDevice, attempt.active())) {
+                         var active = RecognitionStatus.open(model.name(), recognizer::executionDevice, attempt.active(),
+                                 SpeechPluginAdapters.supportsNnapi(model.engine()))) {
                         healthy.incrementAndGet();
                         for (int index; !stopping && (index = next.getAndIncrement()) < size;) {
                             if (done[index]) continue;

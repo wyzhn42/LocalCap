@@ -8,17 +8,24 @@ import java.util.function.Supplier;
 
 /** Inventory of this process's currently open recognition workers. */
 public final class RecognitionStatus implements AutoCloseable {
-    public record Active(String model, String executionDevice) {}
+    public record Active(String model, String executionDevice, boolean supportsAcceleration) {
+        public Active(String model, String executionDevice) {
+            this(model, executionDevice, false);
+        }
+    }
 
     private static final Set<RecognitionStatus> ACTIVE = new LinkedHashSet<>();
     private final String model;
     private final Supplier<String> device;
     private final boolean accelerationAttempt;
+    private final boolean supportsAcceleration;
 
-    private RecognitionStatus(String model, Supplier<String> device, boolean accelerationAttempt) {
+    private RecognitionStatus(String model, Supplier<String> device, boolean accelerationAttempt,
+                              boolean supportsAcceleration) {
         this.model = model;
         this.device = device;
         this.accelerationAttempt = accelerationAttempt;
+        this.supportsAcceleration = supportsAcceleration;
         synchronized (ACTIVE) {
             ACTIVE.add(this);
         }
@@ -30,7 +37,12 @@ public final class RecognitionStatus implements AutoCloseable {
 
     public static RecognitionStatus open(String model, Supplier<String> executionDevice,
                                          boolean accelerationAttempt) {
-        return new RecognitionStatus(model, executionDevice, accelerationAttempt);
+        return open(model, executionDevice, accelerationAttempt, accelerationAttempt);
+    }
+
+    public static RecognitionStatus open(String model, Supplier<String> executionDevice,
+                                         boolean accelerationAttempt, boolean supportsAcceleration) {
+        return new RecognitionStatus(model, executionDevice, accelerationAttempt, supportsAcceleration);
     }
 
     public static List<Active> snapshot() {
@@ -39,7 +51,7 @@ public final class RecognitionStatus implements AutoCloseable {
             for (RecognitionStatus worker : ACTIVE) {
                 String device = worker.device.get();
                 if ("CPU".equals(device) && worker.accelerationAttempt) device = "CPU_FALLBACK";
-                result.add(new Active(worker.model, device));
+                result.add(new Active(worker.model, device, worker.supportsAcceleration));
             }
             return new ArrayList<>(result);
         }

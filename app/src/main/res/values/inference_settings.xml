@@ -1,5 +1,4 @@
 <resources>
     <string name="inference_try_nnapi">尝试使用 NNAPI</string>
     <string name="inference_nnapi_support">开启后，下次使用 Whisper 时，应用会尝试用 NNAPI 加速句尾校正。</string>
-    <string name="inference_nnapi_unavailable">当前版本在这台设备上使用 CPU 识别语音。</string>
 </resources>

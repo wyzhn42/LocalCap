@@ -57,7 +57,8 @@ public final class CaptionWorker implements Runnable {
              var attempt = HardwareAcceleration.open(context, tryNnapi);
              var recognizer = SpeechPluginAdapters.open(library.prepare(pack), pack, SAMPLE_RATE,
                      Math.min(2, Runtime.getRuntime().availableProcessors()), attempt.active());
-             var active = RecognitionStatus.open(pack.name(), recognizer::executionDevice, attempt.active())) {
+             var active = RecognitionStatus.open(pack.name(), recognizer::executionDevice, attempt.active(),
+                     SpeechPluginAdapters.supportsNnapi(pack.engine()))) {
             if (Thread.currentThread().isInterrupted()) {
                 return;
             }

@@ -67,6 +67,7 @@ public final class MainScreen {
     private final LinearLayout aboutContent;
     private final LinearLayout exportOptions;
     private final LinearLayout inferenceSettings;
+    private final TextView accelerationExplanation;
     private final TextView exportAppliesNext;
     private BottomSheetDialog sheet;
     private int currentSheet;
@@ -187,6 +188,8 @@ public final class MainScreen {
 
         inferenceSettings = column(24);
         add(inferenceSettings, heading(R.string.dashboard_acceleration), 0);
+        accelerationExplanation = text(0, 16, ON_SURFACE);
+        add(inferenceSettings, accelerationExplanation, 12);
         MaterialSwitch tryNnapi = new MaterialSwitch(context);
         tryNnapi.setText(R.string.inference_try_nnapi);
         tryNnapi.setMinHeight(dp(context, 48));
@@ -196,8 +199,6 @@ public final class MainScreen {
         if (accelerationSupported) {
             add(inferenceSettings, text(R.string.inference_nnapi_support, 16, ON_SURFACE), 8);
             tryNnapi.setOnCheckedChangeListener((button, checked) -> onAccelerationChanged.accept(checked));
-        } else {
-            add(inferenceSettings, text(R.string.inference_nnapi_unavailable, 16, ON_SURFACE), 8);
         }
 
         fileSubtitles = new FileSubtitlePage(context, fileActions, this::openModels,
@@ -426,8 +427,11 @@ public final class MainScreen {
         resourceUsage.setValue(value);
     }
 
-    public void renderAcceleration(CharSequence value) {
+    public void renderAcceleration(CharSequence value, CharSequence explanation) {
         acceleration.setValue(value);
+        if (!TextUtils.equals(accelerationExplanation.getText(), explanation)) {
+            accelerationExplanation.setText(explanation);
+        }
     }
 
     public void renderFiles(List<String> inputs, String source, String destination, FileSubtitleService.State batch,

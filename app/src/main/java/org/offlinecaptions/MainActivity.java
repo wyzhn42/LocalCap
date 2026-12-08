@@ -28,8 +28,9 @@ import org.offlinecaptions.files.FileSubtitleService.Input;
 import org.offlinecaptions.files.FolderVideos;
 import org.offlinecaptions.recognition.models.ModelLibrary;
 import org.offlinecaptions.recognition.models.ModelPack;
-import org.offlinecaptions.recognition.SherpaSpeechRecognizer;
+import org.offlinecaptions.recognition.models.SpeechPluginAdapters;
 import org.offlinecaptions.settings.CaptionSettings;
+import org.offlinecaptions.settings.AccelerationStatus;
 import org.offlinecaptions.settings.HardwareAcceleration;
 import org.offlinecaptions.settings.ModelImports;
 import org.offlinecaptions.session.ProcessUsage;
@@ -244,27 +245,29 @@ public final class MainActivity extends AppCompatActivity {
 
     private void renderRecognitionStatus() {
         var active = RecognitionStatus.snapshot();
-        if (active.isEmpty()) {
-            screen.renderActiveModel("");
-            int idle = !HardwareAcceleration.supported() ? R.string.acceleration_unavailable
-                    : HardwareAcceleration.recovered(this) ? R.string.acceleration_recovered
-                    : HardwareAcceleration.enabled(this) ? R.string.acceleration_next
-                    : R.string.acceleration_cpu;
-            screen.renderAcceleration(getText(idle));
-            return;
-        }
-        String device = active.stream().map(RecognitionStatus.Active::executionDevice)
-                .distinct().collect(Collectors.joining(" / "));
         screen.renderActiveModel(active.stream().map(RecognitionStatus.Active::model)
                 .distinct().collect(Collectors.joining(" / ")));
-        int state = switch (device) {
-            case "CPU" -> R.string.acceleration_cpu;
-            case "CPU_FALLBACK" -> R.string.acceleration_fallback;
-            case SherpaSpeechRecognizer.NNAPI_REQUESTED -> R.string.acceleration_unverified;
-            case SherpaSpeechRecognizer.NNAPI_WITH_CPU -> R.string.acceleration_enabled;
-            default -> 0;
+        ModelPack selected = selectedModel();
+        var reason = AccelerationStatus.assess(HardwareAcceleration.supported(),
+                selected != null && SpeechPluginAdapters.supportsNnapi(selected.engine()),
+                HardwareAcceleration.recovered(this), active);
+        int label = switch (reason.state) {
+            case ENABLED -> R.string.acceleration_state_enabled;
+            case OFF -> R.string.acceleration_state_off;
+            case NOT_APPLICABLE -> R.string.acceleration_state_na;
         };
-        screen.renderAcceleration(state == 0 ? device : getText(state));
+        int explanation = switch (reason) {
+            case DEVICE -> R.string.acceleration_detail_device;
+            case DEVICE_RECOVERY -> R.string.acceleration_detail_device_recovery;
+            case MODEL -> R.string.acceleration_detail_model;
+            case OBSERVED -> R.string.acceleration_detail_observed;
+            case RECOVERY -> R.string.acceleration_detail_recovery;
+            case FALLBACK -> R.string.acceleration_detail_fallback;
+            case REQUESTED -> R.string.acceleration_detail_requested;
+            case CPU -> R.string.acceleration_detail_cpu;
+            case IDLE -> R.string.acceleration_detail_idle;
+        };
+        screen.renderAcceleration(getText(label), getText(explanation));
     }
 
     private boolean canGenerateFiles(ModelPack model) {

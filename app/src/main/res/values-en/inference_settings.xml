@@ -1,5 +1,4 @@
 <resources>
     <string name="inference_try_nnapi">Try NNAPI</string>
     <string name="inference_nnapi_support">Turn this on to try NNAPI for Whisper’s second pass the next time you start recognition.</string>
-    <string name="inference_nnapi_unavailable">This version uses the CPU for speech recognition on this device.</string>
 </resources>

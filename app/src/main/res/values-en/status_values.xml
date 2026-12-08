@@ -1,11 +1,16 @@
 <resources>
     <string name="usage_memory_value">Memory %1$s</string>
     <string name="usage_memory_cpu_value">Memory %1$s\nCPU %2$s</string>
-    <string name="acceleration_cpu">Off (CPU)</string>
-    <string name="acceleration_unavailable">Using CPU</string>
-    <string name="acceleration_recovered">Switched to CPU after an unexpected exit</string>
-    <string name="acceleration_next">Try with the next Whisper session</string>
-    <string name="acceleration_fallback">Fell back to CPU</string>
-    <string name="acceleration_unverified">NNAPI requested, awaiting confirmation</string>
-    <string name="acceleration_enabled">NNAPI + CPU</string>
+    <string name="acceleration_state_enabled">Enabled</string>
+    <string name="acceleration_state_off">Off</string>
+    <string name="acceleration_state_na">Not applicable</string>
+    <string name="acceleration_detail_device">This version uses the CPU for speech recognition on this device.</string>
+    <string name="acceleration_detail_device_recovery">NNAPI is disabled on this device, so this version uses the CPU for speech recognition.</string>
+    <string name="acceleration_detail_model">This setting applies to Whisper caption refinement. Select Whisper to try NNAPI here.</string>
+    <string name="acceleration_detail_observed">This job has used NNAPI to refine captions. The CPU handles the rest of recognition.</string>
+    <string name="acceleration_detail_recovery">An NNAPI job was running when the app last exited. The app switched to the CPU when it restarted.</string>
+    <string name="acceleration_detail_fallback">This job tried NNAPI and switched to the CPU for recognition.</string>
+    <string name="acceleration_detail_requested">NNAPI was requested for this job. The app has not yet detected NNAPI in use.</string>
+    <string name="acceleration_detail_cpu">This job is using the CPU for speech recognition.</string>
+    <string name="acceleration_detail_idle">No speech recognition job is running.</string>
 </resources>
