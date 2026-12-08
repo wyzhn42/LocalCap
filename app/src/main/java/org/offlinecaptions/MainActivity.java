@@ -257,8 +257,7 @@ public final class MainActivity extends AppCompatActivity {
             case NOT_APPLICABLE -> R.string.acceleration_state_na;
         };
         int explanation = switch (reason) {
-            case DEVICE -> R.string.acceleration_detail_device;
-            case DEVICE_RECOVERY -> R.string.acceleration_detail_device_recovery;
+            case RUNTIME -> R.string.acceleration_detail_runtime;
             case MODEL -> R.string.acceleration_detail_model;
             case OBSERVED -> R.string.acceleration_detail_observed;
             case RECOVERY -> R.string.acceleration_detail_recovery;

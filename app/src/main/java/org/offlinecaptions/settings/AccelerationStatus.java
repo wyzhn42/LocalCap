@@ -10,7 +10,7 @@ public final class AccelerationStatus {
     public enum State { ENABLED, OFF, NOT_APPLICABLE }
 
     public enum Reason {
-        DEVICE(State.NOT_APPLICABLE), DEVICE_RECOVERY(State.NOT_APPLICABLE), MODEL(State.NOT_APPLICABLE),
+        RUNTIME(State.OFF), MODEL(State.NOT_APPLICABLE),
         OBSERVED(State.ENABLED), RECOVERY(State.OFF), FALLBACK(State.OFF), REQUESTED(State.OFF),
         CPU(State.OFF), IDLE(State.OFF);
 
@@ -22,7 +22,7 @@ public final class AccelerationStatus {
 
     public static Reason assess(boolean runtimeSupported, boolean selectionSupports, boolean recovered,
                          List<RecognitionStatus.Active> workers) {
-        if (!runtimeSupported) return recovered ? Reason.DEVICE_RECOVERY : Reason.DEVICE;
+        if (!runtimeSupported) return Reason.RUNTIME;
         if (workers.isEmpty() ? !selectionSupports
                 : workers.stream().noneMatch(RecognitionStatus.Active::supportsAcceleration)) {
             return Reason.MODEL;

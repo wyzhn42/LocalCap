@@ -4,8 +4,7 @@
     <string name="acceleration_state_enabled">Enabled</string>
     <string name="acceleration_state_off">Off</string>
     <string name="acceleration_state_na">Not applicable</string>
-    <string name="acceleration_detail_device">This version uses the CPU for speech recognition on this device.</string>
-    <string name="acceleration_detail_device_recovery">NNAPI is disabled on this device, so this version uses the CPU for speech recognition.</string>
+    <string name="acceleration_detail_runtime">The installed app has no active NNAPI backend.</string>
     <string name="acceleration_detail_model">This setting applies to Whisper caption refinement. Select Whisper to try NNAPI here.</string>
     <string name="acceleration_detail_observed">This job has used NNAPI to refine captions. The CPU handles the rest of recognition.</string>
     <string name="acceleration_detail_recovery">An NNAPI job was running when the app last exited. The app switched to the CPU when it restarted.</string>

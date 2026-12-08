@@ -31,9 +31,10 @@ public class AccelerationStatusTest {
         assertEquals(RECOVERY, AccelerationStatus.assess(true, true, true, List.of()));
     }
 
-    @Test public void unsupportedDeviceOrModelIsNotApplicable() {
-        assertEquals(DEVICE, AccelerationStatus.assess(false, true, false, List.of()));
-        assertEquals(DEVICE_RECOVERY, AccelerationStatus.assess(false, true, true, List.of()));
+    @Test public void missingRuntimeIsOffAndUnsupportedModelsAreNotApplicable() {
+        assertEquals(RUNTIME, AccelerationStatus.assess(false, true, false, List.of()));
+        assertEquals(RUNTIME, AccelerationStatus.assess(false, true, true, List.of()));
+        assertEquals(AccelerationStatus.State.OFF, RUNTIME.state);
         assertEquals(MODEL, AccelerationStatus.assess(true, false, false, List.of()));
         assertEquals(AccelerationStatus.State.NOT_APPLICABLE, MODEL.state);
     }

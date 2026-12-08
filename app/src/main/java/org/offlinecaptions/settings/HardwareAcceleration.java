@@ -2,7 +2,6 @@ package org.offlinecaptions.settings;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.os.Build;
 
 import org.offlinecaptions.BuildConfig;
 
@@ -22,22 +21,18 @@ public final class HardwareAcceleration implements AutoCloseable {
 
     public static boolean supported() {
         String arch = System.getProperty("os.arch", "");
-        return BuildConfig.WHISPER_NNAPI && ("aarch64".equals(arch) || "arm64".equals(arch))
-                && allowsNnapi(Build.MODEL, Build.DEVICE);
+        return supportsRuntime(BuildConfig.WHISPER_NNAPI, arch);
     }
 
-    static boolean allowsNnapi(String model, String device) {
-        // App termination reported for Xiaomi Pad 5 Pro (SM8250).
-        // Keep this model on CPU until the driver path can be tested on hardware.
-        return !"M2105K81AC".equalsIgnoreCase(model) && !"elish".equalsIgnoreCase(device);
+    static boolean supportsRuntime(boolean backendBundled, String arch) {
+        return backendBundled && ("aarch64".equals(arch) || "arm64".equals(arch));
     }
 
     private static synchronized SharedPreferences prefs(Context context) {
         SharedPreferences prefs = CaptionSettings.preferences(context);
         if (!initialized) {
             initialized = true;
-            if (prefs.getBoolean(IN_PROGRESS, false)
-                    || (!allowsNnapi(Build.MODEL, Build.DEVICE) && prefs.getBoolean(ENABLED, false))) {
+            if (prefs.getBoolean(IN_PROGRESS, false)) {
                 recovered = prefs.getBoolean(ENABLED, false);
                 prefs.edit().remove(IN_PROGRESS).putBoolean(ENABLED, false).apply();
             }

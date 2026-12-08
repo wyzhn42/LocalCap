@@ -4,8 +4,7 @@
     <string name="acceleration_state_enabled">已启用</string>
     <string name="acceleration_state_off">未启用</string>
     <string name="acceleration_state_na">不适用</string>
-    <string name="acceleration_detail_device">当前版本在这台设备上使用 CPU 识别语音。</string>
-    <string name="acceleration_detail_device_recovery">这台设备上的 NNAPI 已停用，当前版本使用 CPU 识别语音。</string>
+    <string name="acceleration_detail_runtime">当前安装包未加载 NNAPI 后端。</string>
     <string name="acceleration_detail_model">此设置适用于 Whisper 的句尾校正。选择 Whisper 后，可以在这里尝试使用 NNAPI。</string>
     <string name="acceleration_detail_observed">当前任务已使用 NNAPI 校正字幕，其余识别工作仍由 CPU 完成。</string>
     <string name="acceleration_detail_recovery">应用上次退出时有 NNAPI 任务在运行，重启后已切换到 CPU。</string>
