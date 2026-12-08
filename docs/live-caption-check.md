@@ -10,3 +10,13 @@
 字幕准确度和显示稳定性分开看：识别错词是模型误差；校正后的同一句被大写初稿覆盖、或者新初稿消失后闪回上一句，是显示问题。可用另一台设备录像逐帧核对；不要把设备录屏造成的音频采集竞争误判成闪烁。若要比较延迟，记录新一句开始到浮窗首次显示新内容的时间。用 Nemotron 再走一次，确认单阶段模型的初稿仍即时出现。
 
 JVM 回归测试向字幕会话重放人工构造的初稿和定稿序列，覆盖上述覆盖问题。它不运行 Whisper，也不能替代 Android 真机的 YouTube 播放验证。
+
+## 查阅 Whisper 硬件加速的历史闪退记录
+
+在发生闪退的设备上保留 CPU 设置。设备已通过 ADB 连接时，可以先读取 Android 保存的退出记录，无需重新触发闪退：
+
+```sh
+adb shell dumpsys activity exit-info org.offlinecaptions
+```
+
+按闪退时间找对应的 `org.offlinecaptions` 条目，记录退出原因、信号和描述。有 `CRASH_NATIVE` 只能说明进程发生了原生崩溃；定位到驱动或运行库还需要堆栈。Android 12 及以上的应用可用 [ApplicationExitInfo.getTraceInputStream()](https://developer.android.com/reference/android/app/ApplicationExitInfo#getTraceInputStream()) 读取系统仍保留的原生崩溃堆栈。报告问题时只提供该应用对应的条目，避免发出整机日志。

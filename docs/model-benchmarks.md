@@ -29,3 +29,23 @@ B 站样本为用户给出的片段 1:30 至 2:00。参考按当集台词对齐�
 两组配置在这两个样本上得到相同的最终文本。表中时间适合比较这次回放的出字变化。判断耳机观看时是否达到 500 ms 或 200 ms，需要在目标设备上按单词结束到字幕可见计时，并记录播放采集、队列、推理和绘制耗时。
 
 发布 APK 与模型包分开构建。Android 软件模拟器的共享存储挂载异常，系统文件选择器的端到端测试未完成。模型 ZIP 的校验与解包使用与应用相同的 Java 代码进行了独立验证。
+
+## Nemotron 的 NNAPI 检查
+
+用 ONNX Runtime 1.26.0 的 [Mobile Model Usability Checker](https://onnxruntime.ai/docs/tutorials/mobile/helpers/#ort-mobile-model-usability-checker) 扫描了当前 Nemotron 560 ms INT8 插件中的三个 ONNX 文件。文件大小与 SHA-256 均通过应用模型清单的校验。
+
+| 模型部分 | 工具判为可能交给 NNAPI 的节点 | 分区数 |
+| --- | ---: | ---: |
+| 编码器 | 1,024 / 3,976（25.8%） | 256 |
+| 解码器 | 2 / 16（12.5%） | 1 |
+| 合并网络 | 3 / 24（12.5%） | 2 |
+
+编码器含有 NNAPI 检查器未列为支持的动态量化、整数矩阵乘法等算子。按固定输入形状估算时，编码器仍分为 419 个分区。细碎的分区可能增加 CPU 与加速器之间的拷贝和同步开销，因此当前版本继续用 CPU 运行该模型。这次扫描是静态检查，未测量高通驱动兼容性或推理速度。
+
+复查命令：
+
+```sh
+python -m onnxruntime.tools.check_onnx_model_mobile_usability nemotron/encoder.int8.onnx
+```
+
+将路径换为该插件的 `decoder.int8.onnx` 和 `joiner.int8.onnx` 可复查另外两个模型文件。
