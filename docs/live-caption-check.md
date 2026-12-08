@@ -20,3 +20,11 @@ adb shell dumpsys activity exit-info org.offlinecaptions
 ```
 
 按闪退时间找对应的 `org.offlinecaptions` 条目，记录退出原因、信号和描述。有 `CRASH_NATIVE` 只能说明进程发生了原生崩溃；定位到驱动或运行库还需要堆栈。Android 12 及以上的应用可用 [ApplicationExitInfo.getTraceInputStream()](https://developer.android.com/reference/android/app/ApplicationExitInfo#getTraceInputStream()) 读取系统仍保留的原生崩溃堆栈。报告问题时只提供该应用对应的条目，避免发出整机日志。
+
+## 验证 Qwen 多语言识别
+
+1. 在同一台设备上回放带自然停顿的普通话、日语和英语片段。核对输出语言、首次显示字幕的时间，以及长时间播放是否漏掉整段。
+2. 用同一组文件导出 SRT。检查静音期间是否误出字幕、时间是否按顺序排列，以及文件结尾的最后一句是否保留。
+3. 切回 Nemotron，核对英语实时字幕。确认切换模型后，字幕识别页已选择的文件和保存目录仍然保留。
+
+主机上的 Qwen 分段对照和测试方法见[模型对照](model-benchmarks.md#qwen-实时分段与-whisper-初稿)。
