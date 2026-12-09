@@ -16,4 +16,5 @@
     <string name="plugin_qwen_detail">Qwen 会自动识别普通话、英语、日语等语言，在每段语音结束后显示字幕。这个模型需要较多内存。</string>
     <string name="plugin_asr_detail">在设备上识别语音。</string>
     <string name="plugin_download_zip">下载插件 ZIP 文件</string>
+    <string name="model_import_success">已导入插件：%1$s</string>
 </resources>

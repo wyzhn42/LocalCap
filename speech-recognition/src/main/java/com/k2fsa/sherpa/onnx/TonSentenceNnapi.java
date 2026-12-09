@@ -7,5 +7,7 @@ public final class TonSentenceNnapi {
 
     private TonSentenceNnapi() {}
 
+    public static native void setFp16(boolean enabled);
+
     public static native int take();
 }

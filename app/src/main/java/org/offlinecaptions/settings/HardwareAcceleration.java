@@ -8,7 +8,10 @@ import org.offlinecaptions.BuildConfig;
 /** User opt-in and a crash guard for the experimental driver path. */
 public final class HardwareAcceleration implements AutoCloseable {
     private static final String ENABLED = "whisper_nnapi";
+    private static final String FP16 = "whisper_nnapi_fp16";
     private static final String IN_PROGRESS = "whisper_nnapi_in_progress";
+    private static final String LAST_ENGINE = "last_backend_engine";
+    private static final String LAST_DEVICE = "last_backend_device";
     private static boolean initialized;
     private static boolean recovered;
     private final SharedPreferences preferences;
@@ -48,6 +51,38 @@ public final class HardwareAcceleration implements AutoCloseable {
         if (!supported()) return;
         prefs(context).edit().putBoolean(ENABLED, enabled).apply();
         recovered = false;
+    }
+
+    public static boolean fp16Enabled(Context context) {
+        return prefs(context).getBoolean(FP16, false) && supported();
+    }
+
+    public static synchronized void setFp16Enabled(Context context, boolean enabled) {
+        if (!supported()) return;
+        prefs(context).edit().putBoolean(FP16, enabled).apply();
+    }
+
+    public static String effectiveDevice(String device, boolean accelerationAttempt) {
+        if ("CPU".equals(device) && accelerationAttempt) {
+            return "CPU_FALLBACK";
+        }
+        return device;
+    }
+
+    public static void recordLastBackend(Context context, String engine, String device) {
+        if (engine == null || device == null) return;
+        prefs(context).edit()
+                .putString(LAST_ENGINE, engine)
+                .putString(LAST_DEVICE, device)
+                .apply();
+    }
+
+    public static String lastBackendEngine(Context context) {
+        return prefs(context).getString(LAST_ENGINE, "");
+    }
+
+    public static String lastBackendDevice(Context context) {
+        return prefs(context).getString(LAST_DEVICE, "");
     }
 
     public static synchronized boolean recovered(Context context) {

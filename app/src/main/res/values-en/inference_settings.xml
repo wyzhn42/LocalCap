@@ -1,5 +1,5 @@
 <resources>
-    <string name="inference_settings">Recognition settings</string>
+    <string name="inference_settings">Inference status &amp; diagnostics</string>
     <string name="inference_nemotron_tuning">Reduce Nemotron CPU usage for live captions</string>
     <string name="inference_nemotron_detail">(Experimental) Restart live captions to apply this setting.</string>
     <string name="diagnostics_record">Record recognition diagnostics</string>
@@ -9,4 +9,7 @@
     <string name="diagnostics_save_failed">Could not save the diagnostic report. Choose a different location.</string>
     <string name="inference_try_nnapi">Try NNAPI</string>
     <string name="inference_nnapi_support">(Experimental) Whisper uses NNAPI for the second pass when the driver accepts the model.</string>
+    <string name="inference_nnapi_fp16">Use FP16 precision with NNAPI</string>
+    <string name="inference_nnapi_fp16_detail">(Experimental) Many mobile NPUs only accelerate FP16 operators; may slightly affect accuracy.</string>
+    <string name="inference_open_plugins">Open plugin settings</string>
 </resources>

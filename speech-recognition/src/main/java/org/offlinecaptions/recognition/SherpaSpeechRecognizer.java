@@ -33,6 +33,8 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
     private static final String EXECUTION_DEVICE = "CPU";
     public static final String NNAPI_REQUESTED = "NNAPI (unverified)";
     public static final String NNAPI_WITH_CPU = "NNAPI + CPU";
+    public static final String CPU_TUNED = "CPU (1ms spin)";
+    public static final String CPU_TUNING_FALLBACK = "CPU_TUNING_FALLBACK";
     private static final int MAX_SECONDS = 12;
     private static final double MIN_MEAN_SQUARE = 0.00003;
     private static final Pattern WORD = Pattern.compile("[a-zA-Z]+(?:'[a-zA-Z]+)?");
@@ -56,10 +58,13 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
     private String cachedPartial;
 
     private SherpaSpeechRecognizer(Path directory, String engine, int sampleRate, int threads,
-                                  boolean tryNnapi, String onlineProvider,
-                                  Consumer<Throwable> onWhisperFallback) {
+                                  boolean tryNnapi, boolean nnapiFp16, String onlineProvider,
+                                  String initialExecutionDevice, Consumer<Throwable> onWhisperFallback) {
         this.onWhisperFallback = onWhisperFallback;
         this.sampleRate = sampleRate;
+        if (initialExecutionDevice != null) {
+            this.executionDevice = initialExecutionDevice;
+        }
         boolean autoLanguage = engine.equals("qwen");
         multilingual = autoLanguage ? new MultilingualSegment(sampleRate) : null;
         boolean streamOnly = engine.equals("nemotron");
@@ -78,6 +83,7 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
             stream = online == null ? null : online.createStream("");
             if (tryNnapi && whisperCpuConfig != null) {
                 finalizer = withWhisperCpuFallback(() -> {
+                    TonSentenceNnapi.setFp16(nnapiFp16);
                     OfflineRecognizer accelerated = new OfflineRecognizer(null,
                             whisperConfig(directory, sampleRate, threads, "nnapi"));
                     nnapiRequested = true;
@@ -107,26 +113,35 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
 
     public static SherpaSpeechRecognizer open(Path directory, String engine, int sampleRate, int threads,
                                               boolean tryNnapi) {
-        return openWithOptions(directory, engine, sampleRate, threads, tryNnapi, null, ignored -> {}, ignored -> {});
+        return openWithOptions(directory, engine, sampleRate, threads, tryNnapi, false, null, ignored -> {}, ignored -> {});
     }
 
     public static SherpaSpeechRecognizer openWithOptions(Path directory, String engine, int sampleRate, int threads,
             boolean tryNnapi, Path nemotronTuningCache, Consumer<String> onProfile,
+            Consumer<Throwable> onWhisperFallback) {
+        return openWithOptions(directory, engine, sampleRate, threads, tryNnapi, false,
+                nemotronTuningCache, onProfile, onWhisperFallback);
+    }
+
+    public static SherpaSpeechRecognizer openWithOptions(Path directory, String engine, int sampleRate, int threads,
+            boolean tryNnapi, boolean nnapiFp16, Path nemotronTuningCache, Consumer<String> onProfile,
             Consumer<Throwable> onWhisperFallback) {
         int threadCount = Math.max(1, threads);
         if ("nemotron".equals(engine) && nemotronTuningCache != null && threadCount > 1) {
             try (NemotronCpuProfile profile = NemotronCpuProfile.prepare(nemotronTuningCache)) {
                 onProfile.accept("nemotron_cpu_1ms_initializing");
                 SherpaSpeechRecognizer tuned = new SherpaSpeechRecognizer(directory, engine, sampleRate,
-                        threadCount, false, profile.provider(), onWhisperFallback);
+                        threadCount, false, false, profile.provider(), CPU_TUNED, onWhisperFallback);
                 onProfile.accept("nemotron_cpu_1ms_initialized");
                 return tuned;
             } catch (Exception | LinkageError failure) {
                 onProfile.accept("nemotron_cpu_1ms_fallback:" + failure.getClass().getSimpleName());
+                return new SherpaSpeechRecognizer(directory, engine, sampleRate, threadCount, false, false,
+                        EXECUTION_PROVIDER, CPU_TUNING_FALLBACK, onWhisperFallback);
             }
         }
-        return new SherpaSpeechRecognizer(directory, engine, sampleRate, threadCount, tryNnapi,
-                EXECUTION_PROVIDER, onWhisperFallback);
+        return new SherpaSpeechRecognizer(directory, engine, sampleRate, threadCount, tryNnapi, nnapiFp16,
+                EXECUTION_PROVIDER, EXECUTION_DEVICE, onWhisperFallback);
     }
 
     @Override

@@ -77,7 +77,8 @@ if not payload.startswith(b'\x7fELF\x02\x01') or struct.unpack_from('<H', payloa
     raise SystemExit('Expected an ARM64 Android library')
 if (b'OrtSessionOptionsAppendExecutionProvider_Nnapi' not in payload
         or b'Use nnapi' not in payload
-        or b'Java_com_k2fsa_sherpa_onnx_TonSentenceNnapi_take' not in payload):
+        or b'Java_com_k2fsa_sherpa_onnx_TonSentenceNnapi_take' not in payload
+        or b'Java_com_k2fsa_sherpa_onnx_TonSentenceNnapi_setFp16' not in payload):
     raise SystemExit('Sherpa JNI was built without NNAPI')
 
 prefix = rb'Java_com_k2fsa_sherpa_onnx_(?:OfflineRecognizer|OnlineRecognizer|OfflineStream|OnlineStream)_[a-zA-Z0-9_]+'

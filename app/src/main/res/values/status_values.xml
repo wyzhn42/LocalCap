@@ -12,4 +12,19 @@
     <string name="acceleration_detail_requested">当前任务已请求 NNAPI 加速，还在确认实际使用的后端。</string>
     <string name="acceleration_detail_cpu">当前任务使用 CPU 识别语音。</string>
     <string name="acceleration_detail_idle">目前没有正在运行的识别任务。</string>
+    <string name="acceleration_state_nemotron_tuned">已启用 (CPU 1ms)</string>
+    <string name="acceleration_detail_nemotron_tuned">当前 Nemotron 实时识别已启用 1ms CPU 空转限制。</string>
+    <string name="acceleration_detail_nemotron_fallback">Nemotron CPU 优化加载失败，已回退到默认 CPU 模式。</string>
+    <string name="acceleration_last_nnapi">上次：NNAPI + CPU</string>
+    <string name="acceleration_last_nnapi_detail">最近一次识别已使用 NNAPI 校正字幕，其余识别由 CPU 完成。</string>
+    <string name="acceleration_last_fallback">上次：已回退 CPU</string>
+    <string name="acceleration_last_fallback_detail">最近一次识别尝试启用 NNAPI 后，已回退到 CPU 执行。</string>
+    <string name="acceleration_last_unverified">上次：未确认 NNAPI</string>
+    <string name="acceleration_last_unverified_detail">最近一次识别已请求 NNAPI，但未执行到句尾校正（可能语音过短或已提前结束）。</string>
+    <string name="acceleration_last_nemotron_tuned">上次：CPU (1ms spin)</string>
+    <string name="acceleration_last_nemotron_tuned_detail">最近一次 Nemotron 实时识别已成功启用 1ms CPU 空转限制。</string>
+    <string name="acceleration_last_nemotron_fallback">上次：CPU（优化回退）</string>
+    <string name="acceleration_last_nemotron_fallback_detail">最近一次 Nemotron CPU 优化未能启用，已回退到默认 CPU 模式。</string>
+    <string name="acceleration_last_cpu">上次：CPU</string>
+    <string name="acceleration_last_cpu_detail">最近一次识别任务使用 CPU 完成。</string>
 </resources>

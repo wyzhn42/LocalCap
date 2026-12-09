@@ -27,6 +27,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import org.offlinecaptions.files.FileSubtitleService;
 import org.offlinecaptions.files.FileSubtitleService.Input;
 import org.offlinecaptions.files.FolderVideos;
+import org.offlinecaptions.recognition.SherpaSpeechRecognizer;
 import org.offlinecaptions.recognition.models.ModelLibrary;
 import org.offlinecaptions.recognition.models.ModelPack;
 import org.offlinecaptions.recognition.models.SpeechPluginAdapters;
@@ -87,6 +88,7 @@ public final class MainActivity extends AppCompatActivity {
     private Uri outputFolder;
     private String outputName = "";
     private ScheduledExecutorService statusSampler;
+    private long lastImportEventId;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -216,12 +218,21 @@ public final class MainActivity extends AppCompatActivity {
         }
         CharSequence modelFeedback = modelState.busy()
                 ? getString(R.string.model_import_progress, modelState.percent())
-                : modelState.message() != 0 ? getText(modelState.message()) : "";
+                : modelState.message() != 0
+                        ? (modelState.importedName() != null
+                                ? getString(modelState.message(), modelState.importedName())
+                                : getText(modelState.message()))
+                        : "";
+        if (!modelState.busy() && modelState.message() != 0 && modelState.eventId() != lastImportEventId) {
+            lastImportEventId = modelState.eventId();
+            Toast.makeText(this, modelFeedback, Toast.LENGTH_LONG).show();
+        }
         CharSequence modelSheetMessage = running ? getText(R.string.model_stop_to_change)
                 : fileState.active() ? getText(R.string.file_model_busy) : modelFeedback;
         boolean canRunLive = running || (!fileState.active() && !modelState.busy() && selected != null);
         boolean canChangeModel = !running && !modelState.busy() && !fileState.active();
-        screen.renderModels(models.library().options(), selected, canChangeModel, modelSheetMessage);
+        screen.renderModels(models.library().options(), selected, canChangeModel, modelSheetMessage,
+                modelState.busy(), modelState.error());
         screen.renderCaption(message, action, canRunLive, fileState.active(), selected, modelFeedback);
         screen.renderFiles(filePaths, inputName, outputName, fileState, canGenerateFiles(selected), running,
                 scanMessage, selected, modelFeedback);
@@ -252,9 +263,49 @@ public final class MainActivity extends AppCompatActivity {
         screen.renderActiveModel(active.stream().map(RecognitionStatus.Active::model)
                 .distinct().collect(Collectors.joining(" / ")));
         ModelPack selected = selectedModel();
+        if (active.stream().anyMatch(w -> SherpaSpeechRecognizer.CPU_TUNED.equals(w.executionDevice()))) {
+            screen.renderAcceleration(getText(R.string.acceleration_state_nemotron_tuned),
+                    getText(R.string.acceleration_detail_nemotron_tuned));
+            return;
+        }
+        if (active.stream().anyMatch(w -> SherpaSpeechRecognizer.CPU_TUNING_FALLBACK.equals(w.executionDevice()))) {
+            screen.renderAcceleration(getText(R.string.acceleration_state_off),
+                    getText(R.string.acceleration_detail_nemotron_fallback));
+            return;
+        }
+        boolean recovered = HardwareAcceleration.recovered(this);
         var reason = AccelerationStatus.assess(HardwareAcceleration.supported(),
                 selected != null && SpeechPluginAdapters.supportsNnapi(selected.engine()),
-                HardwareAcceleration.recovered(this), active);
+                recovered, active);
+        if (active.isEmpty() && !recovered && selected != null
+                && selected.engine().equals(HardwareAcceleration.lastBackendEngine(this))) {
+            String lastDevice = HardwareAcceleration.lastBackendDevice(this);
+            int lastLabel = 0;
+            int lastDetail = 0;
+            if (SherpaSpeechRecognizer.NNAPI_WITH_CPU.equals(lastDevice)) {
+                lastLabel = R.string.acceleration_last_nnapi;
+                lastDetail = R.string.acceleration_last_nnapi_detail;
+            } else if ("CPU_FALLBACK".equals(lastDevice)) {
+                lastLabel = R.string.acceleration_last_fallback;
+                lastDetail = R.string.acceleration_last_fallback_detail;
+            } else if (SherpaSpeechRecognizer.NNAPI_REQUESTED.equals(lastDevice)) {
+                lastLabel = R.string.acceleration_last_unverified;
+                lastDetail = R.string.acceleration_last_unverified_detail;
+            } else if (SherpaSpeechRecognizer.CPU_TUNED.equals(lastDevice)) {
+                lastLabel = R.string.acceleration_last_nemotron_tuned;
+                lastDetail = R.string.acceleration_last_nemotron_tuned_detail;
+            } else if (SherpaSpeechRecognizer.CPU_TUNING_FALLBACK.equals(lastDevice)) {
+                lastLabel = R.string.acceleration_last_nemotron_fallback;
+                lastDetail = R.string.acceleration_last_nemotron_fallback_detail;
+            } else if ("CPU".equals(lastDevice)) {
+                lastLabel = R.string.acceleration_last_cpu;
+                lastDetail = R.string.acceleration_last_cpu_detail;
+            }
+            if (lastLabel != 0) {
+                screen.renderAcceleration(getText(lastLabel), getText(lastDetail));
+                return;
+            }
+        }
         int label = switch (reason.state) {
             case ENABLED -> R.string.acceleration_state_enabled;
             case OFF -> R.string.acceleration_state_off;

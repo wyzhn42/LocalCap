@@ -23,9 +23,10 @@ public final class ModelImports {
     private final ModelLibrary library;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Set<Runnable> listeners = new HashSet<>();
-    private State state = new State(false, 0, 0);
+    private long nextEventId;
+    private State state = new State(false, 0, 0, false, null, 0);
 
-    public record State(boolean busy, int percent, int message) {}
+    public record State(boolean busy, int percent, int message, boolean error, String importedName, long eventId) {}
 
     private ModelImports(Context context) {
         this.context = context.getApplicationContext();
@@ -59,7 +60,7 @@ public final class ModelImports {
         if (state.busy()) {
             return;
         }
-        update(new State(true, 0, 0));
+        update(new State(true, 0, 0, false, null, state.eventId()));
         new Thread(() -> importFrom(uri), "caption-model-import").start();
     }
 
@@ -68,9 +69,10 @@ public final class ModelImports {
             if (source == null) {
                 throw new IOException("The document provider returned no file");
             }
-            library.importArchive(source, percent ->
-                    main.post(() -> update(new State(true, percent, 0))));
-            main.post(() -> update(new State(false, 100, 0)));
+            var pack = library.importArchive(source, percent ->
+                    main.post(() -> update(new State(true, percent, 0, false, null, state.eventId()))));
+            main.post(() -> update(new State(false, 100, R.string.model_import_success,
+                    false, pack.name(), ++nextEventId)));
         } catch (ModelPackStore.ImportException error) {
             int message = switch (error.problem) {
                 case INVALID_PACKAGE -> R.string.model_invalid;
@@ -86,7 +88,7 @@ public final class ModelImports {
 
     private void finishFailed(int message, Exception error) {
         Log.w("TonSentenceModels", "Model import failed", error);
-        main.post(() -> update(new State(false, 0, message)));
+        main.post(() -> update(new State(false, 0, message, true, null, ++nextEventId)));
     }
 
     private void update(State next) {

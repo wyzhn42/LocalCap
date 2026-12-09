@@ -16,4 +16,5 @@
     <string name="plugin_qwen_detail">Qwen automatically detects languages including Mandarin, English, and Japanese. It shows captions after each spoken segment and uses more memory.</string>
     <string name="plugin_asr_detail">Recognizes speech on this device.</string>
     <string name="plugin_download_zip">Download plugin ZIP</string>
+    <string name="model_import_success">Imported plugin: %1$s</string>
 </resources>

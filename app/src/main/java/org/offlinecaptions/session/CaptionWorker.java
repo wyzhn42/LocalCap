@@ -55,6 +55,7 @@ public final class CaptionWorker implements Runnable {
     public void run() {
         Failure failure = Failure.MODEL;
         boolean tryNnapi = SpeechPluginAdapters.supportsNnapi(pack.engine()) && HardwareAcceleration.enabled(context);
+        boolean nnapiFp16 = tryNnapi && HardwareAcceleration.fp16Enabled(context);
         int threads = Math.min(2, Runtime.getRuntime().availableProcessors());
         boolean tuneNemotron = "nemotron".equals(pack.engine()) && CaptionSettings.preferences(context)
                 .getBoolean(CaptionSettings.NEMOTRON_CPU_TUNING, false);
@@ -62,7 +63,7 @@ public final class CaptionWorker implements Runnable {
         var trace = InferenceDiagnostics.open(context, "live", pack.engine(), threads);
         try (var slot = RecognitionSlot.acquire();
              var attempt = HardwareAcceleration.open(context, tryNnapi);
-             var recognizer = openRecognizer(threads, attempt.active(), tuningCache, trace);
+             var recognizer = openRecognizer(threads, attempt.active(), nnapiFp16, tuningCache, trace);
              var active = RecognitionStatus.open(pack.name(), recognizer::executionDevice, attempt.active(),
                      SpeechPluginAdapters.supportsNnapi(pack.engine()))) {
             if (Thread.currentThread().isInterrupted()) {
@@ -77,6 +78,8 @@ public final class CaptionWorker implements Runnable {
             try (AndroidPlaybackSource audio = AndroidPlaybackSource.open(
                     context, projection, SAMPLE_RATE, CHUNK_SAMPLES, queueMillis)) {
                 trace.ready(recognizer.executionDevice());
+                HardwareAcceleration.recordLastBackend(context, pack.engine(),
+                        HardwareAcceleration.effectiveDevice(recognizer.executionDevice(), attempt.active()));
                 listener.onReady();
                 try {
                     new CaptionSession(CHUNK_SAMPLES, SystemClock::elapsedRealtime, twoPass)
@@ -88,6 +91,9 @@ public final class CaptionWorker implements Runnable {
                                 }
                             });
                 } finally {
+                    String finalDevice = HardwareAcceleration.effectiveDevice(
+                            recognizer.executionDevice(), attempt.active());
+                    HardwareAcceleration.recordLastBackend(context, pack.engine(), finalDevice);
                     trace.summary("end", audio.droppedPackets(), recognizer.executionDevice(), true);
                 }
             }
@@ -110,12 +116,13 @@ public final class CaptionWorker implements Runnable {
         }
     }
 
-    private TimedSpeechRecognizer openRecognizer(int threads, boolean tryNnapi,
+    private TimedSpeechRecognizer openRecognizer(int threads, boolean tryNnapi, boolean nnapiFp16,
             Path tuningCache, InferenceDiagnostics.Run trace) throws IOException, ModelPackStore.ImportException {
         var directory = library.prepare(pack);
-        trace.stage("initializing nnapi=" + tryNnapi + " nemotron_tuning=" + (tuningCache != null));
-        return SpeechPluginAdapters.openWithOptions(directory, pack, SAMPLE_RATE, threads, tryNnapi, tuningCache,
-                trace::stage, trace::whisperFallback);
+        trace.stage("initializing nnapi=" + tryNnapi + " nnapi_fp16=" + nnapiFp16
+                + " nemotron_tuning=" + (tuningCache != null));
+        return SpeechPluginAdapters.openWithOptions(directory, pack, SAMPLE_RATE, threads, tryNnapi, nnapiFp16,
+                tuningCache, trace::stage, trace::whisperFallback);
     }
 
     private void reportFailure(Failure failure, Throwable error) {

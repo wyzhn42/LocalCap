@@ -331,6 +331,7 @@ public final class FileSubtitleService extends Service {
             }
             int workers = workerCount(model, pending);
             boolean tryNnapi = nnapiEnabled && SpeechPluginAdapters.supportsNnapi(model.engine());
+            boolean nnapiFp16 = tryNnapi && HardwareAcceleration.fp16Enabled(this);
             BatchProgress progress = new BatchProgress(durations, starts, done, SystemClock.elapsedRealtime());
             AtomicInteger next = new AtomicInteger();
             AtomicLong lastUpdate = new AtomicLong();
@@ -340,15 +341,17 @@ public final class FileSubtitleService extends Service {
                 running.execute(() -> {
                     int threadBudget = Math.min(workers == 2 ? 2 : 3, Runtime.getRuntime().availableProcessors());
                     var trace = InferenceDiagnostics.open(this, "file", model.engine(), threadBudget);
-                    trace.stage("initializing nnapi_requested=" + tryNnapi);
+                    trace.stage("initializing nnapi_requested=" + tryNnapi + " nnapi_fp16=" + nnapiFp16);
                     try (var attempt = HardwareAcceleration.open(this, tryNnapi);
                          var recognizer = SpeechPluginAdapters.openWithOptions(location, model,
-                            FileSubtitleExporter.SAMPLE_RATE, threadBudget, attempt.active(), null,
+                            FileSubtitleExporter.SAMPLE_RATE, threadBudget, attempt.active(), nnapiFp16, null,
                             trace::stage, trace::whisperFallback);
                          var active = RecognitionStatus.open(model.name(), recognizer::executionDevice, attempt.active(),
                                  SpeechPluginAdapters.supportsNnapi(model.engine()))) {
                         healthy.incrementAndGet();
                         trace.ready(recognizer.executionDevice());
+                        HardwareAcceleration.recordLastBackend(this, model.engine(),
+                                HardwareAcceleration.effectiveDevice(recognizer.executionDevice(), attempt.active()));
                         try {
                             for (int index; !stopping && (index = next.getAndIncrement()) < size;) {
                                 if (done[index]) continue;
@@ -357,6 +360,8 @@ public final class FileSubtitleService extends Service {
                                 trace.stage("file_recognition_returned backend=" + recognizer.executionDevice());
                             }
                         } finally {
+                            HardwareAcceleration.recordLastBackend(this, model.engine(),
+                                    HardwareAcceleration.effectiveDevice(recognizer.executionDevice(), attempt.active()));
                             trace.summary("end", 0, recognizer.executionDevice(), true);
                         }
                     } catch (InterruptedException ignored) {

@@ -50,9 +50,17 @@ public final class SpeechPluginAdapters {
     public static TimedSpeechRecognizer openWithOptions(Path verifiedAssets, ModelPack pack, int sampleRate, int threads,
             boolean tryNnapi, Path nemotronTuningCache, Consumer<String> onProfile,
             Consumer<Throwable> onWhisperFallback) {
+        return openWithOptions(verifiedAssets, pack, sampleRate, threads, tryNnapi, false,
+                nemotronTuningCache, onProfile, onWhisperFallback);
+    }
+
+    /** Runtime options are supplied by the host; they are not part of the plugin manifest. */
+    public static TimedSpeechRecognizer openWithOptions(Path verifiedAssets, ModelPack pack, int sampleRate, int threads,
+            boolean tryNnapi, boolean nnapiFp16, Path nemotronTuningCache, Consumer<String> onProfile,
+            Consumer<Throwable> onWhisperFallback) {
         adapter(pack);
         return SherpaSpeechRecognizer.openWithOptions(verifiedAssets, pack.engine(), sampleRate, threads,
-                tryNnapi && supportsNnapi(pack.engine()), nemotronTuningCache, onProfile, onWhisperFallback);
+                tryNnapi && supportsNnapi(pack.engine()), nnapiFp16, nemotronTuningCache, onProfile, onWhisperFallback);
     }
 
     private static Adapter adapter(ModelPack pack) {

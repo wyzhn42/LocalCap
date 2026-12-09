@@ -38,6 +38,7 @@ import org.offlinecaptions.session.InferenceDiagnostics;
 import org.offlinecaptions.settings.CaptionSettings;
 import org.offlinecaptions.settings.CaptionSettings.Appearance;
 import org.offlinecaptions.settings.CaptionSettings.IntSetting;
+import org.offlinecaptions.settings.HardwareAcceleration;
 
 import java.util.Collections;
 import java.util.List;
@@ -83,6 +84,8 @@ public final class MainScreen {
     private final MaterialButton importButton;
     private final Consumer<ModelPack> onSelect;
     private final Consumer<ModelPack> onDownloadPlugin;
+    private final boolean accelerationSupported;
+    private final Consumer<Boolean> onAccelerationChanged;
     private final TextView preview;
     private final CenteredFrame previewFrame;
     private List<ModelLibrary.Option> renderedModels = Collections.emptyList();
@@ -99,6 +102,8 @@ public final class MainScreen {
         this.settings = settings;
         this.onSelect = onSelect;
         this.onDownloadPlugin = onDownloadPlugin;
+        this.accelerationSupported = accelerationSupported;
+        this.onAccelerationChanged = onAccelerationChanged;
         root = column(0);
         root.setBackgroundColor(color(com.google.android.material.R.attr.colorSurface));
         MaterialToolbar toolbar = new MaterialToolbar(context);
@@ -191,24 +196,8 @@ public final class MainScreen {
         add(inferenceSettings, heading(R.string.inference_settings), 0);
         accelerationExplanation = text(0, 16, ON_SURFACE);
         add(inferenceSettings, accelerationExplanation, 12);
-        MaterialSwitch tryNnapi = new MaterialSwitch(context);
-        tryNnapi.setText(R.string.inference_try_nnapi);
-        tryNnapi.setMinHeight(dp(context, 48));
-        tryNnapi.setChecked(accelerationSupported && accelerationEnabled);
-        tryNnapi.setEnabled(accelerationSupported);
-        add(inferenceSettings, tryNnapi, 12);
-        if (accelerationSupported) {
-            add(inferenceSettings, text(R.string.inference_nnapi_support, 16, ON_SURFACE), 8);
-            tryNnapi.setOnCheckedChangeListener((button, checked) -> onAccelerationChanged.accept(checked));
-        }
-        MaterialSwitch tuneNemotron = new MaterialSwitch(context);
-        tuneNemotron.setText(R.string.inference_nemotron_tuning);
-        tuneNemotron.setMinHeight(dp(context, 48));
-        tuneNemotron.setChecked(settings.getBoolean(CaptionSettings.NEMOTRON_CPU_TUNING, false));
-        tuneNemotron.setOnCheckedChangeListener((button, checked) ->
-                settings.edit().putBoolean(CaptionSettings.NEMOTRON_CPU_TUNING, checked).apply());
-        add(inferenceSettings, tuneNemotron, 20);
-        add(inferenceSettings, text(R.string.inference_nemotron_detail, 16, ON_SURFACE), 4);
+        add(inferenceSettings, iconButton(R.string.inference_open_plugins, R.drawable.ic_tab_plugins,
+                true, this::openModels), 12);
 
         MaterialSwitch diagnostics = new MaterialSwitch(context);
         diagnostics.setText(R.string.diagnostics_record);
@@ -468,12 +457,17 @@ public final class MainScreen {
     }
 
     public void renderModels(List<ModelLibrary.Option> options, ModelPack selected, boolean canChange,
-                             CharSequence message) {
+                             CharSequence message, boolean busy, boolean error) {
         boolean any = options.stream().anyMatch(ModelLibrary.Option::available);
         modelHint.setVisibility(any ? View.GONE : View.VISIBLE);
         importButton.setEnabled(canChange);
         modelStatus.setText(message);
-        StatusMark.show(modelStatus, R.drawable.ic_about, ON_VARIANT);
+        int statusIcon = error ? R.drawable.ic_state_error
+                : busy ? R.drawable.ic_state_time : R.drawable.ic_state_check;
+        int statusColor = error ? androidx.appcompat.R.attr.colorError
+                : busy ? ON_VARIANT : androidx.appcompat.R.attr.colorPrimary;
+        modelStatus.setTextColor(color(statusColor));
+        StatusMark.show(modelStatus, statusIcon, statusColor);
         modelStatus.setVisibility(TextUtils.isEmpty(message) ? View.GONE : View.VISIBLE);
         String selectedId = selected == null ? "" : selected.id();
         if (!options.equals(renderedModels) || !selectedId.equals(renderedSelection)
@@ -527,6 +521,9 @@ public final class MainScreen {
                 case "qwen" -> R.string.plugin_qwen_detail;
                 default -> R.string.plugin_asr_detail;
             }, 15, ON_SURFACE), 6);
+            if (option.available()) {
+                addPluginInferenceOptions(contents, pack.engine());
+            }
             if (option.available() && !selectedNow) {
                 MaterialButton use = iconButton(R.string.plugin_use, R.drawable.ic_state_play,
                         true, () -> onSelect.accept(pack));
@@ -537,6 +534,50 @@ public final class MainScreen {
                         true, () -> onDownloadPlugin.accept(pack)), 6);
             }
             add(modelList, card, 12);
+        }
+    }
+
+    private void addPluginInferenceOptions(LinearLayout contents, String engine) {
+        if ("whisper".equals(engine)) {
+            boolean nnapiOn = accelerationSupported && HardwareAcceleration.enabled(context);
+            MaterialSwitch tryNnapi = new MaterialSwitch(context);
+            tryNnapi.setText(R.string.inference_try_nnapi);
+            tryNnapi.setMinHeight(dp(context, 48));
+            tryNnapi.setChecked(nnapiOn);
+            tryNnapi.setEnabled(accelerationSupported);
+            add(contents, tryNnapi, 10);
+            add(contents, text(accelerationSupported ? R.string.inference_nnapi_support
+                    : R.string.acceleration_detail_runtime, 14, ON_VARIANT), 2);
+
+            MaterialSwitch nnapiFp16 = new MaterialSwitch(context);
+            nnapiFp16.setText(R.string.inference_nnapi_fp16);
+            nnapiFp16.setMinHeight(dp(context, 48));
+            nnapiFp16.setChecked(accelerationSupported && HardwareAcceleration.fp16Enabled(context));
+            nnapiFp16.setEnabled(nnapiOn);
+            add(contents, nnapiFp16, 8);
+            add(contents, text(R.string.inference_nnapi_fp16_detail, 14, ON_VARIANT), 2);
+
+            if (accelerationSupported) {
+                tryNnapi.setOnCheckedChangeListener((button, checked) -> {
+                    nnapiFp16.setEnabled(checked);
+                    onAccelerationChanged.accept(checked);
+                });
+                nnapiFp16.setOnCheckedChangeListener((button, checked) -> {
+                    HardwareAcceleration.setFp16Enabled(context, checked);
+                    onAccelerationChanged.accept(HardwareAcceleration.enabled(context));
+                });
+            }
+        } else if ("nemotron".equals(engine)) {
+            MaterialSwitch tuneNemotron = new MaterialSwitch(context);
+            tuneNemotron.setText(R.string.inference_nemotron_tuning);
+            tuneNemotron.setMinHeight(dp(context, 48));
+            tuneNemotron.setChecked(settings.getBoolean(CaptionSettings.NEMOTRON_CPU_TUNING, false));
+            tuneNemotron.setOnCheckedChangeListener((button, checked) -> {
+                settings.edit().putBoolean(CaptionSettings.NEMOTRON_CPU_TUNING, checked).apply();
+                onAccelerationChanged.accept(HardwareAcceleration.enabled(context));
+            });
+            add(contents, tuneNemotron, 10);
+            add(contents, text(R.string.inference_nemotron_detail, 14, ON_VARIANT), 2);
         }
     }
 
