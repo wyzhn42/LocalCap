@@ -1,40 +1,8 @@
---- a/sherpa-onnx/csrc/session.cc
-+++ b/sherpa-onnx/csrc/session.cc
-@@ -5,6 +5,7 @@
- #include "sherpa-onnx/csrc/session.h"
- 
- #include <algorithm>
-+#include <atomic>
- #include <fstream>
- #include <sstream>
- #include <string>
-@@ -12,6 +13,10 @@
- #include <utility>
- #include <vector>
- 
-+namespace sherpa_onnx {
-+extern std::atomic<bool> g_tonsentence_nnapi_fp16;
-+}  // namespace sherpa_onnx
-+
- #include "sherpa-onnx/csrc/file-utils.h"
- #include "sherpa-onnx/csrc/macros.h"
- #include "sherpa-onnx/csrc/provider.h"
-@@ -513,7 +518,11 @@
-       // to enable different flags
-       uint32_t nnapi_flags = 0;
-       // nnapi_flags |= NNAPI_FLAG_USE_FP16;
--      // nnapi_flags |= NNAPI_FLAG_CPU_DISABLED;
-+      if (sherpa_onnx::g_tonsentence_nnapi_fp16.load(std::memory_order_relaxed)) {
-+        nnapi_flags |= NNAPI_FLAG_USE_FP16;
-+      }
-+      nnapi_flags |= NNAPI_FLAG_CPU_DISABLED;
-+      sess_opts.AddConfigEntry("session.record_ep_graph_assignment_info", "1");
-       OrtStatus *status = OrtSessionOptionsAppendExecutionProvider_Nnapi(
-           sess_opts, nnapi_flags);
- 
---- a/sherpa-onnx/csrc/offline-whisper-model.cc
-+++ b/sherpa-onnx/csrc/offline-whisper-model.cc
-@@ -6,6 +6,7 @@
+diff -ru a/sherpa-onnx/csrc/offline-whisper-model.cc b/sherpa-onnx/csrc/offline-whisper-model.cc
+--- a/sherpa-onnx/csrc/offline-whisper-model.cc	2026-12-09 06:31:47.563580464 +0000
++++ b/sherpa-onnx/csrc/offline-whisper-model.cc	2026-12-09 06:31:58.688410088 +0000
+@@ -5,7 +5,9 @@
+ #include "sherpa-onnx/csrc/offline-whisper-model.h"
  
  #include <algorithm>
 +#include <atomic>
@@ -43,11 +11,10 @@
  #include <memory>
  #include <string>
  #include <tuple>
-@@ -32,6 +33,52 @@
- #include "sherpa-onnx/csrc/text-utils.h"
+@@ -33,6 +35,52 @@
  
  namespace sherpa_onnx {
-+
+ 
 +std::atomic<bool> g_tonsentence_nnapi_fp16{false};
 +
 +#if __ANDROID_API__ >= 27 && ORT_API_VERSION >= 24
@@ -93,37 +60,11 @@
 +  return result;
 +}
 +#endif
- 
++
  class OfflineWhisperModel::Impl {
   public:
-@@ -137,6 +177,12 @@
-           encoder_output_names_ptr_.data(), encoder_output_names_ptr_.size());
-     }
- 
-+#if __ANDROID_API__ >= 27 && ORT_API_VERSION >= 24
-+    if (config_.provider == "nnapi") {
-+      if (encoder_assignment_ < 0) encoder_assignment_ = ObserveProvider(*encoder_sess_);
-+      nnapi_observed |= encoder_assignment_;
-+    }
-+#endif
-     return {std::move(encoder_out[0]), std::move(encoder_out[1])};
-   }
- 
-@@ -182,6 +228,13 @@
-           decoder_input.size(), decoder_output_names_ptr_.data(),
-           decoder_output_names_ptr_.size());
-     }
-+
-+#if __ANDROID_API__ >= 27 && ORT_API_VERSION >= 24
-+    if (config_.provider == "nnapi") {
-+      if (decoder_assignment_ < 0) decoder_assignment_ = ObserveProvider(*decoder_sess_);
-+      nnapi_observed |= (decoder_assignment_ & kNnapi) | ((decoder_assignment_ & kObserved) << 2);
-+    }
-+#endif
- 
-     // Handle attention output (4th output) if present
-     // For models without attention output, this remains nullptr
-@@ -447,6 +500,10 @@
+   explicit Impl(const OfflineModelConfig &config)
+@@ -447,6 +495,10 @@
  
    Ort::MemoryInfo cpu_mem_info_;
    std::unique_ptr<Ort::MemoryInfo> cuda_mem_info_;
@@ -134,3 +75,38 @@
    bool use_cuda_iobinding_ = false;
  
    std::unique_ptr<Ort::Session> encoder_sess_;
+diff -ru a/sherpa-onnx/csrc/session.cc b/sherpa-onnx/csrc/session.cc
+--- a/sherpa-onnx/csrc/session.cc	2026-12-09 06:31:47.363570088 +0000
++++ b/sherpa-onnx/csrc/session.cc	2026-12-09 06:31:58.688065818 +0000
+@@ -5,6 +5,7 @@
+ #include "sherpa-onnx/csrc/session.h"
+ 
+ #include <algorithm>
++#include <atomic>
+ #include <fstream>
+ #include <sstream>
+ #include <string>
+@@ -12,6 +13,10 @@
+ #include <utility>
+ #include <vector>
+ 
++namespace sherpa_onnx {
++extern std::atomic<bool> g_tonsentence_nnapi_fp16;
++}  // namespace sherpa_onnx
++
+ #include "sherpa-onnx/csrc/file-utils.h"
+ #include "sherpa-onnx/csrc/macros.h"
+ #include "sherpa-onnx/csrc/provider.h"
+@@ -513,7 +518,11 @@
+       // to enable different flags
+       uint32_t nnapi_flags = 0;
+       // nnapi_flags |= NNAPI_FLAG_USE_FP16;
+-      // nnapi_flags |= NNAPI_FLAG_CPU_DISABLED;
++      if (sherpa_onnx::g_tonsentence_nnapi_fp16.load(std::memory_order_relaxed)) {
++        nnapi_flags |= NNAPI_FLAG_USE_FP16;
++      }
++      nnapi_flags |= NNAPI_FLAG_CPU_DISABLED;
++      sess_opts.AddConfigEntry("session.record_ep_graph_assignment_info", "1");
+       OrtStatus *status = OrtSessionOptionsAppendExecutionProvider_Nnapi(
+           sess_opts, nnapi_flags);
+ 
