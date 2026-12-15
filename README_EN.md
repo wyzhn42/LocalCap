@@ -1,8 +1,20 @@
+<div align="center">
+
 # TonSentence
 
-[中文](README.md) | [English](README_EN.md)
+**Offline Android Live Captions & Video Subtitle Generator with NNAPI Hardware Acceleration**
 
-![TonSentence tablet UI render](docs/media/tonsentence-hero.png)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/wyzhn42/TonSentence-Subtitle?color=6750A4)](https://github.com/wyzhn42/TonSentence-Subtitle/releases/latest)
+[![Android](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)](https://github.com/wyzhn42/TonSentence-Subtitle/releases/latest)
+
+[简体中文](README.md) | **English**
+
+<br />
+
+<img src="docs/media/tonsentence-hero.png" alt="TonSentence tablet UI render" width="820" />
+
+</div>
 
 TonSentence is an offline Android app for real-time live captions and video subtitle generation, developed and maintained through Vibe Coding.
 

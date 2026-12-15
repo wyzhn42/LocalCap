@@ -1,8 +1,20 @@
+<div align="center">
+
 # TonSentence
 
-[中文](README.md) | [English](README_EN.md)
+**支持 NNAPI 硬件加速的 Android 端离线实时字幕 & 视频字幕生成应用**
 
-![TonSentence 的平板界面渲染图](docs/media/tonsentence-hero.png)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/wyzhn42/TonSentence-Subtitle?color=6750A4)](https://github.com/wyzhn42/TonSentence-Subtitle/releases/latest)
+[![Android](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)](https://github.com/wyzhn42/TonSentence-Subtitle/releases/latest)
+
+**简体中文** | [English](README_EN.md)
+
+<br />
+
+<img src="docs/media/tonsentence-hero.png" alt="TonSentence 的平板界面渲染图" width="820" />
+
+</div>
 
 TonSentence 是一个通过 Vibe Coding 进行开发和维护的 Android 端离线字幕实时识别 & 视频字幕生成应用。
 
