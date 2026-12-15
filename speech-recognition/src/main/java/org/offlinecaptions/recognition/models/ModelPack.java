@@ -12,7 +12,8 @@ public record ModelPack(String id, String engine, String name, List<Asset> asset
 
     /** A capability is a host API, not code supplied by the ZIP. */
     public enum PluginKind {
-        SPEECH_RECOGNITION("speech-recognition");
+        SPEECH_RECOGNITION("speech-recognition"),
+        LLM_POST_PROCESS("llm-post-process");
         private final String wireName;
         PluginKind(String wireName) { this.wireName = wireName; }
         public String wireName() { return wireName; }

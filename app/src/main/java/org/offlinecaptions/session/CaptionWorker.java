@@ -77,13 +77,14 @@ public final class CaptionWorker implements Runnable {
             boolean segmentDecode = twoPass || pack.engine().equals("qwen");
             int queueMillis = segmentDecode ? TWO_PASS_QUEUE_MS : STREAMING_QUEUE_MS;
             try (AndroidPlaybackSource audio = AndroidPlaybackSource.open(
-                    context, projection, SAMPLE_RATE, CHUNK_SAMPLES, queueMillis)) {
+                    context, projection, SAMPLE_RATE, CHUNK_SAMPLES, queueMillis);
+                 var liveAi = openLiveCorrector()) {
                 trace.ready(recognizer.executionDevice());
                 HardwareAcceleration.recordLastBackend(context, pack.engine(),
                         HardwareAcceleration.effectiveDevice(recognizer.executionDevice(), attempt.active()));
                 listener.onReady();
                 try {
-                    new CaptionSession(CHUNK_SAMPLES, SystemClock::elapsedRealtime, twoPass)
+                    new CaptionSession(CHUNK_SAMPLES, SystemClock::elapsedRealtime, twoPass, liveAi)
                             .run(audio, recognizer, update -> {
                                 listener.onCaption(update);
                                 if (!update.text().isEmpty()) {
@@ -124,6 +125,11 @@ public final class CaptionWorker implements Runnable {
                 + " nemotron_tuning=" + (tuningCache != null));
         return SpeechPluginAdapters.openWithOptions(directory, pack, SAMPLE_RATE, threads, tryNnapi, nnapiFp16,
                 tuningCache, trace::stage, trace::whisperFallback);
+    }
+
+    private org.offlinecaptions.core.AsyncLiveCorrector openLiveCorrector() {
+        var corrector = org.offlinecaptions.ai.SubtitleCorrectorFactory.openForLive(context);
+        return corrector == null ? null : new org.offlinecaptions.core.AsyncLiveCorrector(corrector);
     }
 
     private void reportFailure(Failure failure, Throwable error) {

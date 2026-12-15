@@ -13,6 +13,7 @@ import static org.offlinecaptions.ui.Views.text;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Typeface;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -30,10 +31,14 @@ import org.offlinecaptions.session.InferenceDiagnostics;
 
 @SuppressLint("ViewConstructor") // Built programmatically with navigation and action callbacks.
 final class SettingsPage extends LinearLayout {
-    SettingsPage(Context context, String version, int edition, Runnable onOverlayStyle,
-                 Runnable onExportOptions, Runnable onExportDiagnostics,
-                 Runnable onUpdate, Runnable onSource, Runnable onFeedback) {
+    private final StatusCard aiCorrectionCard;
+    private final SharedPreferences settings;
+
+    SettingsPage(Context context, SharedPreferences settings, String version, int edition,
+                 Runnable onOverlayStyle, Runnable onExportOptions, Runnable onAiCorrection,
+                 Runnable onExportDiagnostics, Runnable onUpdate, Runnable onSource, Runnable onFeedback) {
         super(context);
+        this.settings = settings;
         setOrientation(VERTICAL);
         int padding = dp(context, 24);
         setPadding(padding, padding, padding, padding);
@@ -51,6 +56,10 @@ final class SettingsPage extends LinearLayout {
                 R.drawable.ic_action_style, onOverlayStyle), 8);
         add(this, new StatusCard(context, R.string.export_options,
                 R.drawable.ic_action_folder, onExportOptions), 8);
+        aiCorrectionCard = new StatusCard(context, R.string.ai_correction_title,
+                R.drawable.ic_tab_plugins, onAiCorrection);
+        refreshAiSummary();
+        add(this, aiCorrectionCard, 8);
 
         add(this, sectionHeading(context, R.string.settings_diagnostics), 24);
         MaterialSwitch diagnostics = new MaterialSwitch(context);
@@ -95,6 +104,10 @@ final class SettingsPage extends LinearLayout {
                 R.drawable.ic_action_external, true, onSource), 4);
         add(this, iconButton(context, R.string.about_feedback,
                 R.drawable.ic_action_external, true, onFeedback), 4);
+    }
+
+    void refreshAiSummary() {
+        aiCorrectionCard.setValue(AiCorrectionSheet.summary(getContext(), settings));
     }
 
     private static CharSequence currentLanguageLabel(Context context) {

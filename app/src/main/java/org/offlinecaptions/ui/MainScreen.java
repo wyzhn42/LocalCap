@@ -56,6 +56,7 @@ public final class MainScreen {
     public static final int SHEET_ABOUT = 3;
     public static final int SHEET_EXPORT_OPTIONS = 4;
     public static final int SHEET_INFERENCE_SETTINGS = 5;
+    public static final int SHEET_AI_CORRECTION = 6;
 
     private final Context context;
     private final SharedPreferences settings;
@@ -67,7 +68,9 @@ public final class MainScreen {
     private final ScrollView pluginsScroll;
     private final PluginsPage pluginsPage;
     private final ScrollView settingsPage;
+    private final SettingsPage settingsContent;
     private final OverlayStyleSheet overlayContent;
+    private final AiCorrectionSheet aiCorrectionContent;
     private final LinearLayout exportOptions;
     private final LinearLayout inferenceSettings;
     private final TextView status;
@@ -221,9 +224,15 @@ public final class MainScreen {
 
         overlayContent = new OverlayStyleSheet(context, settings);
 
-        SettingsPage settingsContent = new SettingsPage(context, version, edition,
+        SettingsPage[] settingsRef = new SettingsPage[1];
+        aiCorrectionContent = new AiCorrectionSheet(context, settings, () -> {
+            if (settingsRef[0] != null) settingsRef[0].refreshAiSummary();
+        });
+        settingsContent = new SettingsPage(context, settings, version, edition,
                 () -> openSheet(SHEET_OVERLAY), () -> openSheet(SHEET_EXPORT_OPTIONS),
+                () -> openSheet(SHEET_AI_CORRECTION),
                 onExportDiagnostics, onUpdate, onSource, onFeedback);
+        settingsRef[0] = settingsContent;
         settingsPage = page(pages, settingsContent);
 
         navigation.setOnItemSelectedListener(item -> {
@@ -339,7 +348,7 @@ public final class MainScreen {
             navigateTo(R.id.nav_settings);
             return;
         }
-        if (panel == currentSheet || panel < SHEET_MODEL || panel > SHEET_INFERENCE_SETTINGS) {
+        if (panel == currentSheet || panel < SHEET_MODEL || panel > SHEET_AI_CORRECTION) {
             return;
         }
         if (panel == SHEET_MODEL) {
@@ -350,6 +359,7 @@ public final class MainScreen {
         View content = switch (panel) {
             case SHEET_OVERLAY -> overlayContent;
             case SHEET_EXPORT_OPTIONS -> exportOptions;
+            case SHEET_AI_CORRECTION -> aiCorrectionContent;
             default -> inferenceSettings;
         };
         if (content.getParent() instanceof ViewGroup parent) {

@@ -158,5 +158,23 @@
         "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
       }
     ]
+  },
+  {
+    "id": "qwen3-llm-v1",
+    "engine": "llama-cpp",
+    "kind": "llm-post-process",
+    "apiVersion": 1,
+    "version": "1.0.0",
+    "name": "Qwen3 0.6B (AI Correction)",
+    "license": "docs/model-licenses/qwen3-llm.txt",
+    "releaseDescription": "用于本地离线字幕校对与润色（GGUF Q4_K_M，约 378 MB）",
+    "assets": [
+      {
+        "path": "llm/Qwen3-0.6B-Q4_K_M.gguf",
+        "url": "https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf",
+        "bytes": 396705472,
+        "sha256": "ac2d97712095a558e31573f62f466a3f9d93990898b0ec79d7c974c1780d524a"
+      }
+    ]
   }
 ]

@@ -62,12 +62,21 @@ final class FileSubtitleExporter {
     String export(Uri media, String name, TimedSpeechRecognizer recognizer,
                   ExportCheckpoint checkpoint, boolean pauseBased, String modelName, LongConsumer progress)
             throws IOException, InterruptedException {
-        return export(media, name, recognizer, checkpoint, pauseBased, modelName, -1, null, progress);
+        return export(media, name, recognizer, checkpoint, pauseBased, modelName, -1, null, null, progress);
     }
 
     String export(Uri media, String name, TimedSpeechRecognizer recognizer,
                   ExportCheckpoint checkpoint, boolean pauseBased, String modelName,
                   int trackIndex, String languageHint, LongConsumer progress)
+            throws IOException, InterruptedException {
+        return export(media, name, recognizer, checkpoint, pauseBased, modelName,
+                trackIndex, languageHint, null, progress);
+    }
+
+    String export(Uri media, String name, TimedSpeechRecognizer recognizer,
+                  ExportCheckpoint checkpoint, boolean pauseBased, String modelName,
+                  int trackIndex, String languageHint,
+                  org.offlinecaptions.core.SubtitleCorrector corrector, LongConsumer progress)
             throws IOException, InterruptedException {
         checkpoint.restorePrefix();
         if (!checkpoint.decoded) {
@@ -93,7 +102,7 @@ final class FileSubtitleExporter {
         }
         if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
         return checkpoint.cues == 0 ? null
-                : publish(checkpoint, name, modelName, checkpoint.executionDevice);
+                : publish(checkpoint, name, modelName, checkpoint.executionDevice, corrector);
     }
 
     // Name reservation is the only shared part of export; audio decoding remains independent.
@@ -125,7 +134,8 @@ final class FileSubtitleExporter {
     }
 
     private String publish(ExportCheckpoint checkpoint, String inputName, String modelName,
-                           String executionDevice) throws IOException {
+                           String executionDevice, org.offlinecaptions.core.SubtitleCorrector corrector)
+            throws IOException {
         if (checkpoint.generatedAtMs == 0) {
             checkpoint.generatedAtMs = System.currentTimeMillis();
             checkpoint.save();
@@ -134,10 +144,20 @@ final class FileSubtitleExporter {
         // Rewrite the same document on resume if interrupted during publishing.
         try (OutputStream output = resolver.openOutputStream(document, "wt")) {
             if (output == null) throw new IOException("Could not write an SRT document");
-            try (var input = Files.newBufferedReader(checkpoint.srt);
-                 var text = new OutputStreamWriter(output, StandardCharsets.UTF_8)) {
-                SrtIntro.write(input, text, Instant.ofEpochMilli(checkpoint.generatedAtMs),
-                        modelName, executionDevice);
+            if (corrector != null) {
+                String raw = new String(Files.readAllBytes(checkpoint.srt), StandardCharsets.UTF_8);
+                String corrected = org.offlinecaptions.core.SrtBatchProcessor.correctSrt(raw, corrector);
+                try (var input = new java.io.BufferedReader(new java.io.StringReader(corrected));
+                     var text = new OutputStreamWriter(output, StandardCharsets.UTF_8)) {
+                    SrtIntro.write(input, text, Instant.ofEpochMilli(checkpoint.generatedAtMs),
+                            modelName, executionDevice);
+                }
+            } else {
+                try (var input = Files.newBufferedReader(checkpoint.srt);
+                     var text = new OutputStreamWriter(output, StandardCharsets.UTF_8)) {
+                    SrtIntro.write(input, text, Instant.ofEpochMilli(checkpoint.generatedAtMs),
+                            modelName, executionDevice);
+                }
             }
         }
         return displayName(resolver, document, inputName + ".srt");

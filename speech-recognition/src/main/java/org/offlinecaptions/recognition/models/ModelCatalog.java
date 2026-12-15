@@ -34,13 +34,20 @@ public final class ModelCatalog {
                     assets.add(new ModelPack.Asset(file.getString("path"), file.getLong("bytes"),
                             file.getString("sha256")));
                 }
-                String kind = pack.optString("kind", "speech-recognition");
-                if (!ModelPack.PluginKind.SPEECH_RECOGNITION.wireName().equals(kind)
-                        || !SpeechPluginAdapters.supports(pack.getString("engine"))) {
+                String kindName = pack.optString("kind", ModelPack.PluginKind.SPEECH_RECOGNITION.wireName());
+                String engine = pack.getString("engine");
+                ModelPack.PluginKind kind;
+                if (ModelPack.PluginKind.SPEECH_RECOGNITION.wireName().equals(kindName)
+                        && SpeechPluginAdapters.supports(engine)) {
+                    kind = ModelPack.PluginKind.SPEECH_RECOGNITION;
+                } else if (ModelPack.PluginKind.LLM_POST_PROCESS.wireName().equals(kindName)
+                        && "llama-cpp".equals(engine)) {
+                    kind = ModelPack.PluginKind.LLM_POST_PROCESS;
+                } else {
                     throw new JSONException("Unsupported plugin: " + pack.getString("id"));
                 }
-                packs.add(new ModelPack(pack.getString("id"), pack.getString("engine"),
-                        pack.getString("name"), assets, ModelPack.PluginKind.SPEECH_RECOGNITION,
+                packs.add(new ModelPack(pack.getString("id"), engine,
+                        pack.getString("name"), assets, kind,
                         pack.optInt("apiVersion", 1), pack.getString("version")));
             }
             return new ModelPackStore(context.getFilesDir().toPath().resolve("model-packs"), packs);

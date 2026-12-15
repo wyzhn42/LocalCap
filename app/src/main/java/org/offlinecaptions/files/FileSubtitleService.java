@@ -357,7 +357,7 @@ public final class FileSubtitleService extends Service {
                             for (int index; !stopping && (index = next.getAndIncrement()) < size;) {
                                 if (done[index]) continue;
                                 trace.stage("file_recognition_started");
-                                runFile(job, exporter, recognizer, directory, model, progress, lastUpdate, index);
+                                runFile(job, exporter, recognizer, directory, model, library, progress, lastUpdate, index);
                                 trace.stage("file_recognition_returned backend=" + recognizer.executionDevice());
                             }
                         } finally {
@@ -410,7 +410,8 @@ public final class FileSubtitleService extends Service {
     }
 
     private void runFile(Request job, FileSubtitleExporter exporter, TimedSpeechRecognizer recognizer,
-                         Path directory, ModelPack model, BatchProgress progress, AtomicLong lastUpdate, int index)
+                         Path directory, ModelPack model, ModelLibrary library,
+                         BatchProgress progress, AtomicLong lastUpdate, int index)
             throws InterruptedException {
         Input input = job.inputs().get(index);
         setResult(job, index, new Result(input.displayPath(), Step.PROCESSING, "", 0));
@@ -422,17 +423,25 @@ public final class FileSubtitleService extends Service {
                     this, input.uri(), trackPref, model.engine());
             int trackIndex = track == null ? -1 : track.index();
             String languageHint = track == null ? null : FileAudioDecoder.qwenLanguageHint(track.language());
-            String filename = exporter.export(input.uri(), input.name(), recognizer,
-                    new ExportCheckpoint(directory, index), job.pauseBased(), model.name(),
-                    trackIndex, languageHint, mediaUs -> {
-                        progress.update(index, mediaUs);
-                        long now = SystemClock.elapsedRealtime();
-                        long old = lastUpdate.get();
-                        if (now - old >= 1000 && lastUpdate.compareAndSet(old, now)) postProgress(job, progress);
-                    });
-            result = filename == null
-                    ? new Result(input.displayPath(), Step.FAILED, "", R.string.file_no_speech)
-                    : new Result(input.displayPath(), Step.EXPORTED, filename, 0);
+            org.offlinecaptions.core.SubtitleCorrector corrector =
+                    org.offlinecaptions.ai.SubtitleCorrectorFactory.openForFile(this, library);
+            try {
+                String filename = exporter.export(input.uri(), input.name(), recognizer,
+                        new ExportCheckpoint(directory, index), job.pauseBased(), model.name(),
+                        trackIndex, languageHint, corrector, mediaUs -> {
+                            progress.update(index, mediaUs);
+                            long now = SystemClock.elapsedRealtime();
+                            long old = lastUpdate.get();
+                            if (now - old >= 1000 && lastUpdate.compareAndSet(old, now)) postProgress(job, progress);
+                        });
+                result = filename == null
+                        ? new Result(input.displayPath(), Step.FAILED, "", R.string.file_no_speech)
+                        : new Result(input.displayPath(), Step.EXPORTED, filename, 0);
+            } finally {
+                if (corrector instanceof java.io.Closeable closeable) {
+                    try { closeable.close(); } catch (IOException ignored) {}
+                }
+            }
         } catch (IOException | RuntimeException error) {
             if (stopping || Thread.currentThread().isInterrupted()) throw new InterruptedException();
             Log.w("TonSentenceFiles", "File export failed", error);

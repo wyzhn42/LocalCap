@@ -9,6 +9,13 @@ public final class CaptionSettings {
     public static final String NEMOTRON_CPU_TUNING = "nemotron_live_cpu_tuning";
     public static final String SHOW_STOP = "overlay_show_stop";
     public static final String AUDIO_TRACK_PREFERENCE = "file_audio_track_preference";
+    public static final String AI_CORRECTION_MODE = "ai_correction_mode";
+    public static final String AI_API_BASE_URL = "ai_api_base_url";
+    public static final String AI_API_KEY = "ai_api_key";
+    public static final String AI_API_MODEL = "ai_api_model";
+    public static final String AI_LIVE_CORRECTION = "ai_live_correction";
+    public static final String AI_FILE_CORRECTION = "ai_file_correction";
+    public static final String LAST_UPDATE_CHECK_MS = "last_update_check_ms";
 
     public enum IntSetting {
         FONT_SIZE("font_size", 12, 34, 22),

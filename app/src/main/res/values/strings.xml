@@ -106,4 +106,32 @@
     <string name="settings_diagnostics">诊断</string>
     <string name="plugin_size_badge" translatable="false">%1$d MB</string>
     <string name="plugin_version_badge" translatable="false">v%1$s</string>
+    <string name="ai_correction_title">LLM 字幕校正</string>
+    <string name="ai_correction_off">已关闭</string>
+    <string name="ai_correction_mode">本地 / 在线接口</string>
+    <string name="ai_mode_online">在线 API</string>
+    <string name="ai_mode_local">本地 Qwen3 0.6B 插件</string>
+    <string name="ai_api_url">API 接口或域名</string>
+    <string name="ai_api_url_hint">例如 api.openai.com 或完整接口地址</string>
+    <string name="ai_api_key">API Key（仅保存在本地）</string>
+    <string name="ai_api_model">模型名称</string>
+    <string name="ai_api_model_hint">例如 gpt-4o-mini、qwen-plus</string>
+    <string name="ai_api_probe">扫描并测试接口</string>
+    <string name="ai_api_probing">正在扫描常见接口…</string>
+    <string name="ai_api_probe_ok">连接成功：%1$s</string>
+    <string name="ai_api_probe_fail">探测失败：%1$s</string>
+    <string name="ai_live_correction">在实时识别中使用 LLM</string>
+    <string name="ai_live_correction_detail">仅对已说完的句子在后台异步润色（仅支持在线 API），不影响 200ms 内实时草稿输出。</string>
+    <string name="ai_file_correction">在视频字幕生成中使用 LLM</string>
+    <string name="ai_file_correction_detail">在导出 SRT 字幕时按批次校正断句、错别字与上下文连贯性。</string>
+    <string name="ai_summary_live">实时</string>
+    <string name="ai_summary_file">视频字幕</string>
+    <string name="ai_local_hint">本地模式使用插件页下载导入的 Qwen3 0.6B（Q4_K_M，约 378 MB），仅用于视频/文件字幕生成，不占实时识别内存。</string>
+    <string name="update_checking">正在连接 GitHub 检查更新…</string>
+    <string name="update_available_title">发现新版本 %1$s</string>
+    <string name="update_available_body">当前版本：%1$s\n最新版本：%2$s\n\n%3$s</string>
+    <string name="update_download">前往下载</string>
+    <string name="update_latest">当前已是最新版本（%1$s）</string>
+    <string name="update_check_failed">检查更新失败：%1$s</string>
+    <string name="update_open_releases">打开发布页</string>
 </resources>

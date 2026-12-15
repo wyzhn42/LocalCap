@@ -114,7 +114,7 @@ public final class MainActivity extends AppCompatActivity {
         }
         models = ModelImports.get(this);
         screen = new MainScreen(this, preferences, this::toggleCaptions, this::importModel,
-                () -> openReleasePage(PROJECT_PAGE + "/releases"), () -> openReleasePage(RELEASE_PAGE),
+                () -> openReleasePage(PROJECT_PAGE + "/releases"), () -> checkForUpdates(true),
                 () -> openReleasePage(PROJECT_PAGE), () -> openReleasePage(PROJECT_PAGE + "/issues"),
                 this::chooseModel, this::downloadPlugin, new MainScreen.FileActions(this::pickFiles, this::pickInputFolder,
                         this::pickOutputFolder, this::generateFiles, () -> FileSubtitleService.cancel(this), this::stopCaptions,
@@ -130,6 +130,7 @@ public final class MainActivity extends AppCompatActivity {
         }
         if (savedInstanceState == null) {
             openFilesFromNotification(getIntent());
+            maybeAutoCheckForUpdates();
         }
         if (inputFolder != null) {
             scanInputFolder(inputFolder);
@@ -714,5 +715,51 @@ public final class MainActivity extends AppCompatActivity {
             default:
                 break;
         }
+    }
+
+    private void maybeAutoCheckForUpdates() {
+        long now = System.currentTimeMillis();
+        long last = preferences.getLong(CaptionSettings.LAST_UPDATE_CHECK_MS, 0L);
+        if (now - last < 24L * 60L * 60L * 1000L) return;
+        preferences.edit().putLong(CaptionSettings.LAST_UPDATE_CHECK_MS, now).apply();
+        checkForUpdates(false);
+    }
+
+    private void checkForUpdates(boolean userInitiated) {
+        if (userInitiated) {
+            Toast.makeText(this, R.string.update_checking, Toast.LENGTH_SHORT).show();
+        }
+        org.offlinecaptions.settings.UpdateChecker.checkAsync(BuildConfig.VERSION_NAME, result ->
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    if (result.ok() && result.updateAvailable()) {
+                        String targetUrl = result.htmlUrl().isEmpty() ? RELEASE_PAGE : result.htmlUrl();
+                        new MaterialAlertDialogBuilder(this)
+                                .setTitle(getString(R.string.update_available_title, result.latestTag()))
+                                .setMessage(getString(R.string.update_available_body,
+                                        "v" + BuildConfig.VERSION_NAME,
+                                        result.latestTag(),
+                                        result.notes()))
+                                .setPositiveButton(R.string.update_download, (d, w) -> openReleasePage(targetUrl))
+                                .setNegativeButton(android.R.string.cancel, null)
+                                .show();
+                    } else if (userInitiated) {
+                        if (result.ok()) {
+                            new MaterialAlertDialogBuilder(this)
+                                    .setTitle(R.string.check_updates)
+                                    .setMessage(getString(R.string.update_latest, "v" + BuildConfig.VERSION_NAME))
+                                    .setPositiveButton(android.R.string.ok, null)
+                                    .setNeutralButton(R.string.update_open_releases, (d, w) -> openReleasePage(RELEASE_PAGE))
+                                    .show();
+                        } else {
+                            new MaterialAlertDialogBuilder(this)
+                                    .setTitle(R.string.check_updates)
+                                    .setMessage(getString(R.string.update_check_failed, result.error()))
+                                    .setPositiveButton(R.string.update_open_releases, (d, w) -> openReleasePage(RELEASE_PAGE))
+                                    .setNegativeButton(android.R.string.cancel, null)
+                                    .show();
+                        }
+                    }
+                }));
     }
 }

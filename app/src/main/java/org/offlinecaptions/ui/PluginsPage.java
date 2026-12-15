@@ -173,6 +173,7 @@ final class PluginsPage extends LinearLayout {
                 case "nemotron" -> R.string.plugin_nemotron_detail;
                 case "whisper" -> R.string.plugin_whisper_detail;
                 case "qwen" -> R.string.plugin_qwen_detail;
+                case "llama-cpp" -> R.string.plugin_qwen_llm_detail;
                 default -> R.string.plugin_asr_detail;
             }, 14, ON_VARIANT);
             detail.setLineSpacing(dp(context, 3), 1.0f);
@@ -184,7 +185,14 @@ final class PluginsPage extends LinearLayout {
             if (option.available()) {
                 addPluginInferenceOptions(contents, pack.engine());
             }
-            if (option.available() && !selectedNow) {
+            if (pack.kind() == ModelPack.PluginKind.LLM_POST_PROCESS) {
+                if (option.available()) {
+                    add(contents, text(context, R.string.plugin_llm_ready, 13, ON_VARIANT), 10);
+                } else {
+                    add(contents, iconButton(context, R.string.plugin_download_zip, R.drawable.ic_action_download,
+                            true, () -> onDownloadPlugin.accept(pack)), 12);
+                }
+            } else if (option.available() && !selectedNow) {
                 MaterialButton use = iconButton(context, R.string.plugin_use, R.drawable.ic_state_play,
                         true, () -> onSelect.accept(pack));
                 use.setEnabled(canChange);
