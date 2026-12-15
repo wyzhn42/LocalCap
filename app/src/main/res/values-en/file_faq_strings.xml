@@ -1,4 +1,5 @@
 <resources>
+    <string name="file_faq_title">File transcription FAQs</string>
     <string name="file_faq_show">Show file transcription FAQs</string>
     <string name="file_faq_hide">Hide file transcription FAQs</string>
     <string name="file_faq_audio_track">Which audio track does the app transcribe?</string>

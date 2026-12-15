@@ -2,13 +2,14 @@
 
 ## 接续工作
 
-- 私有仓库为 `wyzhn42/TonSentence-Subtitle`。新任务选择已连接该仓库的 Codex 环境，或打开已授权的本地 Git 检出。先确认 `git remote -v`、`git status --short --branch` 和用户指定的分支。可用 `git ls-remote origin HEAD` 核对读取权限。GitHub 授权只选本仓库，凭证通过 GitHub 或环境的凭证工具配置。
-- 以当前分支源码和 [README](README.md) 为准。用户指定要发版时再按发版说明推标签。
+- 仓库为 `wyzhn42/TonSentence-Subtitle`。新任务请在已授权的代理环境或本地 Git 检出中开展。先确认 `git remote -v`、`git status --short --branch` 和用户指定的分支，可用 `git ls-remote origin HEAD` 核对读取权限。GitHub 授权仅限本仓库，凭证通过环境凭证工具配置。
+- 以当前分支源码和 [README](README.md)（及 [README_EN](README_EN.md)）为准。用户指定发版时再按发版说明递增版本并推标签。
+- 严禁在文档、代码、测试或提交信息中写入个人设备型号、序列号、本机路径、邮箱或密钥等隐私信息。
 
 ## 开发规范
 
 - 使用 JDK 17、Gradle Wrapper 和 `gradle/libs.versions.toml` 指定的 Android SDK。最低 Android 10，应用标识 `org.offlinecaptions`。兼容已有偏好键、导入模型和正式签名。
-- `:app` 管界面、设置、权限、前台服务和通知。实时会话在 `CaptionService`、`CaptionWorker`。批量导出在 `:app` 的 `files/` 包，后台通过 SAF 遍历授权目录，结果交给现有导出服务。
+- `:app` 管界面、设置、权限、前台服务和通知。主界面与浮窗样式预览在 `MainScreen`、文件字幕页在 `FileSubtitlePage`、悬浮窗渲染在 `CaptionOverlay`、偏好与默认项在 `CaptionSettings`。实时会话在 `CaptionService`、`CaptionWorker`。批量导出在 `:app` 的 `files/` 包，后台通过 SAF 遍历授权目录，结果交给现有导出服务。
 - `:caption-core` 保持 JVM 独立，负责字幕更新、PCM 重采样和 SRT。播放采集在 `:playback-capture`，模型及原生资源在 `:speech-recognition`。两条识别路径共用 16 kHz 单声道 PCM，原生实例由 `RecognitionSlot` 串行管理。
 - 实时采集与识别分线程，队列有上限。跳过积压 PCM 后重建识别流，字幕文本去重后提交主线程。批量文件使用媒体时间戳，逐文件重置识别状态。保持同名输出保护、单文件失败后继续和取消清理。
 - 模型目录为 `speech-recognition/src/main/assets/model-packs.json`。变更权重时分配新包 ID，固定上游版本、大小、SHA-256 和许可证。导入沿用 `ModelPackStore` 的校验和原子写入。Lite、Standard、Large 共用代码，内置模型按需解包。

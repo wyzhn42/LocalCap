@@ -1,4 +1,5 @@
 <resources>
+    <string name="file_faq_title">文件识别常见问题</string>
     <string name="file_faq_show">展开文件识别常见问题</string>
     <string name="file_faq_hide">收起文件识别常见问题</string>
     <string name="file_faq_audio_track">视频有多条音轨时，应用会识别哪一条？</string>

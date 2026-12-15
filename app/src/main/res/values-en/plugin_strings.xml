@@ -14,6 +14,7 @@
     <string name="plugin_nemotron_detail">Transcribes English as it plays and adds capitalization and punctuation.</string>
     <string name="plugin_whisper_detail">Zipformer generates captions first. At the end of each segment, Whisper transcribes it again to correct the captions.</string>
     <string name="plugin_qwen_detail">Qwen automatically detects languages including Mandarin, English, and Japanese. It shows captions after each spoken segment and uses more memory.</string>
+    <string name="plugin_qwen_live_warning">Higher latency; not recommended for live captions.</string>
     <string name="plugin_asr_detail">Recognizes speech on this device.</string>
     <string name="plugin_download_zip">Download plugin ZIP</string>
     <string name="model_import_success">Imported plugin: %1$s</string>

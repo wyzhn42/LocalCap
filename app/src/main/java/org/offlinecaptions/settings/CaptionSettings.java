@@ -44,7 +44,7 @@ public final class CaptionSettings {
     public static Appearance appearance(SharedPreferences settings) {
         return new Appearance(IntSetting.FONT_SIZE.read(settings), IntSetting.WIDTH.read(settings),
                 IntSetting.OPACITY.read(settings), IntSetting.LINES.read(settings),
-                settings.getBoolean(SHOW_STOP, true));
+                settings.getBoolean(SHOW_STOP, false));
     }
 
     public static boolean isAppearanceKey(String key) {

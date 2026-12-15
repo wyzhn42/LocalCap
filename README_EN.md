@@ -1,0 +1,44 @@
+# TonSentence
+
+[中文](README.md) | [English](README_EN.md)
+
+![TonSentence tablet UI render](docs/media/tonsentence-hero.png)
+
+TonSentence is an offline Android app for real-time live captions and video subtitle generation, developed and maintained through Vibe Coding.
+
+- **Live Captions**: Generates real-time subtitles for audio and video playing on your device and displays them in a floating overlay. (On start, Android requests screen-sharing permission so the app can capture playback audio.)
+- **File Subtitles**: Select audio/video files or folders to transcribe speech locally and export SRT subtitle files in one tap.
+
+## Download
+
+Download the installer from [GitHub Releases](https://github.com/wyzhn42/TonSentence-Subtitle/releases/latest). TonSentence supports Android 10 and newer.
+
+Choose the edition that fits your needs. The three editions differ only in which model plugins are pre-bundled in the APK; you can switch anytime by importing model plugin ZIPs manually.
+
+| Edition | Pre-bundled Model Plugins |
+| --- | --- |
+| Lite | None |
+| Standard | Nemotron |
+| Large | Nemotron, Whisper |
+
+### Model Plugins
+
+Download model plugin ZIP files from the Releases page, then tap **Import plugin ZIP** on the **Plugins** tab in the app.
+
+| Model Plugin | Languages |
+| --- | --- |
+| Nemotron | English |
+| Zipformer + Whisper | English |
+| Qwen3-ASR | [Multilingual](docs/multilingual-asr.md) |
+
+To add your own model to the app, see the [Plugin Development Guide](docs/plugin-development.md).
+
+## Maintenance
+
+As noted above, this application is developed and maintained with generative AI (Vibe Coding). If you have concerns about that approach, please do not use this project.
+
+If you would like to optimize features or contribute further development, contributions are welcome.
+
+## License
+
+This project's source code is licensed under the [MIT License](LICENSE). Pre-bundled and optional speech recognition model plugins and third-party inference libraries remain under their respective licenses; see [`docs/model-licenses/`](docs/model-licenses/) and [`speech-recognition/src/main/assets/`](speech-recognition/src/main/assets/).

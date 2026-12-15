@@ -11,10 +11,14 @@ import android.text.format.DateUtils;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Gravity;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import androidx.core.view.ViewCompat;
+
 import com.google.android.material.button.MaterialButton;
+import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
@@ -136,27 +140,61 @@ final class FileSubtitlePage extends LinearLayout {
 
     private void addFileQuestions() {
         Context context = getContext();
+        MaterialCardView card = new MaterialCardView(context);
+        card.setCardBackgroundColor(MaterialColors.getColor(context,
+                com.google.android.material.R.attr.colorSurfaceContainer, Color.TRANSPARENT));
+        card.setStrokeWidth(0);
+        card.setCardElevation(0);
+        card.setRadius(dp(context, 20));
+
+        LinearLayout container = new LinearLayout(context);
+        container.setOrientation(VERTICAL);
+
         LinearLayout answers = new LinearLayout(context);
         answers.setOrientation(VERTICAL);
-        answers.setPadding(dp(context, 12), 0, dp(context, 12), dp(context, 8));
+        answers.setPadding(dp(context, 16), 0, dp(context, 16), dp(context, 14));
         answers.setVisibility(View.GONE);
         addAnswer(answers, R.string.file_faq_audio_track, R.string.file_faq_audio_track_answer);
         addAnswer(answers, R.string.file_faq_lock_screen, R.string.file_faq_lock_screen_answer);
         addAnswer(answers, R.string.file_faq_resume, R.string.file_faq_resume_answer);
 
-        MaterialButton show = new MaterialButton(context, null,
-                android.R.attr.borderlessButtonStyle);
-        show.setText(R.string.file_faq_show);
-        show.setAllCaps(false);
-        show.setMinHeight(dp(context, 48));
-        show.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        show.setOnClickListener(view -> {
+        LinearLayout header = new LinearLayout(context);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setMinimumHeight(dp(context, 48));
+        header.setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12));
+        header.setFocusable(true);
+        header.setClickable(true);
+        header.setContentDescription(context.getString(R.string.file_faq_show));
+
+        TextView title = label(15);
+        title.setText(R.string.file_faq_title);
+        title.setTypeface(null, Typeface.BOLD);
+        header.addView(title, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+
+        ImageView chevron = new ImageView(context);
+        chevron.setImageResource(R.drawable.ic_chevron);
+        chevron.setColorFilter(MaterialColors.getColor(context,
+                com.google.android.material.R.attr.colorOnSurfaceVariant, Color.GRAY));
+        chevron.setRotation(90f);
+        chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        header.addView(chevron, new LayoutParams(dp(context, 24), dp(context, 24)));
+
+        header.setOnClickListener(view -> {
             boolean expanding = answers.getVisibility() != View.VISIBLE;
             answers.setVisibility(expanding ? View.VISIBLE : View.GONE);
-            show.setText(expanding ? R.string.file_faq_hide : R.string.file_faq_show);
+            chevron.animate().rotation(expanding ? 270f : 90f).setDuration(180).start();
+            header.setContentDescription(context.getString(
+                    expanding ? R.string.file_faq_hide : R.string.file_faq_show));
+            ViewCompat.setStateDescription(header, context.getString(
+                    expanding ? R.string.file_faq_hide : R.string.file_faq_show));
         });
-        add(show, 4);
-        add(answers, 0);
+
+        container.addView(header, new LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        container.addView(answers, new LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        card.addView(container);
+        add(card, 8);
     }
 
     private void addAnswer(LinearLayout parent, int question, int answer) {

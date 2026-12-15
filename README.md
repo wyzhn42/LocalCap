@@ -1,5 +1,7 @@
 # TonSentence
 
+[中文](README.md) | [English](README_EN.md)
+
 ![TonSentence 的平板界面渲染图](docs/media/tonsentence-hero.png)
 
 TonSentence 是一个通过 Vibe Coding 进行开发和维护的 Android 端离线字幕实时识别 & 视频字幕生成应用。
@@ -36,3 +38,7 @@ TonSentence 是一个通过 Vibe Coding 进行开发和维护的 Android 端离�
 正如前文所说，本应用使用了生成式人工智能进行 Vibe Coding 开发与维护。如若对该技术存在疑虑，请不要使用本项目。
 
 如果你有功能优化或补充开发的意愿，欢迎直接参与项目。
+
+## 开源协议
+
+本项目源代码基于 [MIT License](LICENSE) 开源。各预置及可选语音识别模型插件与第三方推理库遵循其各自的开源协议，详见 [`docs/model-licenses/`](docs/model-licenses/) 与 [`speech-recognition/src/main/assets/`](speech-recognition/src/main/assets/)。

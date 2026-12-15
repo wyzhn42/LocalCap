@@ -11,6 +11,7 @@ import android.view.Gravity;
 import android.view.Menu;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -18,6 +19,7 @@ import android.widget.TextView;
 
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.interpolator.view.animation.FastOutSlowInInterpolator;
 
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
@@ -87,6 +89,8 @@ public final class MainScreen {
     private final boolean accelerationSupported;
     private final Consumer<Boolean> onAccelerationChanged;
     private final TextView preview;
+    private final LinearLayout previewBox;
+    private final Button previewStop;
     private final CenteredFrame previewFrame;
     private List<ModelLibrary.Option> renderedModels = Collections.emptyList();
     private String renderedSelection = "";
@@ -265,22 +269,48 @@ public final class MainScreen {
         showStop.setText(R.string.show_stop);
         showStop.setMinHeight(dp(context, 48));
         showStop.setChecked(CaptionSettings.appearance(settings).showStopButton());
-        showStop.setOnCheckedChangeListener((button, checked) ->
-                settings.edit().putBoolean(CaptionSettings.SHOW_STOP, checked).apply());
+        showStop.setOnCheckedChangeListener((button, checked) -> {
+            settings.edit().putBoolean(CaptionSettings.SHOW_STOP, checked).apply();
+            refreshPreview();
+        });
 
         add(controls, text(R.string.preview_label, 13, ON_VARIANT), 12);
         previewFrame = new CenteredFrame(context, Integer.MAX_VALUE);
         previewFrame.setPadding(dp(context, 4), dp(context, 10), dp(context, 4), dp(context, 10));
         previewFrame.setBackground(Views.rounded(context,
                 color(com.google.android.material.R.attr.colorTertiaryContainer), 16));
+        previewBox = new LinearLayout(context);
+        previewBox.setOrientation(LinearLayout.HORIZONTAL);
+        previewBox.setGravity(Gravity.CENTER_VERTICAL);
+        previewBox.setPadding(dp(context, 8), dp(context, 4), dp(context, 8), dp(context, 4));
         preview = text(R.string.preview_text, 20, ON_SURFACE);
         preview.setId(R.id.caption_preview);
         preview.setTextColor(Color.WHITE);
         preview.setShadowLayer(dp(context, 2), 0, dp(context, 1), Color.BLACK);
         preview.setGravity(Gravity.CENTER);
         preview.setEllipsize(TextUtils.TruncateAt.END);
-        preview.setPadding(dp(context, 8), dp(context, 4), dp(context, 8), dp(context, 4));
-        previewFrame.setContent(preview);
+        previewBox.addView(preview, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        previewStop = new Button(context);
+        previewStop.setAllCaps(false);
+        previewStop.setText(R.string.overlay_stop);
+        previewStop.setTextSize(13);
+        previewStop.setTextColor(Color.WHITE);
+        previewStop.setMinWidth(dp(context, 52));
+        previewStop.setMinHeight(dp(context, 48));
+        previewStop.setPadding(dp(context, 8), 0, dp(context, 8), 0);
+        previewStop.setStateListAnimator(null);
+        previewStop.setClickable(false);
+        previewStop.setFocusable(false);
+        previewStop.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        previewStop.setBackground(Views.buttonBackground(context, 0x20ffffff, 0x33ffffff, 10));
+        int buttonWidth = Math.max(dp(context, 52),
+                (int) Math.ceil(previewStop.getPaint().measureText(previewStop.getText().toString()))
+                        + dp(context, 16));
+        LinearLayout.LayoutParams stopParams = new LinearLayout.LayoutParams(buttonWidth, dp(context, 48));
+        stopParams.leftMargin = dp(context, 6);
+        previewBox.addView(previewStop, stopParams);
+        previewFrame.setContent(previewBox);
         add(controls, previewFrame, 6);
 
         slider(controls, IntSetting.FONT_SIZE, R.string.size_label, R.string.size_value, R.id.font_size_slider);
@@ -332,20 +362,47 @@ public final class MainScreen {
     }
 
     public void navigateTo(int tab) {
+        navigateTo(tab, false);
+    }
+
+    private void navigateTo(int tab, boolean animate) {
         int destination = tab == R.id.nav_files || tab == R.id.nav_plugins ? tab : R.id.nav_captions;
         navigation.setSelectedItemId(destination);
-        showPage(destination);
+        showPage(destination, animate);
     }
 
     private void showPage(int tab) {
+        showPage(tab, false);
+    }
+
+    private void showPage(int tab, boolean animate) {
+        resetPageTransition(captionsPage);
+        resetPageTransition(filesPage);
+        resetPageTransition(pluginsPage);
         captionsPage.setVisibility(tab == R.id.nav_captions ? View.VISIBLE : View.GONE);
         filesPage.setVisibility(tab == R.id.nav_files ? View.VISIBLE : View.GONE);
         pluginsPage.setVisibility(tab == R.id.nav_plugins ? View.VISIBLE : View.GONE);
+        if (animate && tab == R.id.nav_plugins) {
+            pluginsPage.setAlpha(0f);
+            pluginsPage.setTranslationX(dp(context, 24));
+            pluginsPage.animate()
+                    .alpha(1f)
+                    .translationX(0f)
+                    .setDuration(200)
+                    .setInterpolator(new FastOutSlowInInterpolator())
+                    .start();
+        }
+    }
+
+    private static void resetPageTransition(View page) {
+        page.animate().cancel();
+        page.setAlpha(1f);
+        page.setTranslationX(0f);
     }
 
     public void openModels() {
         closeSheet();
-        navigateTo(R.id.nav_plugins);
+        navigateTo(R.id.nav_plugins, true);
     }
 
     public int currentSheet() {
@@ -521,6 +578,9 @@ public final class MainScreen {
                 case "qwen" -> R.string.plugin_qwen_detail;
                 default -> R.string.plugin_asr_detail;
             }, 15, ON_SURFACE), 6);
+            if ("qwen".equals(pack.engine())) {
+                add(contents, text(R.string.plugin_qwen_live_warning, 14, ON_VARIANT), 4);
+            }
             if (option.available()) {
                 addPluginInferenceOptions(contents, pack.engine());
             }
@@ -624,7 +684,8 @@ public final class MainScreen {
         previewFrame.setWidthPercent(appearance.widthPercent());
         preview.setTextSize(appearance.fontSize());
         preview.setMaxLines(appearance.maxLines());
-        preview.setBackground(Views.rounded(context, Views.captionBackground(appearance.opacityPercent()), 8));
+        previewBox.setBackground(Views.rounded(context, Views.captionBackground(appearance.opacityPercent()), 8));
+        previewStop.setVisibility(appearance.showStopButton() ? View.VISIBLE : View.GONE);
     }
 
     private ScrollView page(FrameLayout pages, LinearLayout content) {
