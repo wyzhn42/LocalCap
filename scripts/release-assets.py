@@ -18,15 +18,17 @@ CATALOG = ROOT / 'speech-recognition/src/main/assets/model-packs.json'
 TAG_PATTERN = r'v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)'
 REPO_PATTERN = r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+'
 EDITIONS = {
-    'Lite': '无内置模型',
-    'Standard': '内置默认的 Nemotron 英语模型',
-    'Large': '内置 Nemotron 和 Whisper',
+    'Lite': 'No bundled model',
+    'Standard': 'Bundled default Nemotron English model',
+    'Large': 'Bundled Nemotron and Whisper models',
 }
 PLUGIN_DETAILS = {
-    'nemotron-en-v1': '默认英语识别，流式输出大小写和标点',
-    'whisper-en-v1': '轻量英语识别，使用 Whisper 校正句尾',
-    'qwen-asr-v1': '多语言识别，自动判断语音的语言',
+    'nemotron-en-v1': 'Default English streaming ASR with punctuation and casing',
+    'whisper-en-v1': 'Lightweight English ASR with Whisper rescoring',
+    'qwen-asr-v1': 'Multilingual ASR with automatic language detection',
+    'qwen3-llm-v1': 'Offline GGUF Q4_K_M model for subtitle post-processing (~378 MB)',
 }
+CJK_PATTERN = re.compile(r'[\u4e00-\u9fff]')
 
 
 def table_text(value):
@@ -35,7 +37,7 @@ def table_text(value):
 
 def expected_assets(tag, catalog):
     result = [
-        (f'TonSentence-{tag}-{edition}.apk', '安装包', edition, tag[1:], description)
+        (f'TonSentence-{tag}-{edition}.apk', 'APK', edition, tag[1:], description)
         for edition, description in EDITIONS.items()
     ]
     ids = set()
@@ -45,8 +47,8 @@ def expected_assets(tag, catalog):
             raise ValueError(f'Invalid or duplicate plugin ID: {identifier!r}')
         ids.add(identifier)
         filename = f'TonSentence-model-{identifier}.zip'
-        description = plugin.get('releaseDescription') or PLUGIN_DETAILS.get(identifier, '从应用的插件页导入')
-        result.append((filename, '插件', table_text(plugin['name']), plugin_version(plugin), table_text(description)))
+        description = plugin.get('releaseDescription') or PLUGIN_DETAILS.get(identifier, 'Import from the Plugins tab')
+        result.append((filename, 'Plugin', table_text(plugin['name']), plugin_version(plugin), table_text(description)))
     return result
 
 
@@ -96,30 +98,41 @@ def read_changelog(tag):
     return lines
 
 
+def split_bilingual_changelog(lines):
+    en_lines = [line for line in lines if not CJK_PATTERN.search(line)]
+    zh_lines = [line for line in lines if CJK_PATTERN.search(line)]
+    return en_lines, zh_lines
+
+
 def prepare(directory, tag, repository, notes, upload_list):
     if not re.fullmatch(TAG_PATTERN, tag) or not re.fullmatch(REPO_PATTERN, repository):
         raise ValueError('Invalid release tag or repository')
     changelog = read_changelog(tag)
+    en_lines, zh_lines = split_bilingual_changelog(changelog)
     catalog = json.loads(CATALOG.read_text(encoding='utf-8'))
     names = expected_assets(tag, catalog)
     checksums = verify(directory, names)
     verify_plugin_manifests(directory, catalog)
-    lines = [
-        '## 更新日志',
+    lines = ["## What's Changed", '']
+    if en_lines:
+        lines.extend(en_lines)
+    else:
+        lines.extend(zh_lines)
+    if en_lines and zh_lines:
+        lines.extend(['', '<details>', '<summary>中文更新日志</summary>', '', *zh_lines, '', '</details>'])
+    lines.extend([
         '',
-        *changelog,
+        '## Downloads',
         '',
-        '## 下载',
-        '',
-        '| 类型 | 名称 | 版本 | 大小 | 说明 | 下载 |',
+        '| Type | Name | Version | Size | Description | Download |',
         '| --- | --- | --- | ---: | --- | --- |',
-    ]
+    ])
     base = f'https://github.com/{repository}/releases/download/{quote(tag, safe="")}'
     for name, group, label, version, description in names:
         size, _ = checksums[name]
         url = f'{base}/{quote(name, safe="")}'
-        lines.append(f'| {group} | {label} | {version} | {size / 2**20:.1f} MiB | {description} | [下载]({url}) |')
-    lines.extend(['', '<details>', '<summary>SHA-256 校验值</summary>', '', '~~~text'])
+        lines.append(f'| {group} | {label} | {version} | {size / 2**20:.1f} MiB | {description} | [Download]({url}) |')
+    lines.extend(['', '<details>', '<summary>SHA-256 Checksums</summary>', '', '~~~text'])
     lines.extend(f'{checksums[name][1]}  {name}' for name, *_ in names)
     lines.extend(['~~~', '', '</details>', ''])
     notes.write_text('\n'.join(lines) + '\n', encoding='utf-8')

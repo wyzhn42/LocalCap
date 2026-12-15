@@ -34,7 +34,7 @@ class ReleaseAssetsTest(unittest.TestCase):
         notes_input.start()
         self.addCleanup(notes_input.stop)
         self.changelog = root / f'{self.TAG}.md'
-        self.changelog.write_text('- 第一项修复。\n- 第二项修复。\n', encoding='utf-8')
+        self.changelog.write_text('- Fix first issue\n- Fix second issue\n- 修复 第一项问题\n- 修复 第二项问题\n', encoding='utf-8')
         catalog = json.loads(release_assets.CATALOG.read_text(encoding='utf-8'))
         self.plugins = [{**plugin, 'version': f'1.0.{idx}', 'assets': []}
                         for idx, plugin in enumerate(catalog)]
@@ -62,16 +62,17 @@ class ReleaseAssetsTest(unittest.TestCase):
         self.prepare()
         notes = self.notes.read_text(encoding='utf-8')
         self.assertTrue(notes.startswith(
-            '## 更新日志\n\n- 第一项修复。\n- 第二项修复。\n\n## 下载\n\n| 类型 | 名称 | 版本 | 大小 | 说明 | 下载 |\n'))
-        self.assertNotIn('任选一个', notes)
+            "## What's Changed\n\n- Fix first issue\n- Fix second issue\n\n"
+            "<details>\n<summary>中文更新日志</summary>\n\n- 修复 第一项问题\n- 修复 第二项问题\n\n</details>\n\n"
+            "## Downloads\n\n| Type | Name | Version | Size | Description | Download |\n"))
         self.assertEqual(self.uploads.read_text(encoding='ascii').splitlines(), self.names)
         for name in self.names:
             self.assertIn(f'https://github.com/{self.REPO}/releases/download/{self.TAG}/{name}', notes)
             self.assertIn((self.dist / f'{name}.sha256').read_text(encoding='ascii').strip(), notes)
         for plugin in self.plugins:
-            self.assertIn(f"| 插件 | {plugin['name']} | {plugin['version']} |", notes)
-        self.assertIn('| 安装包 | Standard | 9.8.7 |', notes)
-        self.assertLess(notes.rindex('[下载]'), notes.index('<summary>SHA-256'))
+            self.assertIn(f"| Plugin | {plugin['name']} | {plugin['version']} |", notes)
+        self.assertIn('| APK | Standard | 9.8.7 |', notes)
+        self.assertLess(notes.rindex('[Download]'), notes.index('<summary>SHA-256'))
 
     def test_requires_a_versioned_changelog(self):
         self.changelog.unlink()
