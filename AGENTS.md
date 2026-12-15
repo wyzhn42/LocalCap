@@ -29,6 +29,6 @@
 ## 发版
 
 - 更新 `gradle.properties` 的版本名和递增版本码，验证目标提交。推送与版本名一致的 `vX.Y.Z` 标签，由 Actions 构建三个 APK 和模型目录中的独立插件 ZIP。APK 签名、所有资产通过校验后，仅上传 APK 与 ZIP；下载表格和 SHA-256 写入 Release 正文。普通分支可用于接续开发。发版后核对资产、链接、SHA-256 和原签名证书。
-- 写更新日志（`docs/release-notes/vX.Y.Z.md`）时，每条严格使用 `- 新增/修复/优化 某某项目`（20 字以内短句，不写实现细节）或 `- 优化 一些其它问题`，不重要的内容不要列出来。例如：
-  `- 新增 修改应用包名` / `- 优化 重构插件页面排版` / `- 优化 一些其它问题`。
+- 写更新日志（`docs/release-notes/vX.Y.Z.md`）时，以英文为主、中文在后，且每行必须以 `- ` 开头（不加标题或空行，以兼容 `release-assets.py` 校验）。每条严格使用 `- Add/Fix/Improve <short phrase>` 与 `- 新增/修复/优化 <20字以内短句>`（不写实现细节），或 `- Improve Other minor issues` / `- 优化 一些其它问题`，不重要的内容不要列出来。例如：
+  `- Add New app name and package ID` / `- Improve Plugin page layout` / `- 新增 修改应用包名` / `- 优化 一些其它问题`。
 - 签名材料使用现有仓库 Actions Secrets。保持私钥和密码在仓库以外。打包脚本、体积限制和重跑步骤见 [发版说明](docs/github-release.md)。
