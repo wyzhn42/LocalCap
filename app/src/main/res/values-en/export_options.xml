@@ -5,4 +5,12 @@
     <string name="export_pause_disabled">Split at speech pauses: Off</string>
     <string name="export_pause_description">This setting uses pauses in speech to choose where subtitles end and keeps the recognized words as they are.</string>
     <string name="export_applies_next">Existing exports keep their original settings.</string>
+    <string name="export_audio_track">Audio track</string>
+    <string name="export_audio_track_description">Prefers an audio track matching the active plugin language, or falls back to the first track. Multilingual models also use the track language tag as a hint to improve accuracy.</string>
+    <string name="export_track_auto">Auto (match plugin language, or first)</string>
+    <string name="export_track_first">Always use first audio track</string>
+    <string name="export_track_en">Prefer English track</string>
+    <string name="export_track_zh">Prefer Chinese track</string>
+    <string name="export_track_ja">Prefer Japanese track</string>
+    <string name="export_track_ko">Prefer Korean track</string>
 </resources>

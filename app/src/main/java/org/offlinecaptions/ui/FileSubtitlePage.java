@@ -152,11 +152,14 @@ final class FileSubtitlePage extends LinearLayout {
 
         LinearLayout answers = new LinearLayout(context);
         answers.setOrientation(VERTICAL);
-        answers.setPadding(dp(context, 16), 0, dp(context, 16), dp(context, 14));
+        answers.setPadding(dp(context, 16), dp(context, 4), dp(context, 16), dp(context, 16));
         answers.setVisibility(View.GONE);
-        addAnswer(answers, R.string.file_faq_audio_track, R.string.file_faq_audio_track_answer);
-        addAnswer(answers, R.string.file_faq_lock_screen, R.string.file_faq_lock_screen_answer);
-        addAnswer(answers, R.string.file_faq_resume, R.string.file_faq_resume_answer);
+        Views.addQaItem(answers, R.drawable.ic_tab_captions, R.string.file_faq_audio_track,
+                R.string.file_faq_audio_track_answer, true);
+        Views.addQaItem(answers, R.drawable.ic_state_time, R.string.file_faq_lock_screen,
+                R.string.file_faq_lock_screen_answer, false);
+        Views.addQaItem(answers, R.drawable.ic_action_folder, R.string.file_faq_resume,
+                R.string.file_faq_resume_answer, false);
 
         LinearLayout header = new LinearLayout(context);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -168,6 +171,7 @@ final class FileSubtitlePage extends LinearLayout {
 
         TextView title = label(15);
         title.setText(R.string.file_faq_title);
+        title.setTextColor(MaterialColors.getColor(context, com.google.android.material.R.attr.colorOnSurface, Color.BLACK));
         title.setTypeface(null, Typeface.BOLD);
         header.addView(title, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
@@ -195,23 +199,6 @@ final class FileSubtitlePage extends LinearLayout {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         card.addView(container);
         add(card, 8);
-    }
-
-    private void addAnswer(LinearLayout parent, int question, int answer) {
-        TextView title = label(16);
-        title.setText(question);
-        title.setTypeface(null, Typeface.BOLD);
-        title.setAccessibilityHeading(true);
-        LinearLayout.LayoutParams questionLayout = new LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        questionLayout.topMargin = dp(getContext(), 10);
-        parent.addView(title, questionLayout);
-        TextView body = label(15);
-        body.setText(answer);
-        LinearLayout.LayoutParams answerLayout = new LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        answerLayout.topMargin = dp(getContext(), 4);
-        parent.addView(body, answerLayout);
     }
 
     void setPauseBased(boolean enabled) {

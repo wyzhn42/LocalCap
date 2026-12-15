@@ -28,6 +28,7 @@ import org.offlinecaptions.recognition.models.ModelPackStore;
 import org.offlinecaptions.recognition.models.SpeechPluginAdapters;
 import org.offlinecaptions.session.InferenceDiagnostics;
 import org.offlinecaptions.session.RecognitionSlot;
+import org.offlinecaptions.settings.CaptionSettings;
 import org.offlinecaptions.session.RecognitionStatus;
 import org.offlinecaptions.settings.HardwareAcceleration;
 import org.json.JSONArray;
@@ -356,7 +357,7 @@ public final class FileSubtitleService extends Service {
                             for (int index; !stopping && (index = next.getAndIncrement()) < size;) {
                                 if (done[index]) continue;
                                 trace.stage("file_recognition_started");
-                                runFile(job, exporter, recognizer, directory, model.name(), progress, lastUpdate, index);
+                                runFile(job, exporter, recognizer, directory, model, progress, lastUpdate, index);
                                 trace.stage("file_recognition_returned backend=" + recognizer.executionDevice());
                             }
                         } finally {
@@ -409,14 +410,21 @@ public final class FileSubtitleService extends Service {
     }
 
     private void runFile(Request job, FileSubtitleExporter exporter, TimedSpeechRecognizer recognizer,
-                         Path directory, String modelName, BatchProgress progress, AtomicLong lastUpdate, int index)
+                         Path directory, ModelPack model, BatchProgress progress, AtomicLong lastUpdate, int index)
             throws InterruptedException {
         Input input = job.inputs().get(index);
         setResult(job, index, new Result(input.displayPath(), Step.PROCESSING, "", 0));
         Result result;
         try {
+            String trackPref = CaptionSettings.preferences(this)
+                    .getString(CaptionSettings.AUDIO_TRACK_PREFERENCE, "auto");
+            FileAudioDecoder.AudioTrackInfo track = FileAudioDecoder.selectTrack(
+                    this, input.uri(), trackPref, model.engine());
+            int trackIndex = track == null ? -1 : track.index();
+            String languageHint = track == null ? null : FileAudioDecoder.qwenLanguageHint(track.language());
             String filename = exporter.export(input.uri(), input.name(), recognizer,
-                    new ExportCheckpoint(directory, index), job.pauseBased(), modelName, mediaUs -> {
+                    new ExportCheckpoint(directory, index), job.pauseBased(), model.name(),
+                    trackIndex, languageHint, mediaUs -> {
                         progress.update(index, mediaUs);
                         long now = SystemClock.elapsedRealtime();
                         long old = lastUpdate.get();

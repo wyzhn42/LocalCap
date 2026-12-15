@@ -37,7 +37,7 @@ public final class CaptionSession {
         while (!Thread.currentThread().isInterrupted()) {
             int count = audio.read(samples);
             if (count == 0) {
-                Thread.sleep(10);
+                Thread.sleep(4);
                 continue;
             }
             if (audio.hasDiscontinuity()) {

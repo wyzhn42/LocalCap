@@ -24,4 +24,7 @@ public interface TimedSpeechRecognizer extends SpeechRecognizer {
 
     /** Start a new file or resumed prefix without carrying attribution from another file. */
     default void beginFile() { reset(); }
+
+    /** Optional ISO/display language hint from the selected media track. */
+    default void setLanguageHint(String language) {}
 }

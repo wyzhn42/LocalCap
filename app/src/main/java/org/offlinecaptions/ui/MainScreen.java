@@ -13,10 +13,13 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import androidx.appcompat.app.AppCompatDelegate;
+import androidx.core.os.LocaleListCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.interpolator.view.animation.FastOutSlowInInterpolator;
@@ -24,6 +27,8 @@ import androidx.interpolator.view.animation.FastOutSlowInInterpolator;
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.divider.MaterialDivider;
 import com.google.android.material.navigation.NavigationBarView;
 import com.google.android.material.navigationrail.NavigationRailView;
 import com.google.android.material.slider.Slider;
@@ -67,6 +72,8 @@ public final class MainScreen {
     private CharSequence activeModelValue = "";
     private final MaterialButton fileProgress;
     private final ScrollView pluginsPage;
+    private final ScrollView settingsPage;
+    private final StatusCard languageCard;
     private final LinearLayout overlayContent;
     private final LinearLayout aboutContent;
     private final LinearLayout exportOptions;
@@ -113,12 +120,6 @@ public final class MainScreen {
         MaterialToolbar toolbar = new MaterialToolbar(context);
         toolbar.setTitle(R.string.app_title);
         toolbar.setTitleTextColor(color(ON_SURFACE));
-        toolbar.getMenu().add(Menu.NONE, Menu.FIRST, 0, R.string.about)
-                .setIcon(R.drawable.ic_about).setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_ALWAYS);
-        toolbar.setOnMenuItemClickListener(item -> {
-            openSheet(SHEET_ABOUT);
-            return true;
-        });
         add(root, toolbar, 0);
 
         boolean wide = context.getResources().getConfiguration().screenWidthDp >= 600;
@@ -132,6 +133,7 @@ public final class MainScreen {
         menu.add(Menu.NONE, R.id.nav_captions, 0, R.string.tab_captions).setIcon(R.drawable.ic_tab_captions);
         menu.add(Menu.NONE, R.id.nav_files, 1, R.string.tab_files).setIcon(R.drawable.ic_tab_files);
         menu.add(Menu.NONE, R.id.nav_plugins, 2, R.string.tab_plugins).setIcon(R.drawable.ic_tab_plugins);
+        menu.add(Menu.NONE, R.id.nav_settings, 3, R.string.tab_settings).setIcon(R.drawable.ic_tab_settings);
         navigation.setLabelVisibilityMode(NavigationBarView.LABEL_VISIBILITY_LABELED);
         if (wide) {
             body.addView(navigation, new LinearLayout.LayoutParams(dp(context, 104),
@@ -203,17 +205,6 @@ public final class MainScreen {
         add(inferenceSettings, iconButton(R.string.inference_open_plugins, R.drawable.ic_tab_plugins,
                 true, this::openModels), 12);
 
-        MaterialSwitch diagnostics = new MaterialSwitch(context);
-        diagnostics.setText(R.string.diagnostics_record);
-        diagnostics.setMinHeight(dp(context, 48));
-        diagnostics.setChecked(InferenceDiagnostics.enabled(context));
-        diagnostics.setOnCheckedChangeListener((button, checked) ->
-                InferenceDiagnostics.setEnabled(context, checked));
-        add(inferenceSettings, diagnostics, 20);
-        add(inferenceSettings, text(R.string.diagnostics_detail, 16, ON_SURFACE), 4);
-        add(inferenceSettings, iconButton(R.string.diagnostics_export, R.drawable.ic_action_external,
-                true, onExportDiagnostics), 8);
-
         fileSubtitles = new FileSubtitlePage(context, fileActions, this::openModels,
                 () -> openSheet(SHEET_EXPORT_OPTIONS));
         boolean pauseBased = settings.getBoolean(CaptionSettings.PAUSE_BASED_EXPORT, false);
@@ -233,6 +224,12 @@ public final class MainScreen {
             settings.edit().putBoolean(CaptionSettings.PAUSE_BASED_EXPORT, checked).apply();
             fileSubtitles.setPauseBased(checked);
         });
+        StatusCard audioTrackCard = new StatusCard(context, R.string.export_audio_track,
+                R.drawable.ic_tab_captions, null);
+        audioTrackCard.setValue(audioTrackLabel(settings.getString(CaptionSettings.AUDIO_TRACK_PREFERENCE, "auto")));
+        audioTrackCard.setOnClickListener(view -> showAudioTrackDialog(audioTrackCard));
+        add(exportOptions, audioTrackCard, 16);
+        add(exportOptions, text(R.string.export_audio_track_description, 14, ON_VARIANT), 6);
         filesPage = column(0);
         filesPage.addView(scrollContent(fileSubtitles, true), new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
@@ -319,31 +316,63 @@ public final class MainScreen {
         slider(controls, IntSetting.LINES, R.string.lines_label, R.string.lines_value, R.id.overlay_lines_slider);
         add(controls, showStop, 4);
 
-        aboutContent = column(24);
-        add(aboutContent, heading(R.string.about), 0);
+        LinearLayout settingsColumn = column(24);
+        settingsPage = page(pages, settingsColumn);
+        add(settingsColumn, heading(R.string.tab_settings), 0);
+
+        add(settingsColumn, sectionHeading(R.string.settings_general), 20);
+        languageCard = new StatusCard(context, R.string.language_label, R.drawable.ic_tab_models,
+                this::showLanguageDialog);
+        languageCard.setValue(currentLanguageLabel());
+        add(settingsColumn, languageCard, 8);
+
+        add(settingsColumn, sectionHeading(R.string.settings_captions_export), 24);
+        add(settingsColumn, new StatusCard(context, R.string.appearance_label,
+                R.drawable.ic_action_style, () -> openSheet(SHEET_OVERLAY)), 8);
+        add(settingsColumn, new StatusCard(context, R.string.export_options,
+                R.drawable.ic_action_folder, () -> openSheet(SHEET_EXPORT_OPTIONS)), 8);
+
+        add(settingsColumn, sectionHeading(R.string.settings_diagnostics), 24);
+        MaterialSwitch diagnostics = new MaterialSwitch(context);
+        diagnostics.setText(R.string.diagnostics_record);
+        diagnostics.setMinHeight(dp(context, 48));
+        diagnostics.setChecked(InferenceDiagnostics.enabled(context));
+        diagnostics.setOnCheckedChangeListener((button, checked) ->
+                InferenceDiagnostics.setEnabled(context, checked));
+        add(settingsColumn, diagnostics, 8);
+        add(settingsColumn, text(R.string.diagnostics_detail, 14, ON_VARIANT), 4);
+        add(settingsColumn, iconButton(R.string.diagnostics_export, R.drawable.ic_action_external,
+                true, onExportDiagnostics), 8);
+
+        add(settingsColumn, sectionHeading(R.string.about), 24);
+        aboutContent = settingsColumn;
         TextView appName = text(R.string.app_title, 20, ON_SURFACE);
         appName.setTypeface(null, Typeface.BOLD);
-        add(aboutContent, appName, 16);
-        TextView versionLabel = text(0, 15, ON_VARIANT);
+        add(settingsColumn, appName, 10);
+        TextView versionLabel = text(0, 14, ON_VARIANT);
         versionLabel.setText(context.getString(R.string.about_version_info, version,
                 context.getString(edition)));
-        add(aboutContent, versionLabel, 4);
-        add(aboutContent, text(R.string.about_description, 16, ON_SURFACE), 12);
-        TextView privacy = text(R.string.about_privacy, 17, ON_SURFACE);
-        privacy.setTypeface(null, Typeface.BOLD);
-        privacy.setAccessibilityHeading(true);
-        add(aboutContent, privacy, 20);
-        add(aboutContent, text(R.string.about_privacy_detail, 15, ON_VARIANT), 6);
-        TextView storage = text(R.string.about_storage, 17, ON_SURFACE);
-        storage.setTypeface(null, Typeface.BOLD);
-        storage.setAccessibilityHeading(true);
-        add(aboutContent, storage, 16);
-        add(aboutContent, text(R.string.about_storage_detail, 15, ON_VARIANT), 6);
+        add(settingsColumn, versionLabel, 4);
+        add(settingsColumn, text(R.string.about_description, 15, ON_SURFACE), 10);
+
+        MaterialCardView aboutQaCard = new MaterialCardView(context);
+        aboutQaCard.setCardBackgroundColor(color(com.google.android.material.R.attr.colorSurfaceContainer));
+        aboutQaCard.setStrokeWidth(0);
+        aboutQaCard.setCardElevation(0);
+        aboutQaCard.setRadius(dp(context, 20));
+        LinearLayout aboutQa = column(16);
+        Views.addQaItem(aboutQa, R.drawable.ic_about, R.string.about_privacy,
+                R.string.about_privacy_detail, true);
+        Views.addQaItem(aboutQa, R.drawable.ic_action_folder, R.string.about_storage,
+                R.string.about_storage_detail, false);
+        aboutQaCard.addView(aboutQa);
+        add(settingsColumn, aboutQaCard, 12);
+
         MaterialButton update = iconButton(R.string.check_updates, R.drawable.ic_action_external, true, onUpdate);
         update.setId(R.id.check_updates);
-        add(aboutContent, update, 16);
-        add(aboutContent, iconButton(R.string.about_source, R.drawable.ic_action_external, true, onSource), 4);
-        add(aboutContent, iconButton(R.string.about_feedback, R.drawable.ic_action_external, true, onFeedback), 4);
+        add(settingsColumn, update, 14);
+        add(settingsColumn, iconButton(R.string.about_source, R.drawable.ic_action_external, true, onSource), 4);
+        add(settingsColumn, iconButton(R.string.about_feedback, R.drawable.ic_action_external, true, onFeedback), 4);
 
         refreshPreview();
         navigation.setOnItemSelectedListener(item -> {
@@ -366,7 +395,8 @@ public final class MainScreen {
     }
 
     private void navigateTo(int tab, boolean animate) {
-        int destination = tab == R.id.nav_files || tab == R.id.nav_plugins ? tab : R.id.nav_captions;
+        int destination = tab == R.id.nav_files || tab == R.id.nav_plugins || tab == R.id.nav_settings
+                ? tab : R.id.nav_captions;
         navigation.setSelectedItemId(destination);
         showPage(destination, animate);
     }
@@ -379,9 +409,11 @@ public final class MainScreen {
         resetPageTransition(captionsPage);
         resetPageTransition(filesPage);
         resetPageTransition(pluginsPage);
+        resetPageTransition(settingsPage);
         captionsPage.setVisibility(tab == R.id.nav_captions ? View.VISIBLE : View.GONE);
         filesPage.setVisibility(tab == R.id.nav_files ? View.VISIBLE : View.GONE);
         pluginsPage.setVisibility(tab == R.id.nav_plugins ? View.VISIBLE : View.GONE);
+        settingsPage.setVisibility(tab == R.id.nav_settings ? View.VISIBLE : View.GONE);
         if (animate && tab == R.id.nav_plugins) {
             pluginsPage.setAlpha(0f);
             pluginsPage.setTranslationX(dp(context, 24));
@@ -405,11 +437,96 @@ public final class MainScreen {
         navigateTo(R.id.nav_plugins, true);
     }
 
+    private TextView sectionHeading(int title) {
+        TextView view = text(title, 18, ON_SURFACE);
+        view.setTypeface(null, Typeface.BOLD);
+        view.setAccessibilityHeading(true);
+        return view;
+    }
+
+    private CharSequence currentLanguageLabel() {
+        String tags = AppCompatDelegate.getApplicationLocales().toLanguageTags();
+        if (tags.startsWith("zh")) return context.getString(R.string.language_zh);
+        if (tags.startsWith("en")) return context.getString(R.string.language_en);
+        return context.getString(R.string.language_system);
+    }
+
+    private void showLanguageDialog() {
+        String tags = AppCompatDelegate.getApplicationLocales().toLanguageTags();
+        int checked = tags.startsWith("zh") ? 1 : tags.startsWith("en") ? 2 : 0;
+        CharSequence[] options = {
+                context.getString(R.string.language_system),
+                context.getString(R.string.language_zh),
+                context.getString(R.string.language_en)
+        };
+        new MaterialAlertDialogBuilder(context)
+                .setTitle(R.string.language_label)
+                .setSingleChoiceItems(options, checked, (dialog, which) -> {
+                    dialog.dismiss();
+                    LocaleListCompat next = switch (which) {
+                        case 1 -> LocaleListCompat.forLanguageTags("zh");
+                        case 2 -> LocaleListCompat.forLanguageTags("en");
+                        default -> LocaleListCompat.getEmptyLocaleList();
+                    };
+                    if (!next.equals(AppCompatDelegate.getApplicationLocales())) {
+                        AppCompatDelegate.setApplicationLocales(next);
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private CharSequence audioTrackLabel(String preference) {
+        return switch (preference == null ? "auto" : preference) {
+            case "first" -> context.getString(R.string.export_track_first);
+            case "en" -> context.getString(R.string.export_track_en);
+            case "zh" -> context.getString(R.string.export_track_zh);
+            case "ja" -> context.getString(R.string.export_track_ja);
+            case "ko" -> context.getString(R.string.export_track_ko);
+            default -> context.getString(R.string.export_track_auto);
+        };
+    }
+
+    private void showAudioTrackDialog(StatusCard card) {
+        String[] values = {"auto", "first", "en", "zh", "ja", "ko"};
+        CharSequence[] labels = {
+                context.getString(R.string.export_track_auto),
+                context.getString(R.string.export_track_first),
+                context.getString(R.string.export_track_en),
+                context.getString(R.string.export_track_zh),
+                context.getString(R.string.export_track_ja),
+                context.getString(R.string.export_track_ko)
+        };
+        String current = settings.getString(CaptionSettings.AUDIO_TRACK_PREFERENCE, "auto");
+        int checked = 0;
+        for (int i = 0; i < values.length; i++) {
+            if (values[i].equals(current)) {
+                checked = i;
+                break;
+            }
+        }
+        new MaterialAlertDialogBuilder(context)
+                .setTitle(R.string.export_audio_track)
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    dialog.dismiss();
+                    String chosen = values[which];
+                    settings.edit().putString(CaptionSettings.AUDIO_TRACK_PREFERENCE, chosen).apply();
+                    card.setValue(labels[which]);
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
     public int currentSheet() {
         return currentSheet;
     }
 
     public void openSheet(int panel) {
+        if (panel == SHEET_ABOUT) {
+            closeSheet();
+            navigateTo(R.id.nav_settings);
+            return;
+        }
         if (panel == currentSheet || panel < SHEET_MODEL || panel > SHEET_INFERENCE_SETTINGS) {
             return;
         }
@@ -546,6 +663,7 @@ public final class MainScreen {
             boolean selectedNow = pack.id().equals(selected);
             MaterialCardView card = new MaterialCardView(context);
             card.setRadius(dp(context, 20));
+            card.setStrokeWidth(0);
             card.setCardElevation(0);
             card.setCardBackgroundColor(color(selectedNow
                     ? com.google.android.material.R.attr.colorSecondaryContainer
@@ -553,33 +671,59 @@ public final class MainScreen {
             LinearLayout contents = column(16);
             card.addView(contents, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT));
-            TextView name = text(0, 19, ON_SURFACE);
+
+            LinearLayout header = new LinearLayout(context);
+            header.setOrientation(LinearLayout.HORIZONTAL);
+            header.setGravity(Gravity.CENTER_VERTICAL);
+            TextView name = text(0, 18, ON_SURFACE);
             name.setText(modelName(pack));
             name.setTypeface(null, Typeface.BOLD);
             name.setAccessibilityHeading(true);
-            add(contents, name, 0);
+            header.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+
             int stateText = selectedNow ? R.string.plugin_active : option.bundled() ? R.string.plugin_bundled
                     : option.installed() ? R.string.plugin_installed : R.string.plugin_not_installed;
             int stateIcon = selectedNow ? R.drawable.ic_state_play : option.available()
                     ? R.drawable.ic_state_check : R.drawable.ic_action_download;
-            TextView state = text(stateText, 15, ON_SURFACE);
-            StatusMark.show(state, stateIcon, selectedNow ? ON_SURFACE
-                    : option.available() ? androidx.appcompat.R.attr.colorPrimary : ON_VARIANT);
-            add(contents, state, 6);
-            TextView size = text(0, 14, ON_VARIANT);
-            size.setText(context.getString(R.string.plugin_size_only, Math.round(pack.bytes() / 1048576.0)));
-            add(contents, size, 6);
-            TextView version = text(0, 14, ON_VARIANT);
-            version.setText(context.getString(R.string.plugin_version_label, pack.version()));
-            add(contents, version, 4);
-            add(contents, text(switch (pack.engine()) {
+            int badgeBg = selectedNow ? color(com.google.android.material.R.attr.colorPrimaryContainer)
+                    : option.available() ? color(com.google.android.material.R.attr.colorSecondaryContainer)
+                    : color(com.google.android.material.R.attr.colorSurfaceVariant);
+            int badgeFg = selectedNow ? color(com.google.android.material.R.attr.colorOnPrimaryContainer)
+                    : option.available() ? color(com.google.android.material.R.attr.colorOnSecondaryContainer)
+                    : color(ON_VARIANT);
+            LinearLayout.LayoutParams statusBadgeParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            statusBadgeParams.setMarginStart(dp(context, 8));
+            header.addView(badge(context.getString(stateText), stateIcon, badgeBg, badgeFg), statusBadgeParams);
+            add(contents, header, 0);
+
+            LinearLayout metaRow = new LinearLayout(context);
+            metaRow.setOrientation(LinearLayout.HORIZONTAL);
+            metaRow.setGravity(Gravity.CENTER_VERTICAL);
+            int metaBg = color(selectedNow
+                    ? com.google.android.material.R.attr.colorSurfaceContainerLowest
+                    : com.google.android.material.R.attr.colorSurfaceVariant);
+            int metaFg = color(ON_VARIANT);
+            metaRow.addView(badge(context.getString(R.string.plugin_version_badge, pack.version()),
+                    0, metaBg, metaFg));
+            LinearLayout.LayoutParams sizeParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            sizeParams.setMarginStart(dp(context, 8));
+            metaRow.addView(badge(context.getString(R.string.plugin_size_badge,
+                    Math.round(pack.bytes() / 1048576.0)), 0, metaBg, metaFg), sizeParams);
+            add(contents, metaRow, 8);
+
+            TextView detail = text(switch (pack.engine()) {
                 case "nemotron" -> R.string.plugin_nemotron_detail;
                 case "whisper" -> R.string.plugin_whisper_detail;
                 case "qwen" -> R.string.plugin_qwen_detail;
                 default -> R.string.plugin_asr_detail;
-            }, 15, ON_SURFACE), 6);
+            }, 14, ON_VARIANT);
+            detail.setLineSpacing(dp(context, 3), 1.0f);
+            add(contents, detail, 10);
+
             if ("qwen".equals(pack.engine())) {
-                add(contents, text(R.string.plugin_qwen_live_warning, 14, ON_VARIANT), 4);
+                add(contents, callout(R.string.plugin_qwen_live_warning), 10);
             }
             if (option.available()) {
                 addPluginInferenceOptions(contents, pack.engine());
@@ -588,34 +732,84 @@ public final class MainScreen {
                 MaterialButton use = iconButton(R.string.plugin_use, R.drawable.ic_state_play,
                         true, () -> onSelect.accept(pack));
                 use.setEnabled(canChange);
-                add(contents, use, 6);
+                add(contents, use, 12);
             } else if (!option.available()) {
                 add(contents, iconButton(R.string.plugin_download_zip, R.drawable.ic_action_download,
-                        true, () -> onDownloadPlugin.accept(pack)), 6);
+                        true, () -> onDownloadPlugin.accept(pack)), 12);
             }
             add(modelList, card, 12);
         }
     }
 
+    private LinearLayout badge(CharSequence text, int iconRes, int bgColor, int fgColor) {
+        LinearLayout pill = new LinearLayout(context);
+        pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        pill.setPadding(dp(context, 10), dp(context, 4), dp(context, 10), dp(context, 4));
+        pill.setBackground(Views.rounded(context, bgColor, 8));
+        if (iconRes != 0) {
+            ImageView icon = new ImageView(context);
+            icon.setImageResource(iconRes);
+            icon.setColorFilter(fgColor);
+            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(context, 14), dp(context, 14));
+            iconParams.setMarginEnd(dp(context, 4));
+            pill.addView(icon, iconParams);
+        }
+        TextView label = new TextView(context);
+        label.setText(text);
+        label.setTextSize(12);
+        label.setTextColor(fgColor);
+        label.setTypeface(null, Typeface.BOLD);
+        pill.addView(label);
+        return pill;
+    }
+
+    private LinearLayout callout(int textRes) {
+        int bg = color(com.google.android.material.R.attr.colorErrorContainer);
+        int fg = color(com.google.android.material.R.attr.colorOnErrorContainer);
+        LinearLayout box = new LinearLayout(context);
+        box.setOrientation(LinearLayout.HORIZONTAL);
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        box.setPadding(dp(context, 12), dp(context, 10), dp(context, 12), dp(context, 10));
+        box.setBackground(Views.rounded(context, bg, 12));
+        ImageView icon = new ImageView(context);
+        icon.setImageResource(R.drawable.ic_about);
+        icon.setColorFilter(fg);
+        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(context, 16), dp(context, 16));
+        iconParams.setMarginEnd(dp(context, 8));
+        box.addView(icon, iconParams);
+        TextView label = new TextView(context);
+        label.setText(textRes);
+        label.setTextSize(13);
+        label.setTextColor(fg);
+        box.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        return box;
+    }
+
     private void addPluginInferenceOptions(LinearLayout contents, String engine) {
         if ("whisper".equals(engine)) {
+            MaterialDivider divider = new MaterialDivider(context);
+            add(contents, divider, 12);
+
             boolean nnapiOn = accelerationSupported && HardwareAcceleration.enabled(context);
             MaterialSwitch tryNnapi = new MaterialSwitch(context);
             tryNnapi.setText(R.string.inference_try_nnapi);
+            tryNnapi.setTextSize(15);
             tryNnapi.setMinHeight(dp(context, 48));
             tryNnapi.setChecked(nnapiOn);
             tryNnapi.setEnabled(accelerationSupported);
-            add(contents, tryNnapi, 10);
+            add(contents, tryNnapi, 8);
             add(contents, text(accelerationSupported ? R.string.inference_nnapi_support
-                    : R.string.acceleration_detail_runtime, 14, ON_VARIANT), 2);
+                    : R.string.acceleration_detail_runtime, 13, ON_VARIANT), 2);
 
             MaterialSwitch nnapiFp16 = new MaterialSwitch(context);
             nnapiFp16.setText(R.string.inference_nnapi_fp16);
+            nnapiFp16.setTextSize(15);
             nnapiFp16.setMinHeight(dp(context, 48));
             nnapiFp16.setChecked(accelerationSupported && HardwareAcceleration.fp16Enabled(context));
             nnapiFp16.setEnabled(nnapiOn);
             add(contents, nnapiFp16, 8);
-            add(contents, text(R.string.inference_nnapi_fp16_detail, 14, ON_VARIANT), 2);
+            add(contents, text(R.string.inference_nnapi_fp16_detail, 13, ON_VARIANT), 2);
 
             if (accelerationSupported) {
                 tryNnapi.setOnCheckedChangeListener((button, checked) -> {
@@ -628,16 +822,20 @@ public final class MainScreen {
                 });
             }
         } else if ("nemotron".equals(engine)) {
+            MaterialDivider divider = new MaterialDivider(context);
+            add(contents, divider, 12);
+
             MaterialSwitch tuneNemotron = new MaterialSwitch(context);
             tuneNemotron.setText(R.string.inference_nemotron_tuning);
+            tuneNemotron.setTextSize(15);
             tuneNemotron.setMinHeight(dp(context, 48));
             tuneNemotron.setChecked(settings.getBoolean(CaptionSettings.NEMOTRON_CPU_TUNING, false));
             tuneNemotron.setOnCheckedChangeListener((button, checked) -> {
                 settings.edit().putBoolean(CaptionSettings.NEMOTRON_CPU_TUNING, checked).apply();
                 onAccelerationChanged.accept(HardwareAcceleration.enabled(context));
             });
-            add(contents, tuneNemotron, 10);
-            add(contents, text(R.string.inference_nemotron_detail, 14, ON_VARIANT), 2);
+            add(contents, tuneNemotron, 8);
+            add(contents, text(R.string.inference_nemotron_detail, 13, ON_VARIANT), 2);
         }
     }
 

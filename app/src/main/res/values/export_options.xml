@@ -5,4 +5,12 @@
     <string name="export_pause_disabled">按停顿分段：关</string>
     <string name="export_pause_description">导出时，应用会参考语音中的停顿来划分字幕，保留识别出的文字。</string>
     <string name="export_applies_next">已有任务会沿用原设置。</string>
+    <string name="export_audio_track">音轨选择</string>
+    <string name="export_audio_track_description">优先选择匹配所选识别插件语言的音轨；未标注语言或未匹配到时，自动使用第一条音轨。多语言模型还会参考音轨语言标签来提升识别准确率。</string>
+    <string name="export_track_auto">自动（匹配插件语言，默认首条）</string>
+    <string name="export_track_first">始终使用第一条音轨</string>
+    <string name="export_track_en">优先英语音轨</string>
+    <string name="export_track_zh">优先中文音轨</string>
+    <string name="export_track_ja">优先日语音轨</string>
+    <string name="export_track_ko">优先韩语音轨</string>
 </resources>

@@ -1,8 +1,8 @@
 <div align="center">
 
-# TonSentence
+# TS Captions
 
-**Android 端离线实时字幕 & 视频字幕生成应用**
+**TonSentence Captions — Android 离线实时字幕与 SRT 字幕生成**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/wyzhn42/TonSentence-Subtitle?color=6750A4)](https://github.com/wyzhn42/TonSentence-Subtitle/releases/latest)

@@ -7,10 +7,12 @@ from playwright.sync_api import sync_playwright
 
 STRINGS = {
     "en": {
-        "subtitle": "Live Captions & SRT Export for Android",
+        "title": "TS Captions",
+        "subtitle": "Offline Captions & Subtitles for Android",
         "tab_captions": "Live captions",
         "tab_files": "Transcribe files",
         "tab_plugins": "Plugins",
+        "tab_settings": "Settings",
         "heading": "Live captions",
         "status_off": "Captions off",
         "start": "Start live captions",
@@ -24,10 +26,12 @@ STRINGS = {
         "acceleration_value": "Not applicable",
     },
     "zh": {
-        "subtitle": "Android 实时字幕与 SRT 导出",
+        "title": "TS Captions",
+        "subtitle": "Android 离线实时字幕与 SRT 导出",
         "tab_captions": "实时字幕",
         "tab_files": "字幕识别",
         "tab_plugins": "插件",
+        "tab_settings": "设置",
         "heading": "实时字幕",
         "status_off": "字幕已关闭",
         "start": "开始实时字幕",
@@ -231,15 +235,12 @@ HTML_TEMPLATE = """<!doctype html>
 </style>
 </head>
 <body>
-  <div class="hero-title">TonSentence</div>
+  <div class="hero-title">{title}</div>
   <div class="hero-sub">{subtitle}</div>
 
   <div class="tablet">
     <div class="topbar">
-      <div class="app-name">TonSentence</div>
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1D1B20" stroke-width="2">
-        <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><circle cx="12" cy="8" r="1" fill="#1D1B20" stroke="none"/>
-      </svg>
+      <div class="app-name">{title}</div>
     </div>
     <div class="body-row">
       <div class="rail">
@@ -260,6 +261,12 @@ HTML_TEMPLATE = """<!doctype html>
             <svg width="22" height="22" viewBox="0 0 24 24" fill="#49454F"><path d="M4 4h6v6H4V4zm10 0h6v6h-6V4zM4 14h6v6H4v-6zm10 3a3 3 0 1 1 6 0 3 3 0 0 1-6 0z"/></svg>
           </div>
           <div class="rail-label">{tab_plugins}</div>
+        </div>
+        <div class="rail-item">
+          <div class="rail-pill">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="#49454F"><path d="M19.14 12.94a7.43 7.43 0 0 0 .05-.94 7.43 7.43 0 0 0-.05-.94l2.03-1.58a.5.5 0 0 0 .12-.64l-1.92-3.32a.5.5 0 0 0-.61-.22l-2.39.96a7.1 7.1 0 0 0-1.63-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.48.48 0 0 0-.48.41l-.36 2.54c-.58.23-1.13.55-1.63.94l-2.39-.96a.5.5 0 0 0-.61.22L2.71 8.84a.5.5 0 0 0 .12.64l2.03 1.58a7.43 7.43 0 0 0-.05.94c0 .32.02.63.05.94l-2.03 1.58a.5.5 0 0 0-.12.64l1.92 3.32a.5.5 0 0 0 .61.22l2.39-.96c.5.39 1.05.71 1.63.94l.36 2.54c.05.24.25.41.48.41h3.84c.24 0 .44-.17.48-.41l.36-2.54c.58-.23 1.13-.55 1.63-.94l2.39.96c.22.09.47 0 .61-.22l1.92-3.32a.5.5 0 0 0-.12-.64l-2.03-1.58zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>
+          </div>
+          <div class="rail-label">{tab_settings}</div>
         </div>
       </div>
 

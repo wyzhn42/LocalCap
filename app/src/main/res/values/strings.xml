@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">TonSentence 字幕识别</string>
+    <string name="app_name">TS Captions</string>
     <string name="tab_captions">实时字幕</string>
     <string name="tab_models">模型</string>
     <string name="tab_settings">设置</string>
@@ -92,9 +92,18 @@
     <plurals name="file_count">
         <item quantity="other">已选 %d 个文件</item>
     </plurals>
-    <string name="app_title" translatable="false">TonSentence</string>
+    <string name="app_title" translatable="false">TS Captions</string>
     <string name="about">关于</string>
     <string name="file_source">输入文件</string>
     <string name="file_choose_source">选择文件或文件夹</string>
     <string name="overlay_controls">调整字幕显示</string>
+    <string name="language_label">应用语言</string>
+    <string name="language_system">跟随系统</string>
+    <string name="language_zh" translatable="false">简体中文</string>
+    <string name="language_en" translatable="false">English</string>
+    <string name="settings_general">通用</string>
+    <string name="settings_captions_export">字幕与导出</string>
+    <string name="settings_diagnostics">诊断</string>
+    <string name="plugin_size_badge" translatable="false">%1$d MB</string>
+    <string name="plugin_version_badge" translatable="false">v%1$s</string>
 </resources>

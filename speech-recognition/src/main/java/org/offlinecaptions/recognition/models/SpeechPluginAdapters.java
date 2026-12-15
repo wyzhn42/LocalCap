@@ -29,8 +29,8 @@ public final class SpeechPluginAdapters {
     }
 
     public static TimedSpeechRecognizer open(Path verifiedAssets, ModelPack pack, int sampleRate) {
-        return open(verifiedAssets, pack, sampleRate,
-                Math.min(2, Runtime.getRuntime().availableProcessors()));
+        int cores = Runtime.getRuntime().availableProcessors();
+        return open(verifiedAssets, pack, sampleRate, Math.min(4, Math.max(2, cores / 2)));
     }
 
     public static TimedSpeechRecognizer open(Path verifiedAssets, ModelPack pack, int sampleRate, int threads) {

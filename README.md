@@ -1,8 +1,8 @@
 <div align="center">
 
-# TonSentence
+# TS Captions
 
-**An Offline Live Captions & Video Subtitle Generator for Android.**
+**TonSentence Captions — Offline Captions & Subtitles for Android**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/wyzhn42/TonSentence-Subtitle?color=6750A4)](https://github.com/wyzhn42/TonSentence-Subtitle/releases/latest)

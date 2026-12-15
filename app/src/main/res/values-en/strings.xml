@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">TonSentence Subtitle</string>
+    <string name="app_name">TS Captions</string>
     <string name="tab_captions">Live captions</string>
     <string name="tab_models">Models</string>
     <string name="tab_settings">Settings</string>
@@ -92,4 +92,9 @@
     <string name="file_source">Input files</string>
     <string name="file_choose_source">Choose files or a folder</string>
     <string name="overlay_controls">Adjust caption display</string>
+    <string name="language_label">App language</string>
+    <string name="language_system">Follow system</string>
+    <string name="settings_general">General</string>
+    <string name="settings_captions_export">Captions &amp; export</string>
+    <string name="settings_diagnostics">Diagnostics</string>
 </resources>

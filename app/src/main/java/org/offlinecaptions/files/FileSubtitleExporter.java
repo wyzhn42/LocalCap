@@ -62,14 +62,22 @@ final class FileSubtitleExporter {
     String export(Uri media, String name, TimedSpeechRecognizer recognizer,
                   ExportCheckpoint checkpoint, boolean pauseBased, String modelName, LongConsumer progress)
             throws IOException, InterruptedException {
+        return export(media, name, recognizer, checkpoint, pauseBased, modelName, -1, null, progress);
+    }
+
+    String export(Uri media, String name, TimedSpeechRecognizer recognizer,
+                  ExportCheckpoint checkpoint, boolean pauseBased, String modelName,
+                  int trackIndex, String languageHint, LongConsumer progress)
+            throws IOException, InterruptedException {
         checkpoint.restorePrefix();
         if (!checkpoint.decoded) {
             recognizer.beginFile();
+            recognizer.setLanguageHint(languageHint);
             try (var output = Files.newBufferedWriter(checkpoint.srt, StandardOpenOption.APPEND)) {
                 SrtWriter writer = new SrtWriter(output, checkpoint.cues, checkpoint.lastEndMs);
                 Timeline audio = new Timeline(recognizer, writer, output, checkpoint, pauseBased, progress);
                 try {
-                    FileAudioDecoder.read(context, media, checkpoint.nextUs, audio::accept);
+                    FileAudioDecoder.read(context, media, checkpoint.nextUs, trackIndex, audio::accept);
                     if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
                     audio.finishRun();
                     audio.save(true);

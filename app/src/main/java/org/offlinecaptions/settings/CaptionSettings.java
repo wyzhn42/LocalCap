@@ -8,6 +8,7 @@ public final class CaptionSettings {
     public static final String PAUSE_BASED_EXPORT = "pause_based_export";
     public static final String NEMOTRON_CPU_TUNING = "nemotron_live_cpu_tuning";
     public static final String SHOW_STOP = "overlay_show_stop";
+    public static final String AUDIO_TRACK_PREFERENCE = "file_audio_track_preference";
 
     public enum IntSetting {
         FONT_SIZE("font_size", 12, 34, 22),

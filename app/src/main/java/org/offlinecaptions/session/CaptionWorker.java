@@ -56,7 +56,8 @@ public final class CaptionWorker implements Runnable {
         Failure failure = Failure.MODEL;
         boolean tryNnapi = SpeechPluginAdapters.supportsNnapi(pack.engine()) && HardwareAcceleration.enabled(context);
         boolean nnapiFp16 = tryNnapi && HardwareAcceleration.fp16Enabled(context);
-        int threads = Math.min(2, Runtime.getRuntime().availableProcessors());
+        int cores = Runtime.getRuntime().availableProcessors();
+        int threads = Math.min(4, Math.max(2, cores / 2));
         boolean tuneNemotron = "nemotron".equals(pack.engine()) && CaptionSettings.preferences(context)
                 .getBoolean(CaptionSettings.NEMOTRON_CPU_TUNING, false);
         Path tuningCache = tuneNemotron ? context.getCacheDir().toPath() : null;

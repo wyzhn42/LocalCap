@@ -34,7 +34,7 @@ tools_dir="$sdk_dir/build-tools/$build_tools_version"
 
 badging=$("$tools_dir/aapt2" dump badging "$unsigned_apk")
 package=$(sed -n '/^package: /p' <<< "$badging")
-if [[ "$package" != *"name='org.offlinecaptions'"* ||
+if [[ "$package" != *"name='com.wz.tscaptions'"* ||
       "$package" != *"versionName='${tag#v}'"* ]]; then
     echo "Unexpected APK package or version for $tag: $package" >&2
     exit 2

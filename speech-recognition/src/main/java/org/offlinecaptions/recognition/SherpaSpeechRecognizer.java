@@ -48,6 +48,7 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
     private boolean nnapiRequested;
     private boolean usedNnapi;
     private boolean unverifiedRun;
+    private volatile String languageHint;
     private volatile String executionDevice = EXECUTION_DEVICE;
     private final MultilingualSegment multilingual;
     private final int sampleRate;
@@ -242,6 +243,11 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
         cachedPartial = null;
     }
 
+    @Override
+    public void setLanguageHint(String language) {
+        this.languageHint = language;
+    }
+
     private TimedText completeMultilingual() {
         try {
             MultilingualSegment.Speech speech = multilingual.speech();
@@ -250,8 +256,11 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
             }
             OfflineStream stream = finalizer.createStream();
             try {
-                // Leave language unset: Sherpa's Qwen backend identifies each segment automatically.
-                stream.acceptWaveform(speech.audio(), sampleRate);
+                String hint = languageHint;
+                if (hint != null && !hint.isEmpty()) {
+                    stream.setOption("language", hint);
+                }
+                stream.acceptWaveform(withTrailingSilence(speech.audio(), sampleRate), sampleRate);
                 finalizer.decode(stream);
                 String text = finalizer.getResult(stream).getText().trim();
                 return new TimedText(usefulMultilingualText(text) ? text : "",
@@ -272,7 +281,7 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
     }
 
     private String refine(String partial) {
-        if (finalizer == null || samplesWritten < sampleRate * 4 / 5 || squareSum / samplesWritten < MIN_MEAN_SQUARE
+        if (finalizer == null || samplesWritten < sampleRate / 2 || squareSum / samplesWritten < MIN_MEAN_SQUARE
                 || Thread.currentThread().isInterrupted()) {
             return partial;
         }
@@ -314,12 +323,18 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
     private String whisperText(float[] audio) {
         OfflineStream stream = finalizer.createStream();
         try {
-            stream.acceptWaveform(audio, sampleRate);
+            stream.acceptWaveform(withTrailingSilence(audio, sampleRate), sampleRate);
             finalizer.decode(stream);
             return finalizer.getResult(stream).getText().trim();
         } finally {
             stream.release();
         }
+    }
+
+    private static float[] withTrailingSilence(float[] audio, int sampleRate) {
+        int pad = sampleRate / 4; // 250ms trailing silence prevents final-syllable clipping.
+        float[] padded = Arrays.copyOf(audio, audio.length + pad);
+        return padded;
     }
 
     static boolean usefulRefinement(String text) {
@@ -369,6 +384,7 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
     public void beginFile() {
         usedNnapi = false;
         unverifiedRun = false;
+        languageHint = null;
         reset();
     }
 
@@ -398,8 +414,8 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
         config.setModelConfig(model);
         config.setEnableEndpoint(true);
         config.setEndpointConfig(new EndpointConfig(
-                new EndpointRule(false, 2.4f, 0),
-                new EndpointRule(true, 1.25f, 0),
+                new EndpointRule(false, 2.0f, 0),
+                new EndpointRule(true, 0.85f, 0),
                 new EndpointRule(false, 0, MAX_SECONDS)));
         return config;
     }
@@ -446,6 +462,7 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
     }
 
     private static int availableThreads() {
-        return Math.min(2, Runtime.getRuntime().availableProcessors());
+        int cores = Runtime.getRuntime().availableProcessors();
+        return Math.min(4, Math.max(2, cores / 2));
     }
 }
