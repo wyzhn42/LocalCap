@@ -52,11 +52,8 @@ public final class MainScreen {
                               Runnable generate, Runnable cancel, Runnable stopLive, Runnable discard) {}
 
     public static final int SHEET_MODEL = 1;
-    public static final int SHEET_OVERLAY = 2;
     public static final int SHEET_ABOUT = 3;
-    public static final int SHEET_EXPORT_OPTIONS = 4;
     public static final int SHEET_INFERENCE_SETTINGS = 5;
-    public static final int SHEET_AI_CORRECTION = 6;
 
     private final Context context;
     private final SharedPreferences settings;
@@ -69,18 +66,15 @@ public final class MainScreen {
     private final PluginsPage pluginsPage;
     private final ScrollView settingsPage;
     private final SettingsPage settingsContent;
-    private final OverlayStyleSheet overlayContent;
-    private final AiCorrectionSheet aiCorrectionContent;
-    private final LinearLayout exportOptions;
     private final LinearLayout inferenceSettings;
     private final TextView status;
     private final MaterialButton actionButton;
     private final StatusCard currentModel;
+    private final StatusCard liveSettingsCard;
     private final DashboardMetricCard resourceUsage;
     private final DashboardMetricCard acceleration;
     private final MaterialButton fileProgress;
     private final TextView accelerationExplanation;
-    private final TextView exportAppliesNext;
     private CharSequence selectedModelValue = "";
     private CharSequence activeModelValue = "";
     private BottomSheetDialog sheet;
@@ -145,8 +139,9 @@ public final class MainScreen {
         add(captions, actionButton, 16);
         fileProgress = button(context, R.string.file_view, true, () -> navigateTo(R.id.nav_files));
         add(captions, fileProgress, 8);
-        add(captions, new StatusCard(context, R.string.appearance_label,
-                R.drawable.ic_action_style, () -> openSheet(SHEET_OVERLAY)), 12);
+        liveSettingsCard = new StatusCard(context, R.string.live_settings_entry,
+                R.drawable.ic_action_style, this::openLiveSettings);
+        add(captions, liveSettingsCard, 12);
 
         TextView dashboardHeading = text(context, R.string.dashboard_heading, 18, ON_SURFACE);
         dashboardHeading.setTypeface(null, Typeface.BOLD);
@@ -184,30 +179,9 @@ public final class MainScreen {
                 true, this::openModels), 12);
 
         fileSubtitles = new FileSubtitlePage(context, fileActions, this::openModels,
-                () -> openSheet(SHEET_EXPORT_OPTIONS));
+                this::openFileSettings);
         boolean pauseBased = settings.getBoolean(CaptionSettings.PAUSE_BASED_EXPORT, false);
         fileSubtitles.setPauseBased(pauseBased);
-        exportOptions = column(context, 24);
-        add(exportOptions, heading(context, R.string.export_options), 0);
-        MaterialSwitch pauseSwitch = new MaterialSwitch(context);
-        pauseSwitch.setText(R.string.export_pause_based);
-        pauseSwitch.setMinHeight(dp(context, 48));
-        pauseSwitch.setChecked(pauseBased);
-        add(exportOptions, pauseSwitch, 16);
-        add(exportOptions, text(context, R.string.export_pause_description, 16, ON_SURFACE), 8);
-        exportAppliesNext = text(context, R.string.export_applies_next, 15, ON_VARIANT);
-        exportAppliesNext.setVisibility(View.GONE);
-        add(exportOptions, exportAppliesNext, 8);
-        pauseSwitch.setOnCheckedChangeListener((button, checked) -> {
-            settings.edit().putBoolean(CaptionSettings.PAUSE_BASED_EXPORT, checked).apply();
-            fileSubtitles.setPauseBased(checked);
-        });
-        StatusCard audioTrackCard = new StatusCard(context, R.string.export_audio_track,
-                R.drawable.ic_tab_captions, null);
-        audioTrackCard.setValue(audioTrackLabel(settings.getString(CaptionSettings.AUDIO_TRACK_PREFERENCE, "auto")));
-        audioTrackCard.setOnClickListener(view -> showAudioTrackDialog(audioTrackCard));
-        add(exportOptions, audioTrackCard, 16);
-        add(exportOptions, text(context, R.string.export_audio_track_description, 14, ON_VARIANT), 6);
 
         filesPage = column(context, 0);
         filesPage.addView(scrollContent(fileSubtitles, true), new LinearLayout.LayoutParams(
@@ -222,18 +196,12 @@ public final class MainScreen {
                 accelerationSupported, onAccelerationChanged);
         pluginsScroll = page(pages, pluginsPage);
 
-        overlayContent = new OverlayStyleSheet(context, settings);
-
-        SettingsPage[] settingsRef = new SettingsPage[1];
-        aiCorrectionContent = new AiCorrectionSheet(context, settings, () -> {
-            if (settingsRef[0] != null) settingsRef[0].refreshAiSummary();
-        });
-        settingsContent = new SettingsPage(context, settings, version, edition,
-                () -> openSheet(SHEET_OVERLAY), () -> openSheet(SHEET_EXPORT_OPTIONS),
-                () -> openSheet(SHEET_AI_CORRECTION),
+        OverlayStyleSheet overlayContent = new OverlayStyleSheet(context, settings, this::refreshSettingsSummaries);
+        settingsContent = new SettingsPage(context, settings, version, edition, overlayContent,
+                fileSubtitles::setPauseBased, this::refreshSettingsSummaries,
                 onExportDiagnostics, onUpdate, onSource, onFeedback);
-        settingsRef[0] = settingsContent;
         settingsPage = page(pages, settingsContent);
+        refreshSettingsSummaries();
 
         navigation.setOnItemSelectedListener(item -> {
             showPage(item.getItemId());
@@ -297,45 +265,38 @@ public final class MainScreen {
         navigateTo(R.id.nav_plugins, true);
     }
 
-    private CharSequence audioTrackLabel(String preference) {
-        return switch (preference == null ? "auto" : preference) {
-            case "first" -> context.getString(R.string.export_track_first);
-            case "en" -> context.getString(R.string.export_track_en);
-            case "zh" -> context.getString(R.string.export_track_zh);
-            case "ja" -> context.getString(R.string.export_track_ja);
-            case "ko" -> context.getString(R.string.export_track_ko);
-            default -> context.getString(R.string.export_track_auto);
-        };
+    private void openLiveSettings() {
+        openSettingsSection(settingsContent.liveSection());
     }
 
-    private void showAudioTrackDialog(StatusCard card) {
-        String[] values = {"auto", "first", "en", "zh", "ja", "ko"};
-        CharSequence[] labels = {
-                context.getString(R.string.export_track_auto),
-                context.getString(R.string.export_track_first),
-                context.getString(R.string.export_track_en),
-                context.getString(R.string.export_track_zh),
-                context.getString(R.string.export_track_ja),
-                context.getString(R.string.export_track_ko)
-        };
-        String current = settings.getString(CaptionSettings.AUDIO_TRACK_PREFERENCE, "auto");
-        int checked = 0;
-        for (int i = 0; i < values.length; i++) {
-            if (values[i].equals(current)) {
-                checked = i;
-                break;
-            }
-        }
-        new MaterialAlertDialogBuilder(context)
-                .setTitle(R.string.export_audio_track)
-                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
-                    dialog.dismiss();
-                    String chosen = values[which];
-                    settings.edit().putString(CaptionSettings.AUDIO_TRACK_PREFERENCE, chosen).apply();
-                    card.setValue(labels[which]);
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+    private void openFileSettings() {
+        openSettingsSection(settingsContent.fileSection());
+    }
+
+    private void openSettingsSection(View section) {
+        closeSheet();
+        navigateTo(R.id.nav_settings);
+        settingsPage.post(() -> settingsPage.smoothScrollTo(0, Math.max(0, section.getTop() - dp(context, 16))));
+    }
+
+    private void refreshSettingsSummaries() {
+        CaptionSettings.Appearance appearance = CaptionSettings.appearance(settings);
+        String mode = settings.getString(CaptionSettings.AI_CORRECTION_MODE, "online");
+        boolean local = "local".equals(mode);
+        boolean liveLlm = !local && settings.getBoolean(CaptionSettings.AI_LIVE_CORRECTION, false);
+        CharSequence liveLlmText = liveLlm
+                ? AiCorrectionSheet.modeLabel(context, mode)
+                : context.getString(R.string.state_off);
+        liveSettingsCard.setValue(context.getString(R.string.live_settings_summary,
+                appearance.fontSize(), appearance.opacityPercent(), liveLlmText));
+
+        CharSequence track = SettingsPage.audioTrackLabel(context,
+                settings.getString(CaptionSettings.AUDIO_TRACK_PREFERENCE, "auto"));
+        boolean fileLlm = settings.getBoolean(CaptionSettings.AI_FILE_CORRECTION, false);
+        CharSequence fileLlmText = fileLlm
+                ? AiCorrectionSheet.modeLabel(context, mode)
+                : context.getString(R.string.state_off);
+        fileSubtitles.setSettingsSummary(context.getString(R.string.file_settings_summary, track, fileLlmText));
     }
 
     public int currentSheet() {
@@ -348,7 +309,7 @@ public final class MainScreen {
             navigateTo(R.id.nav_settings);
             return;
         }
-        if (panel == currentSheet || panel < SHEET_MODEL || panel > SHEET_AI_CORRECTION) {
+        if (panel == currentSheet || (panel != SHEET_MODEL && panel != SHEET_INFERENCE_SETTINGS)) {
             return;
         }
         if (panel == SHEET_MODEL) {
@@ -356,12 +317,7 @@ public final class MainScreen {
             return;
         }
         closeSheet();
-        View content = switch (panel) {
-            case SHEET_OVERLAY -> overlayContent;
-            case SHEET_EXPORT_OPTIONS -> exportOptions;
-            case SHEET_AI_CORRECTION -> aiCorrectionContent;
-            default -> inferenceSettings;
-        };
+        View content = inferenceSettings;
         if (content.getParent() instanceof ViewGroup parent) {
             parent.removeView(content);
         }
@@ -441,14 +397,13 @@ public final class MainScreen {
     public void renderFiles(List<String> inputs, String source, String destination, FileSubtitleService.State batch,
                             boolean canGenerate, boolean liveRunning, int scanMessage,
                             ModelPack selected, CharSequence modelStatusText) {
-        exportAppliesNext.setVisibility(batch.active() || batch.resumable() ? View.VISIBLE : View.GONE);
+        settingsContent.setExportAppliesNextVisible(batch.active() || batch.resumable());
         fileSubtitles.render(inputs, source, destination, batch, canGenerate, liveRunning, scanMessage,
                 modelValue(selected, modelStatusText));
     }
 
     private CharSequence modelValue(ModelPack selected, CharSequence extra) {
-        CharSequence name = selected == null ? context.getText(R.string.model_add) : PluginsPage.modelName(context, selected);
-        return TextUtils.isEmpty(extra) ? name : context.getString(R.string.label_and_value, name, extra);
+        return selected == null ? context.getText(R.string.model_add) : PluginsPage.modelName(context, selected);
     }
 
     public void renderModels(List<ModelLibrary.Option> options, ModelPack selected, boolean canChange,

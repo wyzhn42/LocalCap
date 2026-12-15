@@ -32,31 +32,31 @@ import org.offlinecaptions.ui.Views.CenteredFrame;
 @SuppressLint("ViewConstructor") // Built programmatically with SharedPreferences.
 final class OverlayStyleSheet extends LinearLayout {
     private final SharedPreferences settings;
+    private final Runnable onChanged;
     private final CenteredFrame previewFrame;
     private final LinearLayout previewBox;
     private final TextView preview;
     private final Button previewStop;
 
-    OverlayStyleSheet(Context context, SharedPreferences settings) {
+    OverlayStyleSheet(Context context, SharedPreferences settings, Runnable onChanged) {
         super(context);
         this.settings = settings;
+        this.onChanged = onChanged;
         setOrientation(VERTICAL);
-        int padding = dp(context, 24);
-        setPadding(padding, padding, padding, padding);
-
-        add(this, heading(context, R.string.appearance_label), 0);
 
         MaterialSwitch showStop = new MaterialSwitch(context);
         showStop.setId(R.id.show_stop_switch);
         showStop.setText(R.string.show_stop);
+        showStop.setTextSize(15);
         showStop.setMinHeight(dp(context, 48));
         showStop.setChecked(CaptionSettings.appearance(settings).showStopButton());
         showStop.setOnCheckedChangeListener((button, checked) -> {
             settings.edit().putBoolean(CaptionSettings.SHOW_STOP, checked).apply();
             refreshPreview();
+            if (onChanged != null) onChanged.run();
         });
 
-        add(this, text(context, R.string.preview_label, 13, ON_VARIANT), 12);
+        add(this, text(context, R.string.preview_label, 13, ON_VARIANT), 0);
         previewFrame = new CenteredFrame(context, Integer.MAX_VALUE);
         previewFrame.setPadding(dp(context, 4), dp(context, 10), dp(context, 4), dp(context, 10));
         previewFrame.setBackground(Views.rounded(context,
@@ -128,6 +128,7 @@ final class OverlayStyleSheet extends LinearLayout {
             if (fromUser) {
                 settings.edit().putInt(setting.key, (int) progress).apply();
                 refreshPreview();
+                if (onChanged != null) onChanged.run();
             }
         });
         add(this, slider, 0);

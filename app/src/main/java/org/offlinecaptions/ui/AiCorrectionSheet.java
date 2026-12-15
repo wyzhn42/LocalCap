@@ -37,7 +37,6 @@ import java.util.concurrent.Executors;
 final class AiCorrectionSheet extends LinearLayout {
     private final SharedPreferences settings;
     private final Runnable onChanged;
-    private final MaterialSwitch liveSwitch;
     private final LinearLayout onlineSection;
     private final TextView localHint;
     private final TextView probeStatus;
@@ -49,36 +48,25 @@ final class AiCorrectionSheet extends LinearLayout {
         this.settings = settings;
         this.onChanged = onChanged;
         setOrientation(VERTICAL);
-        int padding = dp(context, 24);
-        setPadding(padding, padding, padding, padding);
 
-        add(this, heading(context, R.string.ai_correction_title), 0);
-
-        liveSwitch = new MaterialSwitch(context);
-        liveSwitch.setText(R.string.ai_live_correction);
-        liveSwitch.setMinHeight(dp(context, 48));
-        liveSwitch.setChecked(settings.getBoolean(CaptionSettings.AI_LIVE_CORRECTION, false));
-        liveSwitch.setOnCheckedChangeListener((btn, checked) -> {
-            settings.edit().putBoolean(CaptionSettings.AI_LIVE_CORRECTION, checked).apply();
-            onChanged.run();
-        });
-        add(this, liveSwitch, 12);
-        add(this, text(context, R.string.ai_live_correction_detail, 13, ON_VARIANT), 2);
-
-        MaterialSwitch fileSwitch = new MaterialSwitch(context);
-        fileSwitch.setText(R.string.ai_file_correction);
-        fileSwitch.setMinHeight(dp(context, 48));
-        fileSwitch.setChecked(settings.getBoolean(CaptionSettings.AI_FILE_CORRECTION, false));
-        fileSwitch.setOnCheckedChangeListener((btn, checked) -> {
-            settings.edit().putBoolean(CaptionSettings.AI_FILE_CORRECTION, checked).apply();
-            onChanged.run();
-        });
-        add(this, fileSwitch, 12);
-        add(this, text(context, R.string.ai_file_correction_detail, 13, ON_VARIANT), 2);
-
-        StatusCard modeCard = new StatusCard(context, R.string.ai_correction_mode, R.drawable.ic_tab_plugins, null);
-        modeCard.setValue(modeLabel(context, settings.getString(CaptionSettings.AI_CORRECTION_MODE, "online")));
-        add(this, modeCard, 12);
+        LinearLayout modeRow = new LinearLayout(context);
+        modeRow.setOrientation(HORIZONTAL);
+        modeRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        modeRow.setMinimumHeight(dp(context, 48));
+        TextView modeTitle = text(context, R.string.ai_correction_mode, 15, ON_SURFACE);
+        modeRow.addView(modeTitle, new LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        TextView modeValue = text(context, 0, 14, ON_VARIANT);
+        modeValue.setText(modeLabel(context, settings.getString(CaptionSettings.AI_CORRECTION_MODE, "online")));
+        modeRow.addView(modeValue);
+        android.widget.ImageView chevron = new android.widget.ImageView(context);
+        chevron.setImageResource(R.drawable.ic_chevron);
+        chevron.setColorFilter(Views.color(context, ON_VARIANT));
+        LayoutParams chevParams = new LayoutParams(dp(context, 18), dp(context, 18));
+        chevParams.setMarginStart(dp(context, 4));
+        modeRow.addView(chevron, chevParams);
+        modeRow.setClickable(true);
+        modeRow.setFocusable(true);
+        add(this, modeRow, 0);
 
         onlineSection = new LinearLayout(context);
         onlineSection.setOrientation(VERTICAL);
@@ -122,12 +110,12 @@ final class AiCorrectionSheet extends LinearLayout {
         });
         add(onlineSection, probeBtn, 10);
         add(onlineSection, probeStatus, 6);
-        add(this, onlineSection, 8);
+        add(this, onlineSection, 4);
 
         localHint = text(context, R.string.ai_local_hint, 13, ON_VARIANT);
-        add(this, localHint, 10);
+        add(this, localHint, 8);
 
-        modeCard.setOnClickListener(v -> {
+        modeRow.setOnClickListener(v -> {
             String[] values = {"online", "local"};
             CharSequence[] labels = {
                     context.getString(R.string.ai_mode_online),
@@ -139,7 +127,7 @@ final class AiCorrectionSheet extends LinearLayout {
                     .setSingleChoiceItems(labels, checked, (d, which) -> {
                         d.dismiss();
                         settings.edit().putString(CaptionSettings.AI_CORRECTION_MODE, values[which]).apply();
-                        modeCard.setValue(labels[which]);
+                        modeValue.setText(labels[which]);
                         refreshModeVisibility();
                         onChanged.run();
                     })
@@ -153,7 +141,6 @@ final class AiCorrectionSheet extends LinearLayout {
         boolean local = "local".equals(settings.getString(CaptionSettings.AI_CORRECTION_MODE, "online"));
         onlineSection.setVisibility(local ? View.GONE : View.VISIBLE);
         localHint.setVisibility(local ? View.VISIBLE : View.GONE);
-        liveSwitch.setEnabled(!local);
     }
 
     private TextInputEditText field(LinearLayout parent, int labelRes, int hintRes, String prefKey, int inputType) {
@@ -185,24 +172,7 @@ final class AiCorrectionSheet extends LinearLayout {
         return e == null ? "" : e.toString().trim();
     }
 
-    static CharSequence summary(Context context, SharedPreferences prefs) {
-        String mode = prefs.getString(CaptionSettings.AI_CORRECTION_MODE, "online");
-        boolean local = "local".equals(mode);
-        boolean live = !local && prefs.getBoolean(CaptionSettings.AI_LIVE_CORRECTION, false);
-        boolean file = prefs.getBoolean(CaptionSettings.AI_FILE_CORRECTION, false);
-        if (!live && !file) {
-            return context.getString(R.string.ai_correction_off);
-        }
-        StringBuilder scope = new StringBuilder();
-        if (live) scope.append(context.getString(R.string.ai_summary_live));
-        if (file) {
-            if (scope.length() > 0) scope.append(" + ");
-            scope.append(context.getString(R.string.ai_summary_file));
-        }
-        return scope + " (" + modeLabel(context, mode) + ")";
-    }
-
-    private static CharSequence modeLabel(Context context, String mode) {
+    static CharSequence modeLabel(Context context, String mode) {
         return context.getString("local".equals(mode) ? R.string.ai_mode_local : R.string.ai_mode_online);
     }
 }

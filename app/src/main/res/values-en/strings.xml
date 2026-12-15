@@ -112,9 +112,18 @@
     <string name="ai_api_probe_ok">Connected: %1$s</string>
     <string name="ai_api_probe_fail">Probe failed: %1$s</string>
     <string name="ai_live_correction">Use LLM in live captions</string>
-    <string name="ai_live_correction_detail">Refines finalized sentences asynchronously in the background (Online API only) without delaying the &lt;200ms live draft.</string>
+    <string name="ai_live_correction_detail">Asynchronously refines completed sentences (Online API only).</string>
     <string name="ai_file_correction">Use LLM in video subtitle generation</string>
     <string name="ai_file_correction_detail">Refines punctuation, typos, and context consistency in batches during SRT export.</string>
+    <string name="settings_live_captions">Live captions</string>
+    <string name="settings_video_subtitles">Video subtitle generation</string>
+    <string name="settings_llm_config">LLM correction engine</string>
+    <string name="live_settings_entry">Live caption settings</string>
+    <string name="file_settings_entry">Subtitle generation settings</string>
+    <string name="live_settings_summary" translatable="false">%1$dsp, %2$d%%, LLM %3$s</string>
+    <string name="file_settings_summary">Track %1$s, LLM %2$s</string>
+    <string name="state_on">On</string>
+    <string name="state_off">Off</string>
     <string name="ai_summary_live">Live</string>
     <string name="ai_summary_file">Video SRT</string>
     <string name="ai_local_hint">Local mode uses the Qwen3 0.6B plugin (Q4_K_M, ~378 MB) for sequential video/file SRT generation without competing for live ASR memory.</string>

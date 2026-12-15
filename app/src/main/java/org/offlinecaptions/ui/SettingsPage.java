@@ -4,7 +4,6 @@ import static org.offlinecaptions.ui.Views.ON_SURFACE;
 import static org.offlinecaptions.ui.Views.ON_VARIANT;
 import static org.offlinecaptions.ui.Views.add;
 import static org.offlinecaptions.ui.Views.color;
-import static org.offlinecaptions.ui.Views.column;
 import static org.offlinecaptions.ui.Views.dp;
 import static org.offlinecaptions.ui.Views.heading;
 import static org.offlinecaptions.ui.Views.iconButton;
@@ -15,6 +14,10 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Typeface;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -24,19 +27,28 @@ import androidx.core.os.LocaleListCompat;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.divider.MaterialDivider;
 import com.google.android.material.materialswitch.MaterialSwitch;
 
 import org.offlinecaptions.R;
 import org.offlinecaptions.session.InferenceDiagnostics;
+import org.offlinecaptions.settings.CaptionSettings;
+
+import java.util.function.Consumer;
 
 @SuppressLint("ViewConstructor") // Built programmatically with navigation and action callbacks.
 final class SettingsPage extends LinearLayout {
-    private final StatusCard aiCorrectionCard;
+    private final View liveSection;
+    private final View fileSection;
+    private final View llmSection;
+    private final MaterialSwitch liveLlmSwitch;
+    private final TextView exportAppliesNext;
     private final SharedPreferences settings;
 
     SettingsPage(Context context, SharedPreferences settings, String version, int edition,
-                 Runnable onOverlayStyle, Runnable onExportOptions, Runnable onAiCorrection,
-                 Runnable onExportDiagnostics, Runnable onUpdate, Runnable onSource, Runnable onFeedback) {
+                 OverlayStyleSheet overlayContent, Consumer<Boolean> onPauseBasedChanged,
+                 Runnable onSettingsChanged, Runnable onExportDiagnostics,
+                 Runnable onUpdate, Runnable onSource, Runnable onFeedback) {
         super(context);
         this.settings = settings;
         setOrientation(VERTICAL);
@@ -45,69 +57,250 @@ final class SettingsPage extends LinearLayout {
 
         add(this, heading(context, R.string.tab_settings), 0);
 
+        // 1. General
         add(this, sectionHeading(context, R.string.settings_general), 20);
-        StatusCard languageCard = new StatusCard(context, R.string.language_label, R.drawable.ic_tab_models,
-                () -> showLanguageDialog(context));
-        languageCard.setValue(currentLanguageLabel(context));
-        add(this, languageCard, 8);
+        LinearLayout generalCard = groupedCard(context, 8);
+        addPickerRow(generalCard, R.string.language_label, 0,
+                currentLanguageLabel(context), () -> showLanguageDialog(context));
 
-        add(this, sectionHeading(context, R.string.settings_captions_export), 24);
-        add(this, new StatusCard(context, R.string.appearance_label,
-                R.drawable.ic_action_style, onOverlayStyle), 8);
-        add(this, new StatusCard(context, R.string.export_options,
-                R.drawable.ic_action_folder, onExportOptions), 8);
-        aiCorrectionCard = new StatusCard(context, R.string.ai_correction_title,
-                R.drawable.ic_tab_plugins, onAiCorrection);
-        refreshAiSummary();
-        add(this, aiCorrectionCard, 8);
+        // 2. Live captions
+        liveSection = sectionHeading(context, R.string.settings_live_captions);
+        add(this, liveSection, 24);
+        LinearLayout liveCard = groupedCard(context, 8);
+        liveCard.addView(overlayContent);
+        addDivider(liveCard);
+        liveLlmSwitch = addSwitchRow(liveCard, R.string.ai_live_correction, R.string.ai_live_correction_detail,
+                settings.getBoolean(CaptionSettings.AI_LIVE_CORRECTION, false), checked -> {
+                    settings.edit().putBoolean(CaptionSettings.AI_LIVE_CORRECTION, checked).apply();
+                    onSettingsChanged.run();
+                });
 
+        // 3. Video subtitle generation
+        fileSection = sectionHeading(context, R.string.settings_video_subtitles);
+        add(this, fileSection, 24);
+        LinearLayout fileCard = groupedCard(context, 8);
+        TextView trackValue = addPickerRow(fileCard, R.string.export_audio_track, R.string.export_audio_track_description,
+                audioTrackLabel(context, settings.getString(CaptionSettings.AUDIO_TRACK_PREFERENCE, "auto")), null);
+        View trackRow = (View) trackValue.getParent();
+        trackRow.setOnClickListener(v -> showAudioTrackDialog(context, trackValue, onSettingsChanged));
+        addDivider(fileCard);
+        boolean pauseBased = settings.getBoolean(CaptionSettings.PAUSE_BASED_EXPORT, false);
+        addSwitchRow(fileCard, R.string.export_pause_based, R.string.export_pause_description,
+                pauseBased, checked -> {
+                    settings.edit().putBoolean(CaptionSettings.PAUSE_BASED_EXPORT, checked).apply();
+                    onPauseBasedChanged.accept(checked);
+                    onSettingsChanged.run();
+                });
+        exportAppliesNext = text(context, R.string.export_applies_next, 13, ON_VARIANT);
+        exportAppliesNext.setVisibility(View.GONE);
+        add(fileCard, exportAppliesNext, 6);
+        addDivider(fileCard);
+        addSwitchRow(fileCard, R.string.ai_file_correction, R.string.ai_file_correction_detail,
+                settings.getBoolean(CaptionSettings.AI_FILE_CORRECTION, false), checked -> {
+                    settings.edit().putBoolean(CaptionSettings.AI_FILE_CORRECTION, checked).apply();
+                    onSettingsChanged.run();
+                });
+
+        // 4. LLM correction engine
+        llmSection = sectionHeading(context, R.string.settings_llm_config);
+        add(this, llmSection, 24);
+        LinearLayout llmCard = groupedCard(context, 8);
+        AiCorrectionSheet aiConfig = new AiCorrectionSheet(context, settings, () -> {
+            refreshLlmAvailability();
+            onSettingsChanged.run();
+        });
+        llmCard.addView(aiConfig);
+        refreshLlmAvailability();
+
+        // 5. Diagnostics
         add(this, sectionHeading(context, R.string.settings_diagnostics), 24);
-        MaterialSwitch diagnostics = new MaterialSwitch(context);
-        diagnostics.setText(R.string.diagnostics_record);
-        diagnostics.setMinHeight(dp(context, 48));
-        diagnostics.setChecked(InferenceDiagnostics.enabled(context));
-        diagnostics.setOnCheckedChangeListener((button, checked) ->
-                InferenceDiagnostics.setEnabled(context, checked));
-        add(this, diagnostics, 8);
-        add(this, text(context, R.string.diagnostics_detail, 14, ON_VARIANT), 4);
-        add(this, iconButton(context, R.string.diagnostics_export,
-                R.drawable.ic_action_external, true, onExportDiagnostics), 8);
+        LinearLayout diagCard = groupedCard(context, 8);
+        addSwitchRow(diagCard, R.string.diagnostics_record, R.string.diagnostics_detail,
+                InferenceDiagnostics.enabled(context), checked -> InferenceDiagnostics.setEnabled(context, checked));
+        addDivider(diagCard);
+        add(diagCard, iconButton(context, R.string.diagnostics_export,
+                R.drawable.ic_action_external, true, onExportDiagnostics), 4);
 
+        // 6. About
         add(this, sectionHeading(context, R.string.about), 24);
-        TextView appName = text(context, R.string.app_title, 20, ON_SURFACE);
+        LinearLayout aboutCard = groupedCard(context, 8);
+        TextView appName = text(context, R.string.app_title, 18, ON_SURFACE);
         appName.setTypeface(null, Typeface.BOLD);
-        add(this, appName, 10);
-        TextView versionLabel = text(context, 0, 14, ON_VARIANT);
-        versionLabel.setText(context.getString(R.string.about_version_info, version,
-                context.getString(edition)));
-        add(this, versionLabel, 4);
-        add(this, text(context, R.string.about_description, 15, ON_SURFACE), 10);
-
-        MaterialCardView aboutQaCard = new MaterialCardView(context);
-        aboutQaCard.setCardBackgroundColor(color(context, com.google.android.material.R.attr.colorSurfaceContainer));
-        aboutQaCard.setStrokeWidth(0);
-        aboutQaCard.setCardElevation(0);
-        aboutQaCard.setRadius(dp(context, 20));
-        LinearLayout aboutQa = column(context, 16);
-        Views.addQaItem(aboutQa, R.drawable.ic_about, R.string.about_privacy,
-                R.string.about_privacy_detail, true);
-        Views.addQaItem(aboutQa, R.drawable.ic_action_folder, R.string.about_storage,
-                R.string.about_storage_detail, false);
-        aboutQaCard.addView(aboutQa);
-        add(this, aboutQaCard, 12);
-
+        add(aboutCard, appName, 0);
+        TextView versionLabel = text(context, 0, 13, ON_VARIANT);
+        versionLabel.setText(context.getString(R.string.about_version_info, version, context.getString(edition)));
+        add(aboutCard, versionLabel, 4);
+        addDivider(aboutCard);
         MaterialButton update = iconButton(context, R.string.check_updates,
                 R.drawable.ic_action_external, true, onUpdate);
         update.setId(R.id.check_updates);
-        add(this, update, 14);
-        add(this, iconButton(context, R.string.about_source,
-                R.drawable.ic_action_external, true, onSource), 4);
-        add(this, iconButton(context, R.string.about_feedback,
-                R.drawable.ic_action_external, true, onFeedback), 4);
+        add(aboutCard, update, 0);
+        add(aboutCard, iconButton(context, R.string.about_source,
+                R.drawable.ic_action_external, false, onSource), 8);
+        add(aboutCard, iconButton(context, R.string.about_feedback,
+                R.drawable.ic_action_external, false, onFeedback), 8);
     }
 
-    void refreshAiSummary() {
-        aiCorrectionCard.setValue(AiCorrectionSheet.summary(getContext(), settings));
+    View liveSection() {
+        return liveSection;
+    }
+
+    View fileSection() {
+        return fileSection;
+    }
+
+    View llmSection() {
+        return llmSection;
+    }
+
+    void setExportAppliesNextVisible(boolean visible) {
+        exportAppliesNext.setVisibility(visible ? View.VISIBLE : View.GONE);
+    }
+
+    private void refreshLlmAvailability() {
+        boolean local = "local".equals(settings.getString(CaptionSettings.AI_CORRECTION_MODE, "online"));
+        liveLlmSwitch.setEnabled(!local);
+    }
+
+    private LinearLayout groupedCard(Context context, int topMarginDp) {
+        MaterialCardView card = new MaterialCardView(context);
+        card.setCardBackgroundColor(color(context, com.google.android.material.R.attr.colorSurfaceContainer));
+        card.setStrokeWidth(0);
+        card.setCardElevation(0);
+        card.setRadius(dp(context, 20));
+        LinearLayout body = new LinearLayout(context);
+        body.setOrientation(VERTICAL);
+        int pad = dp(context, 16);
+        body.setPadding(pad, pad, pad, pad);
+        card.addView(body);
+        add(this, card, topMarginDp);
+        return body;
+    }
+
+    private static void addDivider(LinearLayout card) {
+        Context context = card.getContext();
+        MaterialDivider divider = new MaterialDivider(context);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.topMargin = dp(context, 12);
+        params.bottomMargin = dp(context, 12);
+        card.addView(divider, params);
+    }
+
+    private static MaterialSwitch addSwitchRow(LinearLayout card, int titleRes, int detailRes,
+                                               boolean initial, Consumer<Boolean> onChanged) {
+        Context context = card.getContext();
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout textCol = new LinearLayout(context);
+        textCol.setOrientation(VERTICAL);
+        TextView title = text(context, titleRes, 15, ON_SURFACE);
+        textCol.addView(title);
+        if (detailRes != 0) {
+            TextView detail = text(context, detailRes, 13, ON_VARIANT);
+            LayoutParams detailParams = new LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            detailParams.topMargin = dp(context, 2);
+            textCol.addView(detail, detailParams);
+        }
+        LayoutParams colParams = new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        colParams.setMarginEnd(dp(context, 12));
+        row.addView(textCol, colParams);
+        MaterialSwitch toggle = new MaterialSwitch(context);
+        toggle.setMinHeight(dp(context, 48));
+        toggle.setContentDescription(context.getString(titleRes));
+        toggle.setChecked(initial);
+        toggle.setOnCheckedChangeListener((button, checked) -> onChanged.accept(checked));
+        row.addView(toggle);
+        card.addView(row);
+        return toggle;
+    }
+
+    private static TextView addPickerRow(LinearLayout card, int titleRes, int detailRes,
+                                         CharSequence initialValue, Runnable onClick) {
+        Context context = card.getContext();
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(context, 48));
+        LinearLayout textCol = new LinearLayout(context);
+        textCol.setOrientation(VERTICAL);
+        TextView title = text(context, titleRes, 15, ON_SURFACE);
+        textCol.addView(title);
+        if (detailRes != 0) {
+            TextView detail = text(context, detailRes, 13, ON_VARIANT);
+            LayoutParams detailParams = new LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            detailParams.topMargin = dp(context, 2);
+            textCol.addView(detail, detailParams);
+        }
+        LayoutParams colParams = new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        colParams.setMarginEnd(dp(context, 8));
+        row.addView(textCol, colParams);
+
+        TextView valueView = text(context, 0, 14, ON_VARIANT);
+        valueView.setText(initialValue);
+        row.addView(valueView);
+
+        ImageView chevron = new ImageView(context);
+        chevron.setImageResource(R.drawable.ic_chevron);
+        chevron.setColorFilter(color(context, ON_VARIANT));
+        LayoutParams chevParams = new LayoutParams(dp(context, 18), dp(context, 18));
+        chevParams.setMarginStart(dp(context, 4));
+        row.addView(chevron, chevParams);
+
+        if (onClick != null) {
+            row.setClickable(true);
+            row.setFocusable(true);
+            row.setOnClickListener(v -> onClick.run());
+        } else {
+            row.setClickable(true);
+            row.setFocusable(true);
+        }
+        card.addView(row);
+        return valueView;
+    }
+
+    static CharSequence audioTrackLabel(Context context, String pref) {
+        return context.getString(switch (pref) {
+            case "first" -> R.string.export_track_first;
+            case "en" -> R.string.export_track_en;
+            case "zh" -> R.string.export_track_zh;
+            case "ja" -> R.string.export_track_ja;
+            case "ko" -> R.string.export_track_ko;
+            default -> R.string.export_track_auto;
+        });
+    }
+
+    private void showAudioTrackDialog(Context context, TextView valueView, Runnable onChanged) {
+        String[] values = {"auto", "first", "en", "zh", "ja", "ko"};
+        CharSequence[] labels = {
+                context.getString(R.string.export_track_auto),
+                context.getString(R.string.export_track_first),
+                context.getString(R.string.export_track_en),
+                context.getString(R.string.export_track_zh),
+                context.getString(R.string.export_track_ja),
+                context.getString(R.string.export_track_ko)
+        };
+        String current = settings.getString(CaptionSettings.AUDIO_TRACK_PREFERENCE, "auto");
+        int checked = 0;
+        for (int i = 0; i < values.length; i++) {
+            if (values[i].equals(current)) {
+                checked = i;
+                break;
+            }
+        }
+        new MaterialAlertDialogBuilder(context)
+                .setTitle(R.string.export_audio_track)
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    dialog.dismiss();
+                    settings.edit().putString(CaptionSettings.AUDIO_TRACK_PREFERENCE, values[which]).apply();
+                    valueView.setText(labels[which]);
+                    onChanged.run();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     private static CharSequence currentLanguageLabel(Context context) {

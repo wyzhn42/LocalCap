@@ -121,9 +121,18 @@
     <string name="ai_api_probe_ok">连接成功：%1$s</string>
     <string name="ai_api_probe_fail">探测失败：%1$s</string>
     <string name="ai_live_correction">在实时识别中使用 LLM</string>
-    <string name="ai_live_correction_detail">仅对已说完的句子在后台异步润色（仅支持在线 API），不影响 200ms 内实时草稿输出。</string>
+    <string name="ai_live_correction_detail">对识别完成的句子进行异步润色（仅支持在线 API）。</string>
     <string name="ai_file_correction">在视频字幕生成中使用 LLM</string>
     <string name="ai_file_correction_detail">在导出 SRT 字幕时按批次校正断句、错别字与上下文连贯性。</string>
+    <string name="settings_live_captions">实时字幕</string>
+    <string name="settings_video_subtitles">视频字幕生成</string>
+    <string name="settings_llm_config">LLM 校正配置</string>
+    <string name="live_settings_entry">实时字幕设置</string>
+    <string name="file_settings_entry">字幕生成设置</string>
+    <string name="live_settings_summary" translatable="false">%1$dsp, %2$d%%, LLM %3$s</string>
+    <string name="file_settings_summary">音轨 %1$s, LLM %2$s</string>
+    <string name="state_on">开启</string>
+    <string name="state_off">关闭</string>
     <string name="ai_summary_live">实时</string>
     <string name="ai_summary_file">视频字幕</string>
     <string name="ai_local_hint">本地模式使用插件页下载导入的 Qwen3 0.6B（Q4_K_M，约 378 MB），仅用于视频/文件字幕生成，不占实时识别内存。</string>

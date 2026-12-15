@@ -1,11 +1,6 @@
 <resources>
     <string name="plugin_size_only">模型文件约 %1$d MiB</string>
     <string name="about_version_info">版本 %1$s（%2$s）</string>
-    <string name="about_description">为正在播放的音频显示实时字幕，也可以为视频和音频文件生成 SRT 字幕。</string>
-    <string name="about_privacy">音频在哪里识别？</string>
-    <string name="about_privacy_detail">所有的音频都在这台设备上进行识别。</string>
-    <string name="about_storage">字幕保存在哪里？</string>
-    <string name="about_storage_detail">实时字幕在浮窗中显示。文件识别生成的 SRT 字幕保存在你所选择的文件夹。</string>
     <string name="about_source">查看项目源码</string>
     <string name="about_feedback">在 GitHub 反馈问题</string>
 </resources>

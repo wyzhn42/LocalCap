@@ -92,7 +92,7 @@ final class FileSubtitlePage extends LinearLayout {
         model = new StatusCard(context, R.string.current_model, R.drawable.ic_tab_plugins, onModel);
         model.setId(R.id.file_model);
         add(model, 8);
-        options = new StatusCard(context, R.string.export_options, R.drawable.ic_action_style, onOptions);
+        options = new StatusCard(context, R.string.file_settings_entry, R.drawable.ic_action_style, onOptions);
         add(options, 8);
         addFileQuestions();
 
@@ -203,12 +203,10 @@ final class FileSubtitlePage extends LinearLayout {
 
     void setPauseBased(boolean enabled) {
         pauseBased = enabled;
-        updateExportSetting();
     }
 
-    private void updateExportSetting() {
-        options.setValue(getContext().getText(pauseBased
-                ? R.string.export_pause_enabled : R.string.export_pause_disabled));
+    void setSettingsSummary(CharSequence summary) {
+        options.setValue(summary);
     }
 
     View footer() {
