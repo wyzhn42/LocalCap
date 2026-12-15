@@ -1,5 +1,5 @@
 <resources>
-    <string name="export_options">Export settings</string>
+    <string name="export_options">Subtitle export settings</string>
     <string name="export_pause_based">Split at speech pauses</string>
     <string name="export_pause_enabled">Split at speech pauses: On</string>
     <string name="export_pause_disabled">Split at speech pauses: Off</string>

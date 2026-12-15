@@ -1,5 +1,5 @@
 <resources>
-    <string name="export_options">导出设置</string>
+    <string name="export_options">字幕导出设置</string>
     <string name="export_pause_based">按停顿分段</string>
     <string name="export_pause_enabled">按停顿分段：开</string>
     <string name="export_pause_disabled">按停顿分段：关</string>
