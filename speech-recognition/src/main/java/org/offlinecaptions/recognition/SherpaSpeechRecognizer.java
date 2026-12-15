@@ -70,15 +70,16 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
         multilingual = autoLanguage ? new MultilingualSegment(sampleRate) : null;
         boolean streamOnly = engine.equals("nemotron");
         whisperCpuConfig = engine.equals("whisper")
-                ? whisperConfig(directory, sampleRate, threads, EXECUTION_PROVIDER) : null;
+                ? SherpaEngineConfigs.whisper(directory, sampleRate, threads, EXECUTION_PROVIDER) : null;
         OfflineRecognizerConfig finalConfig = switch (engine) {
             case "nemotron" -> null;
             case "whisper" -> whisperCpuConfig;
-            case "qwen" -> qwenConfig(directory, sampleRate, threads);
+            case "qwen" -> SherpaEngineConfigs.qwen(directory, sampleRate, threads, EXECUTION_PROVIDER);
             default -> throw new IllegalArgumentException("Unknown speech engine: " + engine);
         };
         phrase = streamOnly || autoLanguage ? null : new float[(MAX_SECONDS + 1) * sampleRate];
-        online = autoLanguage ? null : new OnlineRecognizer(null, onlineConfig(directory, sampleRate, streamOnly, threads, onlineProvider));
+        online = autoLanguage ? null : new OnlineRecognizer(null,
+                SherpaEngineConfigs.online(directory, sampleRate, streamOnly, threads, onlineProvider, MAX_SECONDS));
         OnlineStream stream = null;
         try {
             stream = online == null ? null : online.createStream("");
@@ -86,7 +87,7 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
                 finalizer = withWhisperCpuFallback(() -> {
                     TonSentenceNnapi.setFp16(nnapiFp16);
                     OfflineRecognizer accelerated = new OfflineRecognizer(null,
-                            whisperConfig(directory, sampleRate, threads, "nnapi"));
+                            SherpaEngineConfigs.whisper(directory, sampleRate, threads, "nnapi"));
                     nnapiRequested = true;
                     executionDevice = NNAPI_REQUESTED;
                     return accelerated;
@@ -392,73 +393,6 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
         if ((outcome & TonSentenceNnapi.NNAPI) != 0) return NNAPI_WITH_CPU;
         if ((outcome & TonSentenceNnapi.BOTH_OBSERVED) == TonSentenceNnapi.BOTH_OBSERVED) return EXECUTION_DEVICE;
         return NNAPI_REQUESTED;
-    }
-
-    private static OnlineRecognizerConfig onlineConfig(Path directory, int sampleRate, boolean nemotron, int threads,
-                                                       String provider) {
-        OnlineTransducerModelConfig transducer = new OnlineTransducerModelConfig();
-        String suffix = nemotron ? ".int8.onnx" : "-epoch-99-avg-1.int8.onnx";
-        Path models = directory.resolve(nemotron ? "nemotron" : "online");
-        transducer.setEncoder(asset(models, "encoder" + suffix));
-        transducer.setDecoder(asset(models, "decoder" + suffix));
-        transducer.setJoiner(asset(models, "joiner" + suffix));
-        OnlineModelConfig model = new OnlineModelConfig();
-        model.setTransducer(transducer);
-        model.setTokens(asset(models, "tokens.txt"));
-        model.setProvider(provider);
-        model.setNumThreads(nemotron ? threads : 1);
-
-        OnlineRecognizerConfig config = new OnlineRecognizerConfig();
-        config.getFeatConfig().setSampleRate(sampleRate);
-        config.getFeatConfig().setFeatureDim(80);
-        config.setModelConfig(model);
-        config.setEnableEndpoint(true);
-        config.setEndpointConfig(new EndpointConfig(
-                new EndpointRule(false, 2.0f, 0),
-                new EndpointRule(true, 0.85f, 0),
-                new EndpointRule(false, 0, MAX_SECONDS)));
-        return config;
-    }
-
-    private static OfflineRecognizerConfig whisperConfig(Path directory, int sampleRate, int threads, String provider) {
-        OfflineWhisperModelConfig whisper = new OfflineWhisperModelConfig();
-        whisper.setEncoder(asset(directory, "whisper/base.en-encoder.int8.onnx"));
-        whisper.setDecoder(asset(directory, "whisper/base.en-decoder.int8.onnx"));
-        whisper.setLanguage("en");
-        whisper.setTask("transcribe");
-
-        OfflineModelConfig model = new OfflineModelConfig();
-        model.setWhisper(whisper);
-        model.setTokens(asset(directory, "whisper/base.en-tokens.txt"));
-        model.setProvider(provider);
-        model.setNumThreads(threads);
-
-        OfflineRecognizerConfig config = new OfflineRecognizerConfig();
-        config.getFeatConfig().setSampleRate(sampleRate);
-        config.setModelConfig(model);
-        return config;
-    }
-
-    private static OfflineRecognizerConfig qwenConfig(Path directory, int sampleRate, int threads) {
-        OfflineQwen3AsrModelConfig qwen = new OfflineQwen3AsrModelConfig();
-        qwen.setConvFrontend(asset(directory, "qwen/conv_frontend.onnx"));
-        qwen.setEncoder(asset(directory, "qwen/encoder.int8.onnx"));
-        qwen.setDecoder(asset(directory, "qwen/decoder.int8.onnx"));
-        qwen.setTokenizer(asset(directory, "qwen/tokenizer"));
-        qwen.setMaxNewTokens(128);
-        OfflineModelConfig model = new OfflineModelConfig();
-        model.setQwen3Asr(qwen);
-        model.setProvider(EXECUTION_PROVIDER);
-        model.setNumThreads(threads);
-        OfflineRecognizerConfig config = new OfflineRecognizerConfig();
-        config.getFeatConfig().setSampleRate(sampleRate);
-        config.getFeatConfig().setFeatureDim(128);
-        config.setModelConfig(model);
-        return config;
-    }
-
-    private static String asset(Path directory, String name) {
-        return directory.resolve(name).toString();
     }
 
     private static int availableThreads() {

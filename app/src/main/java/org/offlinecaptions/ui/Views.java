@@ -8,16 +8,22 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.core.view.ViewCompat;
 
+import com.google.android.material.button.MaterialButton;
 import com.google.android.material.color.MaterialColors;
 
 public final class Views {
+    static final int ON_SURFACE = com.google.android.material.R.attr.colorOnSurface;
+    static final int ON_VARIANT = com.google.android.material.R.attr.colorOnSurfaceVariant;
+
     private Views() {}
 
     public static int dp(Context context, int value) {
@@ -41,10 +47,72 @@ public final class Views {
                 rounded(context, color, radius), null);
     }
 
+    static int color(Context context, int attr) {
+        return MaterialColors.getColor(context, attr, Color.BLACK);
+    }
+
+    static LinearLayout column(Context context, int padding) {
+        LinearLayout view = new LinearLayout(context);
+        view.setOrientation(LinearLayout.VERTICAL);
+        int spacing = dp(context, padding);
+        view.setPadding(spacing, spacing, spacing, spacing);
+        return view;
+    }
+
+    static void add(LinearLayout parent, View view, int gap) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.topMargin = dp(parent.getContext(), gap);
+        parent.addView(view, params);
+    }
+
+    static TextView text(Context context, int label, int size, int colorAttr) {
+        TextView view = new TextView(context);
+        view.setTextSize(size);
+        view.setTextColor(color(context, colorAttr));
+        if (label != 0) {
+            view.setText(label);
+        }
+        return view;
+    }
+
+    static TextView heading(Context context, int title) {
+        TextView view = text(context, title, 28, ON_SURFACE);
+        view.setTypeface(null, Typeface.BOLD);
+        ViewCompat.setAccessibilityHeading(view, true);
+        return view;
+    }
+
+    static TextView sectionHeading(Context context, int title) {
+        TextView view = text(context, title, 18, ON_SURFACE);
+        view.setTypeface(null, Typeface.BOLD);
+        ViewCompat.setAccessibilityHeading(view, true);
+        return view;
+    }
+
+    static MaterialButton button(Context context, int title, boolean outlined, Runnable action) {
+        MaterialButton button = outlined ? new MaterialButton(context, null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle) : new MaterialButton(context);
+        if (title != 0) {
+            button.setText(title);
+        }
+        button.setAllCaps(false);
+        button.setMinHeight(dp(context, 52));
+        button.setOnClickListener(view -> action.run());
+        return button;
+    }
+
+    static MaterialButton iconButton(Context context, int title, int icon, boolean outlined, Runnable action) {
+        MaterialButton button = button(context, title, outlined, action);
+        button.setIconResource(icon);
+        button.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_START);
+        return button;
+    }
+
     public static void addQaItem(LinearLayout parent, int iconRes, int questionRes, int answerRes, boolean first) {
         Context context = parent.getContext();
-        int onSurface = MaterialColors.getColor(context, com.google.android.material.R.attr.colorOnSurface, Color.BLACK);
-        int onVariant = MaterialColors.getColor(context, com.google.android.material.R.attr.colorOnSurfaceVariant, Color.GRAY);
+        int onSurface = color(context, ON_SURFACE);
+        int onVariant = color(context, ON_VARIANT);
         int primary = MaterialColors.getColor(context, androidx.appcompat.R.attr.colorPrimary, onSurface);
 
         LinearLayout header = new LinearLayout(context);
@@ -80,5 +148,36 @@ public final class Views {
         answerParams.topMargin = dp(context, 6);
         answerParams.setMarginStart(dp(context, 26));
         parent.addView(body, answerParams);
+    }
+
+    static final class CenteredFrame extends FrameLayout {
+        private final int maxWidth;
+        private int widthPercent = 100;
+
+        CenteredFrame(Context context, int maxWidth) {
+            super(context);
+            this.maxWidth = maxWidth;
+        }
+
+        void setContent(View view) {
+            addView(view, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+        }
+
+        void setWidthPercent(int next) {
+            if (next != widthPercent) {
+                widthPercent = next;
+                requestLayout();
+            }
+        }
+
+        @Override
+        protected void onMeasure(int widthSpec, int heightSpec) {
+            int available = Math.max(0, MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight());
+            if (getChildCount() != 0 && MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED) {
+                getChildAt(0).getLayoutParams().width = Math.min(maxWidth, available * widthPercent / 100);
+            }
+            super.onMeasure(widthSpec, heightSpec);
+        }
     }
 }
