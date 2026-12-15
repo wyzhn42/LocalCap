@@ -2,16 +2,16 @@
 
 ![TonSentence 的平板界面渲染图](docs/media/tonsentence-hero.png)
 
-TonSentence 是一款支持 NNAPI 硬件加速的 Android 字幕应用。所有音视频均在设备上进行本地识别。
+TonSentence 是一个通过 Vibe Coding 进行开发和维护的 Android 端离线字幕实时识别 & 视频字幕生成应用。
 
-- **实时字幕**：为设备正在播放的音视频生成字幕，并显示在浮窗中。启动时，Android 会请求屏幕共享授权，以便应用获取播放音频。
-- **字幕识别**：选择音视频文件，识别语音并导出 SRT 字幕。
+- **实时字幕**：为设备正在播放的音视频生成字幕，并显示为字幕浮窗。（启动应用时，会请求屏幕共享授权，以便应用获取播放音频。）
+- **字幕识别**：选择音视频文件或文件夹，自动识别音轨并一键导出 SRT 字幕。
 
 ## 下载
 
 从 [GitHub Releases](https://github.com/wyzhn42/TonSentence-Subtitle/releases/latest) 下载安装包。TonSentence 支持 Android 10 及更新版本。
 
-你可以根据需求选择应用版本。三个版本的区别只在于预置的模型插件。
+你可以根据需求选择应用版本。三个版本的区别只在于安装包中预置的模型插件，你可以通过手动下载导入插件以切换版本。
 
 | 版本 | 预置模型插件 |
 | --- | --- |
@@ -30,3 +30,9 @@ TonSentence 是一款支持 NNAPI 硬件加速的 Android 字幕应用。所有�
 | Qwen3-ASR | [多语言](docs/multilingual-asr.md) |
 
 要向应用添加你自己的模型，请参考[插件开发文档](docs/plugin-development.md)。
+
+## 维护
+
+正如前文所说，本应用使用了生成式人工智能进行 Vibe Coding 开发与维护。如若对该技术存在疑虑，请不要使用本项目。
+
+如果你有功能优化或补充开发的意愿，欢迎直接参与项目。
