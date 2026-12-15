@@ -3,7 +3,8 @@
 ## 接续工作
 
 - 仓库为 `wyzhn42/TonSentence-Subtitle`。新任务请在已授权的代理环境或本地 Git 检出中开展。先确认 `git remote -v`、`git status --short --branch` 和用户指定的分支，可用 `git ls-remote origin HEAD` 核对读取权限。GitHub 授权仅限本仓库，凭证通过环境凭证工具配置。
-- 以当前分支源码和 [README](README.md)（及 [README_EN](README_EN.md)）为准。用户指定发版时再按发版说明递增版本并推标签。
+- 以当前分支源码和 [README](README.md)（英文默认）及 [README_ZH](README_ZH.md)（中文）为准。用户指定发版时再按发版说明递增版本并推标签。
+- 更新主界面文案或排版时，使用 `python3 scripts/render-hero.py --lang en --out docs/media/tonsentence-hero-en.png`（中文为 `--lang zh --out docs/media/tonsentence-hero.png`）同步重新渲染双语 README 预览图，确保图片语言与对应 README 及 `values/`、`values-en/` 字符串一致。
 - 严禁在文档、代码、测试或提交信息中写入个人设备型号、序列号、本机路径、邮箱或密钥等隐私信息。
 
 ## 开发规范

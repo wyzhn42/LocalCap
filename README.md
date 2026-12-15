@@ -2,55 +2,55 @@
 
 # TonSentence
 
-**支持 NNAPI 硬件加速的 Android 端离线实时字幕 & 视频字幕生成应用**
+**Offline Android Live Captions & Video Subtitle Generator**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/wyzhn42/TonSentence-Subtitle?color=6750A4)](https://github.com/wyzhn42/TonSentence-Subtitle/releases/latest)
 [![Android](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)](https://github.com/wyzhn42/TonSentence-Subtitle/releases/latest)
 
-**简体中文** | [English](README_EN.md)
+**English** | [简体中文](README_ZH.md)
 
 <br />
 
-<img src="docs/media/tonsentence-hero.png" alt="TonSentence 的平板界面渲染图" width="820" />
+<img src="docs/media/tonsentence-hero-en.png" alt="TonSentence tablet UI render" width="820" />
 
 </div>
 
-TonSentence 是一个通过 Vibe Coding 进行开发和维护的 Android 端离线字幕实时识别 & 视频字幕生成应用。
+TonSentence is an offline Android app for real-time live captions and video subtitle generation, developed and maintained through Vibe Coding. All audio and video recognition runs locally on your device.
 
-- **实时字幕**：为设备正在播放的音视频生成字幕，并显示为字幕浮窗。（启动应用时，会请求屏幕共享授权，以便应用获取播放音频。）
-- **字幕识别**：选择音视频文件或文件夹，自动识别音轨并一键导出 SRT 字幕。
+- **Live Captions**: Generates real-time subtitles for audio and video playing on your device and displays them in a floating overlay. (On start, Android requests screen-sharing permission so the app can capture playback audio.)
+- **File Subtitles**: Select audio/video files or folders to transcribe speech locally and export SRT subtitle files in one tap.
 
-## 下载
+## Download
 
-从 [GitHub Releases](https://github.com/wyzhn42/TonSentence-Subtitle/releases/latest) 下载安装包。TonSentence 支持 Android 10 及更新版本。
+Download the installer from [GitHub Releases](https://github.com/wyzhn42/TonSentence-Subtitle/releases/latest). TonSentence supports Android 10 and newer.
 
-你可以根据需求选择应用版本。三个版本的区别只在于安装包中预置的模型插件，你可以通过手动下载导入插件以切换版本。
+Choose the edition that fits your needs. The three editions differ only in which model plugins are pre-bundled in the APK; you can switch anytime by importing model plugin ZIPs manually.
 
-| 版本 | 预置模型插件 |
+| Edition | Pre-bundled Model Plugins |
 | --- | --- |
-| Lite | 无 |
+| Lite | None |
 | Standard | Nemotron |
-| Large | Nemotron、Whisper |
+| Large | Nemotron, Whisper |
 
-### 模型插件
+### Model Plugins
 
-从发布页下载模型插件 ZIP 文件，在应用的「插件」页点击「导入插件 ZIP 文件」。
+Download model plugin ZIP files from the Releases page, then tap **Import plugin ZIP** on the **Plugins** tab in the app.
 
-| 模型插件 | 识别语言 |
+| Model Plugin | Languages |
 | --- | --- |
-| Nemotron | 英语 |
-| Zipformer + Whisper | 英语 |
-| Qwen3-ASR | [多语言](docs/multilingual-asr.md) |
+| Nemotron | English |
+| Zipformer + Whisper | English |
+| Qwen3-ASR | [Multilingual](docs/multilingual-asr.md) |
 
-要向应用添加你自己的模型，请参考[插件开发文档](docs/plugin-development.md)。
+To add your own model to the app, see the [Plugin Development Guide](docs/plugin-development.md).
 
-## 维护
+## Maintenance
 
-正如前文所说，本应用使用了生成式人工智能进行 Vibe Coding 开发与维护。如若对该技术存在疑虑，请不要使用本项目。
+As noted above, this application is developed and maintained with generative AI (Vibe Coding). If you have concerns about that approach, please do not use this project.
 
-如果你有功能优化或补充开发的意愿，欢迎直接参与项目。
+If you would like to optimize features or contribute further development, contributions are welcome.
 
-## 开源协议
+## License
 
-本项目源代码基于 [MIT License](LICENSE) 开源。各预置及可选语音识别模型插件与第三方推理库遵循其各自的开源协议，详见 [`docs/model-licenses/`](docs/model-licenses/) 与 [`speech-recognition/src/main/assets/`](speech-recognition/src/main/assets/)。
+This project's source code is licensed under the [MIT License](LICENSE). Pre-bundled and optional speech recognition model plugins and third-party inference libraries remain under their respective licenses; see [`docs/model-licenses/`](docs/model-licenses/) and [`speech-recognition/src/main/assets/`](speech-recognition/src/main/assets/).
