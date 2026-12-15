@@ -28,7 +28,6 @@ PLUGIN_DETAILS = {
     'qwen-asr-v1': 'Multilingual ASR with automatic language detection',
     'qwen3-llm-v1': 'Offline GGUF Q4_K_M model for subtitle post-processing (~378 MB)',
 }
-CJK_PATTERN = re.compile(r'[\u4e00-\u9fff]')
 
 
 def table_text(value):
@@ -98,35 +97,24 @@ def read_changelog(tag):
     return lines
 
 
-def split_bilingual_changelog(lines):
-    en_lines = [line for line in lines if not CJK_PATTERN.search(line)]
-    zh_lines = [line for line in lines if CJK_PATTERN.search(line)]
-    return en_lines, zh_lines
-
-
 def prepare(directory, tag, repository, notes, upload_list):
     if not re.fullmatch(TAG_PATTERN, tag) or not re.fullmatch(REPO_PATTERN, repository):
         raise ValueError('Invalid release tag or repository')
     changelog = read_changelog(tag)
-    en_lines, zh_lines = split_bilingual_changelog(changelog)
     catalog = json.loads(CATALOG.read_text(encoding='utf-8'))
     names = expected_assets(tag, catalog)
     checksums = verify(directory, names)
     verify_plugin_manifests(directory, catalog)
-    lines = ["## What's Changed", '']
-    if en_lines:
-        lines.extend(en_lines)
-    else:
-        lines.extend(zh_lines)
-    if en_lines and zh_lines:
-        lines.extend(['', '<details>', '<summary>中文更新日志</summary>', '', *zh_lines, '', '</details>'])
-    lines.extend([
+    lines = [
+        "## What's Changed",
+        '',
+        *changelog,
         '',
         '## Downloads',
         '',
         '| Type | Name | Version | Size | Description | Download |',
         '| --- | --- | --- | ---: | --- | --- |',
-    ])
+    ]
     base = f'https://github.com/{repository}/releases/download/{quote(tag, safe="")}'
     for name, group, label, version, description in names:
         size, _ = checksums[name]

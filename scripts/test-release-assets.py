@@ -34,7 +34,7 @@ class ReleaseAssetsTest(unittest.TestCase):
         notes_input.start()
         self.addCleanup(notes_input.stop)
         self.changelog = root / f'{self.TAG}.md'
-        self.changelog.write_text('- Fix first issue\n- Fix second issue\n- 修复 第一项问题\n- 修复 第二项问题\n', encoding='utf-8')
+        self.changelog.write_text('- Fix first issue\n- Fix second issue\n', encoding='utf-8')
         catalog = json.loads(release_assets.CATALOG.read_text(encoding='utf-8'))
         self.plugins = [{**plugin, 'version': f'1.0.{idx}', 'assets': []}
                         for idx, plugin in enumerate(catalog)]
@@ -63,7 +63,6 @@ class ReleaseAssetsTest(unittest.TestCase):
         notes = self.notes.read_text(encoding='utf-8')
         self.assertTrue(notes.startswith(
             "## What's Changed\n\n- Fix first issue\n- Fix second issue\n\n"
-            "<details>\n<summary>中文更新日志</summary>\n\n- 修复 第一项问题\n- 修复 第二项问题\n\n</details>\n\n"
             "## Downloads\n\n| Type | Name | Version | Size | Description | Download |\n"))
         self.assertEqual(self.uploads.read_text(encoding='ascii').splitlines(), self.names)
         for name in self.names:
