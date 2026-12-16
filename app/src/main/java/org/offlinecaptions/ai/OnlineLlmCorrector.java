@@ -26,9 +26,22 @@ public final class OnlineLlmCorrector implements SubtitleCorrector {
     private final String endpointUrl;
     private final String apiKey;
     private final String model;
+    private final String customHeaders;
+    private final String extraBody;
+    private final String sessionId;
     private final boolean ollama;
 
     public OnlineLlmCorrector(String endpointOrDomain, String apiKey, String model) {
+        this(endpointOrDomain, apiKey, model, "", "", AiRequestOptions.newSessionId());
+    }
+
+    public OnlineLlmCorrector(String endpointOrDomain, String apiKey, String model,
+                              String customHeaders, String extraBody) {
+        this(endpointOrDomain, apiKey, model, customHeaders, extraBody, AiRequestOptions.newSessionId());
+    }
+
+    public OnlineLlmCorrector(String endpointOrDomain, String apiKey, String model,
+                              String customHeaders, String extraBody, String sessionId) {
         String normalized = AiEndpointProber.normalizeBase(endpointOrDomain);
         if (!normalized.endsWith("/chat/completions") && !normalized.endsWith("/api/chat")) {
             List<String> candidates = AiEndpointProber.candidateChatEndpoints(normalized);
@@ -37,6 +50,9 @@ public final class OnlineLlmCorrector implements SubtitleCorrector {
         this.endpointUrl = normalized;
         this.apiKey = apiKey == null ? "" : apiKey.trim();
         this.model = (model == null || model.isBlank()) ? "gpt-4o-mini" : model.trim();
+        this.customHeaders = customHeaders == null ? "" : customHeaders;
+        this.extraBody = extraBody == null ? "" : extraBody;
+        this.sessionId = (sessionId == null || sessionId.isBlank()) ? AiRequestOptions.newSessionId() : sessionId;
         this.ollama = this.endpointUrl.endsWith("/api/chat");
     }
 
@@ -121,9 +137,7 @@ public final class OnlineLlmCorrector implements SubtitleCorrector {
             conn.setReadTimeout(20_000);
             conn.setDoOutput(true);
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-            if (!apiKey.isEmpty()) {
-                conn.setRequestProperty("Authorization", "Bearer " + apiKey);
-            }
+            AiRequestOptions.applyHeaders(conn, endpointUrl, apiKey, customHeaders, sessionId);
             JSONObject payload = new JSONObject();
             try {
                 payload.put("model", model);
@@ -145,6 +159,7 @@ public final class OnlineLlmCorrector implements SubtitleCorrector {
             } catch (JSONException error) {
                 throw new IOException("Failed to build request JSON", error);
             }
+            AiRequestOptions.mergeExtraBody(payload, extraBody);
             try (OutputStream os = conn.getOutputStream()) {
                 os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
             }

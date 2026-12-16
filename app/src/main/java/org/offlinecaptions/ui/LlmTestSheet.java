@@ -72,6 +72,7 @@ final class LlmTestSheet extends LinearLayout {
 
     private LocalLlmCorrector cachedLocal;
     private String lastMode = "";
+    private String testSessionId = org.offlinecaptions.ai.AiRequestOptions.newSessionId();
     private boolean sending;
 
     LlmTestSheet(Context context, SharedPreferences settings) {
@@ -218,6 +219,7 @@ final class LlmTestSheet extends LinearLayout {
     void releaseSession() {
         generation.incrementAndGet();
         setSendingState(false);
+        testSessionId = org.offlinecaptions.ai.AiRequestOptions.newSessionId();
         executor.execute(this::closeCachedLocal);
     }
 
@@ -231,6 +233,7 @@ final class LlmTestSheet extends LinearLayout {
     private void clearConversation() {
         generation.incrementAndGet();
         setSendingState(false);
+        testSessionId = org.offlinecaptions.ai.AiRequestOptions.newSessionId();
         history.clear();
         transcriptList.removeAllViews();
         emptyHint.setVisibility(View.VISIBLE);
@@ -245,6 +248,9 @@ final class LlmTestSheet extends LinearLayout {
         String url = settings.getString(CaptionSettings.AI_API_BASE_URL, "");
         String key = settings.getString(CaptionSettings.AI_API_KEY, "");
         String model = settings.getString(CaptionSettings.AI_API_MODEL, "");
+        String customHeaders = settings.getString(CaptionSettings.AI_API_CUSTOM_HEADERS, "");
+        String extraBody = settings.getString(CaptionSettings.AI_API_EXTRA_BODY, "");
+        String session = testSessionId;
         boolean proofread = proofreadSwitch.isChecked();
         int reqGen = generation.get();
 
@@ -268,7 +274,8 @@ final class LlmTestSheet extends LinearLayout {
                     }
                     reply = proofread ? cachedLocal.correctLive(prompt, "") : cachedLocal.chat(snapshot);
                 } else {
-                    OnlineLlmCorrector online = SubtitleCorrectorFactory.openOnlineForTest(getContext(), url, key, model);
+                    OnlineLlmCorrector online = SubtitleCorrectorFactory.openOnlineForTest(
+                            getContext(), url, key, model, customHeaders, extraBody, session);
                     reply = proofread ? online.correctLive(prompt, "") : online.chat(snapshot);
                 }
             } catch (IOException | RuntimeException | LinkageError error) {

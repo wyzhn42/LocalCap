@@ -48,12 +48,13 @@ public final class SubtitleCorrectorFactory {
         return openOnline(prefs);
     }
 
-    public static OnlineLlmCorrector openOnlineForTest(Context context, String url, String key, String model)
+    public static OnlineLlmCorrector openOnlineForTest(Context context, String url, String key, String model,
+                                                       String customHeaders, String extraBody, String sessionId)
             throws IOException {
         if (url == null || url.isBlank()) {
             throw new IOException(context.getString(R.string.ai_test_online_no_url));
         }
-        return new OnlineLlmCorrector(url, key, model);
+        return new OnlineLlmCorrector(url, key, model, customHeaders, extraBody, sessionId);
     }
 
     public static LocalLlmCorrector openLocalForTest(Context context) throws IOException {
@@ -76,6 +77,8 @@ public final class SubtitleCorrectorFactory {
         }
         String key = prefs.getString(CaptionSettings.AI_API_KEY, "");
         String model = prefs.getString(CaptionSettings.AI_API_MODEL, "");
-        return new OnlineLlmCorrector(url, key, model);
+        String customHeaders = prefs.getString(CaptionSettings.AI_API_CUSTOM_HEADERS, "");
+        String extraBody = prefs.getString(CaptionSettings.AI_API_EXTRA_BODY, "");
+        return new OnlineLlmCorrector(url, key, model, customHeaders, extraBody);
     }
 }

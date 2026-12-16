@@ -152,4 +152,9 @@
     <string name="ai_test_local_not_installed">请先在插件页安装 Qwen3 0.6B 插件。</string>
     <string name="ai_test_local_runtime_missing">当前安装包未内置本地 GGUF 推理运行时。</string>
     <string name="ai_test_target_local">本地 Qwen3 0.6B 插件</string>
+    <string name="ai_custom_request_title">自定义请求参数（可选）</string>
+    <string name="ai_custom_headers">自定义请求头（可选）</string>
+    <string name="ai_custom_headers_hint">每行一条（Key: Value）或 JSON，支持 {{session_id}}、{{request_id}}、{{api_key}}</string>
+    <string name="ai_extra_body">附加请求体 JSON（可选）</string>
+    <string name="ai_extra_body_hint">合并到请求体中的 JSON 对象，例如 {"enable_thinking": false}</string>
 </resources>

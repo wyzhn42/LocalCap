@@ -165,4 +165,9 @@
     <string name="ai_test_local_runtime_missing">Local GGUF inference runtime is not included in this build.</string>
     <string name="ai_test_target_local">Local Qwen3 0.6B plugin</string>
     <string name="ai_test_target_online" translatable="false">%1$s (%2$s)</string>
+    <string name="ai_custom_request_title">Custom request options (optional)</string>
+    <string name="ai_custom_headers">Custom headers (optional)</string>
+    <string name="ai_custom_headers_hint">One per line (Key: Value) or JSON. Supports {{session_id}}, {{request_id}}, {{api_key}}</string>
+    <string name="ai_extra_body">Extra request body JSON (optional)</string>
+    <string name="ai_extra_body_hint">JSON object merged into payload, e.g. {"enable_thinking": false}</string>
 </resources>
