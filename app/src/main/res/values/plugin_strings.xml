@@ -1,23 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="tab_plugins">插件</string>
-    <string name="plugin_heading">模型与插件</string>
-    <string name="plugin_hint">下载插件后，点击「导入插件 ZIP 文件」。</string>
-    <string name="plugin_empty">请安装一个语音识别模型。</string>
-    <string name="plugin_metadata">模型文件约 %1$d MiB\n%2$s</string>
-    <string name="plugin_bundled">安装包内置</string>
-    <string name="plugin_installed">已安装</string>
-    <string name="plugin_not_installed">未安装</string>
-    <string name="plugin_active">使用中</string>
-    <string name="plugin_use">使用此模型</string>
-    <string name="plugin_recommended">默认模型</string>
-    <string name="plugin_nemotron_detail">实时识别英语，字幕包含大小写和标点。</string>
-    <string name="plugin_whisper_detail">Zipformer 先生成字幕。每段语音结束后，Whisper 会重新识别这一段，校正字幕。</string>
-    <string name="plugin_qwen_detail">Qwen 会自动识别普通话、英语、日语等语言，在每段语音结束后显示字幕。这个模型需要较多内存。</string>
-    <string name="plugin_qwen_live_warning">延迟较高，不推荐用于实时字幕。</string>
-    <string name="plugin_qwen_llm_detail">Qwen3 0.6B 轻量语言模型（Q4_K_M），用于文件字幕的断句优化、错字校对与专有名词统一。</string>
-    <string name="plugin_llm_ready">已在「设置 → LLM 校正配置」中可供选用</string>
-    <string name="plugin_asr_detail">在设备上识别语音。</string>
-    <string name="plugin_download_zip">下载插件 ZIP 文件</string>
-    <string name="model_import_success">已导入插件：%1$s</string>
+    <string name="tab_plugins">Plugins</string>
+    <string name="plugin_heading">Models and plugins</string>
+    <string name="plugin_hint">After downloading a plugin, tap Import plugin ZIP.</string>
+    <string name="plugin_empty">Install a speech recognition model to get started.</string>
+    <string name="plugin_metadata">Model files: about %1$d MiB\n%2$s</string>
+    <string name="plugin_bundled">Bundled</string>
+    <string name="plugin_installed">Installed</string>
+    <string name="plugin_not_installed">Not installed</string>
+    <string name="plugin_active">In use</string>
+    <string name="plugin_use">Use model</string>
+    <string name="plugin_recommended">Default model</string>
+    <string name="plugin_nemotron_detail">Transcribes English as it plays and adds capitalization and punctuation.</string>
+    <string name="plugin_whisper_detail">Zipformer generates captions first. At the end of each segment, Whisper transcribes it again to correct the captions.</string>
+    <string name="plugin_qwen_detail">Qwen automatically detects languages including Mandarin, English, and Japanese. It shows captions after each spoken segment and uses more memory.</string>
+    <string name="plugin_qwen_live_warning">Higher latency; not recommended for live captions.</string>
+    <string name="plugin_qwen_llm_detail">Lightweight Qwen3 0.6B language model (Q4_K_M) for offline SRT typo correction, punctuation, and term consistency.</string>
+    <string name="plugin_llm_ready">Available under Settings → LLM correction engine</string>
+    <string name="plugin_asr_detail">Recognizes speech on this device.</string>
+    <string name="plugin_download_zip">Download plugin ZIP</string>
+    <string name="model_import_success">Imported plugin: %1$s</string>
 </resources>

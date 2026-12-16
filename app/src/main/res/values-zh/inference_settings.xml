@@ -1,0 +1,15 @@
+<resources>
+    <string name="inference_settings">推理状态与诊断</string>
+    <string name="inference_nemotron_tuning">降低 Nemotron 实时识别的 CPU 占用</string>
+    <string name="inference_nemotron_detail">（实验性）重新开启实时字幕后生效。</string>
+    <string name="diagnostics_record">记录识别诊断日志</string>
+    <string name="diagnostics_detail">仅在本地记录设备型号、识别耗时和错误信息。</string>
+    <string name="diagnostics_export">导出诊断日志</string>
+    <string name="diagnostics_saved">诊断日志已保存。</string>
+    <string name="diagnostics_save_failed">无法保存诊断日志。请选择其他保存位置。</string>
+    <string name="inference_try_nnapi">尝试使用 NNAPI</string>
+    <string name="inference_nnapi_support">（实验性）Whisper 使用 NNAPI 尝试加速句尾校正。</string>
+    <string name="inference_nnapi_fp16">NNAPI 启用 FP16 精度</string>
+    <string name="inference_nnapi_fp16_detail">（实验性）部分手机 NPU/DSP 仅对 FP16 算子开启加速，可能略微影响识别精度。</string>
+    <string name="inference_open_plugins">前往插件设置</string>
+</resources>

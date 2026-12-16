@@ -61,7 +61,7 @@ final class SettingsPage extends LinearLayout {
         add(this, sectionHeading(context, R.string.settings_general), 20);
         LinearLayout generalCard = groupedCard(context, 8);
         addPickerRow(generalCard, R.string.language_label, 0,
-                currentLanguageLabel(context), () -> showLanguageDialog(context));
+                currentLanguageLabel(context), valueView -> showLanguageDialog(context));
 
         // 2. Live captions
         liveSection = sectionHeading(context, R.string.settings_live_captions);
@@ -79,10 +79,9 @@ final class SettingsPage extends LinearLayout {
         fileSection = sectionHeading(context, R.string.settings_video_subtitles);
         add(this, fileSection, 24);
         LinearLayout fileCard = groupedCard(context, 8);
-        TextView trackValue = addPickerRow(fileCard, R.string.export_audio_track, R.string.export_audio_track_description,
-                audioTrackLabel(context, settings.getString(CaptionSettings.AUDIO_TRACK_PREFERENCE, "auto")), null);
-        View trackRow = (View) trackValue.getParent();
-        trackRow.setOnClickListener(v -> showAudioTrackDialog(context, trackValue, onSettingsChanged));
+        addPickerRow(fileCard, R.string.export_audio_track, R.string.export_audio_track_description,
+                audioTrackLabel(context, settings.getString(CaptionSettings.AUDIO_TRACK_PREFERENCE, "auto")),
+                valueView -> showAudioTrackDialog(context, valueView, onSettingsChanged));
         addDivider(fileCard);
         boolean pauseBased = settings.getBoolean(CaptionSettings.PAUSE_BASED_EXPORT, false);
         addSwitchRow(fileCard, R.string.export_pause_based, R.string.export_pause_description,
@@ -213,53 +212,51 @@ final class SettingsPage extends LinearLayout {
         toggle.setChecked(initial);
         toggle.setOnCheckedChangeListener((button, checked) -> onChanged.accept(checked));
         row.addView(toggle);
-        card.addView(row);
+        card.addView(row, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return toggle;
     }
 
-    private static TextView addPickerRow(LinearLayout card, int titleRes, int detailRes,
-                                         CharSequence initialValue, Runnable onClick) {
+    private static void addPickerRow(LinearLayout card, int titleRes, int detailRes,
+                                     CharSequence initialValue, Consumer<TextView> onClick) {
         Context context = card.getContext();
-        LinearLayout row = new LinearLayout(context);
-        row.setOrientation(HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(context, 48));
-        LinearLayout textCol = new LinearLayout(context);
-        textCol.setOrientation(VERTICAL);
+        LinearLayout wrapper = new LinearLayout(context);
+        wrapper.setOrientation(VERTICAL);
+
+        LinearLayout header = new LinearLayout(context);
+        header.setOrientation(HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setMinimumHeight(dp(context, 48));
+
         TextView title = text(context, titleRes, 15, ON_SURFACE);
-        textCol.addView(title);
-        if (detailRes != 0) {
-            TextView detail = text(context, detailRes, 13, ON_VARIANT);
-            LayoutParams detailParams = new LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            detailParams.topMargin = dp(context, 2);
-            textCol.addView(detail, detailParams);
-        }
-        LayoutParams colParams = new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        colParams.setMarginEnd(dp(context, 8));
-        row.addView(textCol, colParams);
+        LayoutParams titleParams = new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        titleParams.setMarginEnd(dp(context, 8));
+        header.addView(title, titleParams);
 
         TextView valueView = text(context, 0, 14, ON_VARIANT);
         valueView.setText(initialValue);
-        row.addView(valueView);
+        valueView.setSingleLine(true);
+        valueView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        header.addView(valueView);
 
         ImageView chevron = new ImageView(context);
         chevron.setImageResource(R.drawable.ic_chevron);
         chevron.setColorFilter(color(context, ON_VARIANT));
         LayoutParams chevParams = new LayoutParams(dp(context, 18), dp(context, 18));
         chevParams.setMarginStart(dp(context, 4));
-        row.addView(chevron, chevParams);
+        header.addView(chevron, chevParams);
 
-        if (onClick != null) {
-            row.setClickable(true);
-            row.setFocusable(true);
-            row.setOnClickListener(v -> onClick.run());
-        } else {
-            row.setClickable(true);
-            row.setFocusable(true);
+        wrapper.addView(header, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        if (detailRes != 0) {
+            TextView detail = text(context, detailRes, 13, ON_VARIANT);
+            LayoutParams detailParams = new LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            detailParams.topMargin = dp(context, 2);
+            wrapper.addView(detail, detailParams);
         }
-        card.addView(row);
-        return valueView;
+        wrapper.setClickable(true);
+        wrapper.setFocusable(true);
+        wrapper.setOnClickListener(v -> onClick.accept(valueView));
+        card.addView(wrapper, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     }
 
     static CharSequence audioTrackLabel(Context context, String pref) {

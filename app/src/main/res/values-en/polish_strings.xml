@@ -1,6 +1,0 @@
-<resources>
-    <string name="plugin_size_only">Model files: about %1$d MiB</string>
-    <string name="about_version_info">Version %1$s (%2$s)</string>
-    <string name="about_source">View source code</string>
-    <string name="about_feedback">Report an issue on GitHub</string>
-</resources>

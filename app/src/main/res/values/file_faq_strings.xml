@@ -1,11 +1,11 @@
 <resources>
-    <string name="file_faq_title">文件识别常见问题</string>
-    <string name="file_faq_show">展开文件识别常见问题</string>
-    <string name="file_faq_hide">收起文件识别常见问题</string>
-    <string name="file_faq_audio_track">视频有多条音轨时，应用会识别哪一条？</string>
-    <string name="file_faq_audio_track_answer">默认会自动优先匹配当前识别模型支持的语言，若未标注或未匹配到则使用第一条音轨；你也可以在「字幕导出设置」的「音轨选择」中手动指定。</string>
-    <string name="file_faq_lock_screen">锁屏后，字幕还会继续生成吗？</string>
-    <string name="file_faq_lock_screen_answer">锁屏后，应用可以在后台继续生成字幕。</string>
-    <string name="file_faq_resume">任务中断后，可以从保存的进度继续吗？</string>
-    <string name="file_faq_resume_answer">再次打开应用后，如果应用仍有权限读取原文件并写入你所选择的文件夹，可以点击「继续生成字幕」，从上次保存的位置接着处理。</string>
+    <string name="file_faq_title">File transcription FAQs</string>
+    <string name="file_faq_show">Show file transcription FAQs</string>
+    <string name="file_faq_hide">Hide file transcription FAQs</string>
+    <string name="file_faq_audio_track">Which audio track does the app transcribe?</string>
+    <string name="file_faq_audio_track_answer">By default, the app prefers an audio track matching the active model language and falls back to the first track. You can change this under Audio track in Subtitle export settings.</string>
+    <string name="file_faq_lock_screen">Will transcription continue if I lock the screen?</string>
+    <string name="file_faq_lock_screen_answer">The app can continue generating subtitles in the background while the screen is locked.</string>
+    <string name="file_faq_resume">Can I continue from where I left off?</string>
+    <string name="file_faq_resume_answer">When you reopen the app, tap Resume subtitle export to continue from the last saved point. The app still needs to be able to read the original files and write to the folder you chose.</string>
 </resources>
