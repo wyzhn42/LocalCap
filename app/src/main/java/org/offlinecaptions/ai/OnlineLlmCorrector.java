@@ -21,6 +21,7 @@ public final class OnlineLlmCorrector implements SubtitleCorrector {
     private static final String SYSTEM_PROMPT =
             "You are a subtitle proofreader. Fix speech recognition typos, punctuation, and proper noun "
                     + "consistency across lines without translating or adding explanations.";
+    private static final String CHAT_SYSTEM_PROMPT = "You are a helpful, concise assistant.";
 
     private final String endpointUrl;
     private final String apiKey;
@@ -39,6 +40,14 @@ public final class OnlineLlmCorrector implements SubtitleCorrector {
         this.ollama = this.endpointUrl.endsWith("/api/chat");
     }
 
+    public String endpointUrl() {
+        return endpointUrl;
+    }
+
+    public String model() {
+        return model;
+    }
+
     @Override
     public List<String> correctBatch(List<Cue> cues, String priorContext) throws IOException {
         if (cues.isEmpty()) return List.of();
@@ -52,7 +61,9 @@ public final class OnlineLlmCorrector implements SubtitleCorrector {
         for (int i = 0; i < cues.size(); i++) {
             user.append(i + 1).append("| ").append(cues.get(i).text().replace('\n', ' ')).append('\n');
         }
-        String reply = chat(user.toString(), Math.min(1500, cues.size() * 64));
+        String reply = sendMessages(SYSTEM_PROMPT,
+                List.of(new ChatMessage("user", user.toString())),
+                Math.min(1500, cues.size() * 64), 0.2);
         return LocalLlmCorrector.parseNumberedLines(reply, cues);
     }
 
@@ -65,48 +76,89 @@ public final class OnlineLlmCorrector implements SubtitleCorrector {
         }
         user.append("Fix ASR typos and punctuation only. Output only the corrected subtitle line:\n")
             .append(utterance.trim());
-        String reply = chat(user.toString(), 128).trim();
+        String reply = sendMessages(SYSTEM_PROMPT,
+                List.of(new ChatMessage("user", user.toString())), 128, 0.2).trim();
         return reply.isEmpty() ? utterance : reply;
     }
 
-    private String chat(String userPrompt, int maxTokens) throws IOException {
+    @Override
+    public String chat(List<ChatMessage> history) throws IOException {
+        List<ChatMessage> trimmed = trimHistory(history, 10);
+        if (trimmed.isEmpty()) {
+            return "";
+        }
+        return sendMessages(CHAT_SYSTEM_PROMPT, trimmed, 512, 0.7).trim();
+    }
+
+    static List<ChatMessage> trimHistory(List<ChatMessage> history, int maxMessages) {
+        if (history == null || history.isEmpty() || maxMessages <= 0) {
+            return List.of();
+        }
+        int start = Math.max(0, history.size() - maxMessages);
+        return history.subList(start, history.size());
+    }
+
+    static String summarizeErrorBody(String body) {
+        if (body == null) {
+            return "";
+        }
+        String collapsed = body.replaceAll("\\s+", " ").trim();
+        if (collapsed.length() > 240) {
+            return collapsed.substring(0, 240) + "…";
+        }
+        return collapsed;
+    }
+
+    private String sendMessages(String systemPrompt, List<ChatMessage> history, int maxTokens, double temperature)
+            throws IOException {
         if (endpointUrl.isEmpty()) {
             throw new IOException("API endpoint not configured");
         }
         HttpURLConnection conn = (HttpURLConnection) new URL(endpointUrl).openConnection();
-        conn.setRequestMethod("POST");
-        conn.setConnectTimeout(6_000);
-        conn.setReadTimeout(20_000);
-        conn.setDoOutput(true);
-        conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-        if (!apiKey.isEmpty()) {
-            conn.setRequestProperty("Authorization", "Bearer " + apiKey);
-        }
-        JSONObject payload = new JSONObject();
         try {
-            payload.put("model", model);
-            payload.put("stream", false);
-            payload.put("temperature", 0.2);
-            if (!ollama) {
-                payload.put("max_tokens", maxTokens);
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(6_000);
+            conn.setReadTimeout(20_000);
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            if (!apiKey.isEmpty()) {
+                conn.setRequestProperty("Authorization", "Bearer " + apiKey);
             }
-            JSONArray messages = new JSONArray();
-            messages.put(new JSONObject().put("role", "system").put("content", SYSTEM_PROMPT));
-            messages.put(new JSONObject().put("role", "user").put("content", userPrompt));
-            payload.put("messages", messages);
-        } catch (JSONException error) {
-            throw new IOException("Failed to build request JSON", error);
+            JSONObject payload = new JSONObject();
+            try {
+                payload.put("model", model);
+                payload.put("stream", false);
+                payload.put("temperature", temperature);
+                if (!ollama) {
+                    payload.put("max_tokens", maxTokens);
+                }
+                JSONArray messages = new JSONArray();
+                if (systemPrompt != null && !systemPrompt.isBlank()) {
+                    messages.put(new JSONObject().put("role", "system").put("content", systemPrompt));
+                }
+                for (ChatMessage msg : history) {
+                    String role = "assistant".equals(msg.role()) ? "assistant" : "user";
+                    String content = msg.content() == null ? "" : msg.content();
+                    messages.put(new JSONObject().put("role", role).put("content", content));
+                }
+                payload.put("messages", messages);
+            } catch (JSONException error) {
+                throw new IOException("Failed to build request JSON", error);
+            }
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
+            }
+            int code = conn.getResponseCode();
+            InputStream stream = code >= 200 && code < 300 ? conn.getInputStream() : conn.getErrorStream();
+            String body = stream == null ? "" : AiEndpointProber.readStream(stream);
+            if (code < 200 || code >= 300) {
+                String summary = summarizeErrorBody(body);
+                throw new IOException(summary.isEmpty() ? "HTTP " + code : "HTTP " + code + ": " + summary);
+            }
+            return extractContent(body);
+        } finally {
+            conn.disconnect();
         }
-        try (OutputStream os = conn.getOutputStream()) {
-            os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
-        }
-        int code = conn.getResponseCode();
-        InputStream stream = code >= 200 && code < 300 ? conn.getInputStream() : conn.getErrorStream();
-        String body = stream == null ? "" : AiEndpointProber.readStream(stream);
-        if (code < 200 || code >= 300) {
-            throw new IOException("HTTP " + code + ": " + body);
-        }
-        return extractContent(body);
     }
 
     static String extractContent(String json) throws IOException {

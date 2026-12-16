@@ -54,6 +54,7 @@ public final class MainScreen {
     public static final int SHEET_MODEL = 1;
     public static final int SHEET_ABOUT = 3;
     public static final int SHEET_INFERENCE_SETTINGS = 5;
+    public static final int SHEET_LLM_TEST = 6;
 
     private final Context context;
     private final SharedPreferences settings;
@@ -67,6 +68,7 @@ public final class MainScreen {
     private final ScrollView settingsPage;
     private final SettingsPage settingsContent;
     private final LinearLayout inferenceSettings;
+    private final LlmTestSheet llmTestSheet;
     private final TextView status;
     private final MaterialButton actionButton;
     private final StatusCard currentModel;
@@ -196,10 +198,11 @@ public final class MainScreen {
                 accelerationSupported, onAccelerationChanged);
         pluginsScroll = page(pages, pluginsPage);
 
+        llmTestSheet = new LlmTestSheet(context, settings);
         OverlayStyleSheet overlayContent = new OverlayStyleSheet(context, settings, this::refreshSettingsSummaries);
         settingsContent = new SettingsPage(context, settings, version, edition, overlayContent,
                 fileSubtitles::setPauseBased, this::refreshSettingsSummaries,
-                onExportDiagnostics, onUpdate, onSource, onFeedback);
+                () -> openSheet(SHEET_LLM_TEST), onExportDiagnostics, onUpdate, onSource, onFeedback);
         settingsPage = page(pages, settingsContent);
         refreshSettingsSummaries();
 
@@ -309,7 +312,8 @@ public final class MainScreen {
             navigateTo(R.id.nav_settings);
             return;
         }
-        if (panel == currentSheet || (panel != SHEET_MODEL && panel != SHEET_INFERENCE_SETTINGS)) {
+        if (panel == currentSheet || (panel != SHEET_MODEL
+                && panel != SHEET_INFERENCE_SETTINGS && panel != SHEET_LLM_TEST)) {
             return;
         }
         if (panel == SHEET_MODEL) {
@@ -317,7 +321,10 @@ public final class MainScreen {
             return;
         }
         closeSheet();
-        View content = inferenceSettings;
+        if (panel == SHEET_LLM_TEST) {
+            llmTestSheet.refreshTarget();
+        }
+        View content = panel == SHEET_LLM_TEST ? llmTestSheet : inferenceSettings;
         if (content.getParent() instanceof ViewGroup parent) {
             parent.removeView(content);
         }
@@ -326,8 +333,12 @@ public final class MainScreen {
         currentSheet = panel;
         dialog.setContentView(scrollContent(content, false));
         dialog.getBehavior().setMaxWidth(dp(context, 640));
+        dialog.getBehavior().setSkipCollapsed(true);
         dialog.getBehavior().setState(BottomSheetBehavior.STATE_EXPANDED);
         dialog.setOnDismissListener(ignored -> {
+            if (panel == SHEET_LLM_TEST) {
+                llmTestSheet.releaseSession();
+            }
             if (sheet == dialog) {
                 sheet = null;
                 currentSheet = 0;
@@ -339,8 +350,12 @@ public final class MainScreen {
     public void closeSheet() {
         if (sheet != null) {
             BottomSheetDialog previous = sheet;
+            int closedPanel = currentSheet;
             sheet = null;
             currentSheet = 0;
+            if (closedPanel == SHEET_LLM_TEST) {
+                llmTestSheet.releaseSession();
+            }
             previous.dismiss();
         }
     }

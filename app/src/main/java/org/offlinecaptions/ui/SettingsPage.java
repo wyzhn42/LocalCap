@@ -47,7 +47,7 @@ final class SettingsPage extends LinearLayout {
 
     SettingsPage(Context context, SharedPreferences settings, String version, int edition,
                  OverlayStyleSheet overlayContent, Consumer<Boolean> onPauseBasedChanged,
-                 Runnable onSettingsChanged, Runnable onExportDiagnostics,
+                 Runnable onSettingsChanged, Runnable onTestLlm, Runnable onExportDiagnostics,
                  Runnable onUpdate, Runnable onSource, Runnable onFeedback) {
         super(context);
         this.settings = settings;
@@ -110,6 +110,9 @@ final class SettingsPage extends LinearLayout {
         });
         llmCard.addView(aiConfig);
         refreshLlmAvailability();
+        addDivider(llmCard);
+        add(llmCard, iconButton(context, R.string.ai_test_chat_open,
+                R.drawable.ic_state_play, true, onTestLlm), 4);
 
         // 5. Diagnostics
         add(this, sectionHeading(context, R.string.settings_diagnostics), 24);

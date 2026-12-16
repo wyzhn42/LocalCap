@@ -3,6 +3,7 @@ package org.offlinecaptions.ai;
 import android.content.Context;
 import android.content.SharedPreferences;
 
+import org.offlinecaptions.R;
 import org.offlinecaptions.core.SubtitleCorrector;
 import org.offlinecaptions.recognition.models.LocalLlmCorrector;
 import org.offlinecaptions.recognition.models.ModelLibrary;
@@ -45,6 +46,27 @@ public final class SubtitleCorrectorFactory {
             return null;
         }
         return openOnline(prefs);
+    }
+
+    public static OnlineLlmCorrector openOnlineForTest(Context context, String url, String key, String model)
+            throws IOException {
+        if (url == null || url.isBlank()) {
+            throw new IOException(context.getString(R.string.ai_test_online_no_url));
+        }
+        return new OnlineLlmCorrector(url, key, model);
+    }
+
+    public static LocalLlmCorrector openLocalForTest(Context context) throws IOException {
+        ModelLibrary library = new ModelLibrary(context.getApplicationContext());
+        ModelPack llm = library.available(LocalLlmCorrector.QWEN3_LLM_ID);
+        if (llm == null) {
+            throw new IOException(context.getString(R.string.ai_test_local_not_installed));
+        }
+        if (!LocalLlmCorrector.isRuntimeAvailable()) {
+            throw new IOException(context.getString(R.string.ai_test_local_runtime_missing));
+        }
+        Path dir = library.prepare(llm);
+        return LocalLlmCorrector.open(dir);
     }
 
     private static SubtitleCorrector openOnline(SharedPreferences prefs) {

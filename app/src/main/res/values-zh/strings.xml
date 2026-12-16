@@ -132,4 +132,24 @@
     <string name="update_latest">当前已是最新版本（%1$s）</string>
     <string name="update_check_failed">检查更新失败：%1$s</string>
     <string name="update_open_releases">打开发布页</string>
+    <string name="ai_test_chat_open">测试 LLM 对话</string>
+    <string name="ai_test_title">测试 LLM 对话</string>
+    <string name="ai_test_proofread_mode">使用字幕校正提示词</string>
+    <string name="ai_test_proofread_detail">开启后按字幕校正提示词处理输入文本。</string>
+    <string name="ai_test_empty">在下方输入内容并发送，检查模型能否正常回复。</string>
+    <string name="ai_test_input_hint">输入测试消息</string>
+    <string name="ai_test_send">发送</string>
+    <string name="ai_test_sample">填入示例</string>
+    <string name="ai_test_clear">清空对话</string>
+    <string name="ai_test_sample_chat">你好，请用一句话简单回复，确认对话正常。</string>
+    <string name="ai_test_sample_proofread">今天天气真好我们一起去公圆玩吧</string>
+    <string name="ai_test_sending">正在等待模型回复…</string>
+    <string name="ai_test_user_label">我</string>
+    <string name="ai_test_assistant_header">模型回复（%1$d ms）</string>
+    <string name="ai_test_error_header">请求失败</string>
+    <string name="ai_test_empty_reply">模型返回了空内容。</string>
+    <string name="ai_test_online_no_url">请先在上方填写 API 接口或域名。</string>
+    <string name="ai_test_local_not_installed">请先在插件页安装 Qwen3 0.6B 插件。</string>
+    <string name="ai_test_local_runtime_missing">当前安装包未内置本地 GGUF 推理运行时。</string>
+    <string name="ai_test_target_local">本地 Qwen3 0.6B 插件</string>
 </resources>

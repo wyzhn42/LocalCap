@@ -101,8 +101,16 @@ public final class LocalLlmCorrector implements SubtitleCorrector, Closeable {
         }
         user.append("Fix ASR typos and punctuation only. Output only the corrected subtitle line:\n")
             .append(utterance.trim());
-        String reply = generate(chatMlPrompt(user.toString()), 128).trim();
+        String reply = cleanReply(generate(chatMlPrompt(user.toString()), 128));
         return reply.isEmpty() ? utterance : reply;
+    }
+
+    @Override
+    public String chat(List<ChatMessage> history) throws IOException {
+        if (history == null || history.isEmpty()) {
+            return "";
+        }
+        return cleanReply(generate(chatMlConversationPrompt(history), 256));
     }
 
     private String generate(String prompt, int maxTokens) throws IOException {
@@ -122,6 +130,41 @@ public final class LocalLlmCorrector implements SubtitleCorrector, Closeable {
         return "<|im_start|>system\nYou are a subtitle proofreader. Fix speech recognition errors, punctuation, and proper noun consistency without translating or adding explanations. /no_think<|im_end|>\n"
                 + "<|im_start|>user\n" + userMessage + "<|im_end|>\n"
                 + "<|im_start|>assistant\n<think>\n\n</think>\n\n";
+    }
+
+    static String chatMlConversationPrompt(List<ChatMessage> history) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("<|im_start|>system\nYou are a helpful, concise assistant. /no_think<|im_end|>\n");
+        int start = Math.max(0, history.size() - 6);
+        for (int i = start; i < history.size(); i++) {
+            ChatMessage msg = history.get(i);
+            String role = "assistant".equals(msg.role()) ? "assistant" : "user";
+            String content = msg.content() == null ? "" : msg.content();
+            sb.append("<|im_start|>").append(role).append('\n')
+                    .append(content).append("<|im_end|>\n");
+        }
+        sb.append("<|im_start|>assistant\n<think>\n\n</think>\n\n");
+        return sb.toString();
+    }
+
+    static String cleanReply(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String text = raw;
+        int endIdx = text.indexOf("<|im_end|>");
+        int eotIdx = text.indexOf("<|endoftext|>");
+        if (eotIdx >= 0 && (endIdx < 0 || eotIdx < endIdx)) {
+            endIdx = eotIdx;
+        }
+        if (endIdx >= 0) {
+            text = text.substring(0, endIdx);
+        }
+        text = text.replaceAll("(?s)<think>.*?</think>", "").trim();
+        if (text.startsWith("<think>")) {
+            text = text.substring("<think>".length());
+        }
+        return text.trim();
     }
 
     public static List<String> parseNumberedLines(String reply, List<Cue> original) {
