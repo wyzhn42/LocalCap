@@ -31,8 +31,8 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
-            // The Java bindings load sherpa-onnx-jni and its ONNX Runtime dependency.
-            excludes += ['**/libsherpa-onnx-c-api.so', '**/libsherpa-onnx-cxx-api.so']
+            // Exclude unused wrapper libraries and the optional llama.cpp RPC backend (probed via dlopen only).
+            excludes += ['**/libsherpa-onnx-c-api.so', '**/libsherpa-onnx-cxx-api.so', '**/libggml-rpc.so']
         }
     }
 }

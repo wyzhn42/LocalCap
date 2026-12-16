@@ -33,7 +33,7 @@ public final class SubtitleCorrectorFactory {
                 return null;
             }
         }
-        return openOnline(prefs);
+        return openOnline(context, prefs);
     }
 
     public static SubtitleCorrector openForLive(Context context) {
@@ -45,7 +45,7 @@ public final class SubtitleCorrectorFactory {
             // Local LLM is reserved for sequential file post-processing to avoid live RAM/latency contention.
             return null;
         }
-        return openOnline(prefs);
+        return openOnline(context, prefs);
     }
 
     public static OnlineLlmCorrector openOnlineForTest(Context context, String url, String key, String model,
@@ -70,12 +70,12 @@ public final class SubtitleCorrectorFactory {
         return LocalLlmCorrector.open(dir);
     }
 
-    private static SubtitleCorrector openOnline(SharedPreferences prefs) {
+    private static SubtitleCorrector openOnline(Context context, SharedPreferences prefs) {
         String url = prefs.getString(CaptionSettings.AI_API_BASE_URL, "");
         if (url == null || url.isBlank()) {
             return null;
         }
-        String key = prefs.getString(CaptionSettings.AI_API_KEY, "");
+        String key = org.offlinecaptions.settings.SecretStore.readApiKey(context);
         String model = prefs.getString(CaptionSettings.AI_API_MODEL, "");
         String customHeaders = prefs.getString(CaptionSettings.AI_API_CUSTOM_HEADERS, "");
         String extraBody = prefs.getString(CaptionSettings.AI_API_EXTRA_BODY, "");

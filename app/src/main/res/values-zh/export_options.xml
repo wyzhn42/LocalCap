@@ -4,10 +4,10 @@
     <string name="export_pause_enabled">按停顿分段：开</string>
     <string name="export_pause_disabled">按停顿分段：关</string>
     <string name="export_pause_description">按语音停顿位置切分字幕。</string>
-    <string name="export_applies_next">已有任务会沿用原设置。</string>
+    <string name="export_applies_next">已经开始的任务会沿用原设置。</string>
     <string name="export_audio_track">音轨选择</string>
-    <string name="export_audio_track_description">优先选择与当前识别插件语言一致的音轨，未匹配时使用第一条音轨。</string>
-    <string name="export_track_auto">自动（匹配插件语言，默认首条）</string>
+    <string name="export_audio_track_description">当设置为“自动”时，优先选择与当前识别插件语言一致的音轨，未匹配时使用第一条音轨。</string>
+    <string name="export_track_auto">自动</string>
     <string name="export_track_first">始终使用第一条音轨</string>
     <string name="export_track_en">优先英语音轨</string>
     <string name="export_track_zh">优先中文音轨</string>

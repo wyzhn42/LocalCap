@@ -290,16 +290,25 @@ public final class MainScreen {
         CharSequence liveLlmText = liveLlm
                 ? AiCorrectionSheet.modeLabel(context, mode)
                 : context.getString(R.string.state_off);
-        liveSettingsCard.setValue(context.getString(R.string.live_settings_summary,
-                appearance.fontSize(), appearance.opacityPercent(), liveLlmText));
+        liveSettingsCard.setBadges(List.of(
+                new StatusCard.Badge(context.getString(R.string.size_value, appearance.fontSize()), false),
+                new StatusCard.Badge(context.getString(R.string.percent_value, appearance.opacityPercent()), false),
+                new StatusCard.Badge(context.getString(R.string.badge_llm, liveLlmText), liveLlm)));
 
         CharSequence track = SettingsPage.audioTrackLabel(context,
                 settings.getString(CaptionSettings.AUDIO_TRACK_PREFERENCE, "auto"));
+        boolean pauseBased = settings.getBoolean(CaptionSettings.PAUSE_BASED_EXPORT, false);
         boolean fileLlm = settings.getBoolean(CaptionSettings.AI_FILE_CORRECTION, false);
         CharSequence fileLlmText = fileLlm
                 ? AiCorrectionSheet.modeLabel(context, mode)
                 : context.getString(R.string.state_off);
-        fileSubtitles.setSettingsSummary(context.getString(R.string.file_settings_summary, track, fileLlmText));
+        List<StatusCard.Badge> fileBadges = new java.util.ArrayList<>();
+        fileBadges.add(new StatusCard.Badge(context.getString(R.string.badge_track, track), false));
+        if (pauseBased) {
+            fileBadges.add(new StatusCard.Badge(context.getString(R.string.badge_pause_split), true));
+        }
+        fileBadges.add(new StatusCard.Badge(context.getString(R.string.badge_llm, fileLlmText), fileLlm));
+        fileSubtitles.setSettingsBadges(fileBadges);
     }
 
     public int currentSheet() {

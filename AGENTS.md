@@ -13,7 +13,7 @@
 - `:app` 管界面、设置、权限、前台服务和通知。主导航与实时页在 `MainScreen`、插件页在 `PluginsPage`、设置与关于页在 `SettingsPage`、浮窗样式预览在 `OverlayStyleSheet`、文件字幕页在 `FileSubtitlePage`、悬浮窗渲染在 `CaptionOverlay`、偏好与默认项在 `CaptionSettings`。实时会话在 `CaptionService`、`CaptionWorker`。批量导出在 `:app` 的 `files/` 包，后台通过 SAF 遍历授权目录，结果交给现有导出服务。
 - `:caption-core` 保持 JVM 独立，负责字幕更新、PCM 重采样和 SRT。播放采集在 `:playback-capture`，模型及原生资源在 `:speech-recognition`（引擎配置在 `SherpaEngineConfigs`）。两条识别路径共用 16 kHz 单声道 PCM，原生实例由 `RecognitionSlot` 串行管理。
 - 实时采集与识别分线程，队列有上限。跳过积压 PCM 后重建识别流，字幕文本去重后提交主线程。批量文件使用媒体时间戳，逐文件重置识别状态。保持同名输出保护、单文件失败后继续和取消清理。
-- 模型目录为 `speech-recognition/src/main/assets/model-packs.json`。变更权重时分配新包 ID，固定上游版本、大小、SHA-256 和许可证。导入沿用 `ModelPackStore` 的校验和原子写入。Lite、Standard、Large 共用代码，内置模型按需解包。
+- 模型目录为 `speech-recognition/src/main/assets/model-packs.json`。变更权重时分配新包 ID，固定上游版本、大小、SHA-256 和许可证。导入沿用 `ModelPackStore` 的校验和原子写入。Lite、Standard、Large 共用代码，内置模型按需解包。原生推理运行时（`sherpa-onnx`、`llama-android`）随 APK 打包（Android 10+ W^X/SELinux 禁止从可写应用数据目录加载执行 `.so`），可下载插件 ZIP 仅包含模型权重与元数据。
 
 ## aislop删除规则
 

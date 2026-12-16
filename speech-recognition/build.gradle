@@ -30,6 +30,7 @@ configurations {
 dependencies {
     api project(':caption-core')
     implementation(variantOf(libs.sherpa) { artifactType('aar') })
+    implementation libs.llama.android
     implementation libs.kotlin.stdlib
     testImplementation libs.junit
     sherpaArchive(variantOf(libs.sherpa) { artifactType('aar') })

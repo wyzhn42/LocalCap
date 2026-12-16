@@ -1,46 +1,34 @@
 package org.offlinecaptions.recognition.models;
 
+import net.ladenthin.llama.LlamaModel;
+import net.ladenthin.llama.parameters.InferenceParameters;
+import net.ladenthin.llama.parameters.ModelParameters;
+
 import org.offlinecaptions.core.SubtitleCorrector;
 
 import java.io.Closeable;
 import java.io.IOException;
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Local GGUF subtitle corrector backed by an optional llama.cpp JNI runtime (e.g. de.kherud.llama.LlamaModel).
+ * Local GGUF subtitle corrector backed by the bundled llama.cpp Android JNI runtime.
  * Disables Qwen3 thinking mode for low-latency, deterministic subtitle correction.
  */
 public final class LocalLlmCorrector implements SubtitleCorrector, Closeable {
     public static final String QWEN3_LLM_ID = "qwen3-llm-v1";
     private static final String MODEL_FILE = "llm/Qwen3-0.6B-Q4_K_M.gguf";
 
-    private final AutoCloseable model;
-    private final Method completeMethod;
-    private final Constructor<?> inferParamsCtor;
-    private final Method setNPredict;
-    private final Method setTemperature;
+    private final LlamaModel model;
 
-    private LocalLlmCorrector(AutoCloseable model, Method completeMethod, Constructor<?> inferParamsCtor,
-                              Method setNPredict, Method setTemperature) {
+    private LocalLlmCorrector(LlamaModel model) {
         this.model = model;
-        this.completeMethod = completeMethod;
-        this.inferParamsCtor = inferParamsCtor;
-        this.setNPredict = setNPredict;
-        this.setTemperature = setTemperature;
     }
 
     public static boolean isRuntimeAvailable() {
-        try {
-            Class.forName("de.kherud.llama.LlamaModel");
-            return true;
-        } catch (ClassNotFoundException | LinkageError ignored) {
-            return false;
-        }
+        return true;
     }
 
     public static LocalLlmCorrector open(Path verifiedAssets) throws IOException {
@@ -48,26 +36,17 @@ public final class LocalLlmCorrector implements SubtitleCorrector, Closeable {
         if (!Files.isRegularFile(modelPath)) {
             throw new IOException("Missing local LLM asset: " + modelPath);
         }
+        int threads = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() / 2));
         try {
-            Class<?> modelClass = Class.forName("de.kherud.llama.LlamaModel");
-            Class<?> modelParamsClass = Class.forName("de.kherud.llama.ModelParameters");
-            Class<?> inferParamsClass = Class.forName("de.kherud.llama.InferenceParameters");
-
-            Object modelParams = modelParamsClass.getConstructor().newInstance();
-            modelParamsClass.getMethod("setModel", String.class).invoke(modelParams, modelPath.toString());
-            modelParamsClass.getMethod("setCtxSize", int.class).invoke(modelParams, 2048);
-
-            AutoCloseable model = (AutoCloseable) modelClass.getConstructor(modelParamsClass)
-                    .newInstance(modelParams);
-            Method complete = modelClass.getMethod("complete", inferParamsClass);
-            Constructor<?> inferCtor = inferParamsClass.getConstructor(String.class);
-            Method setNPredict = inferParamsClass.getMethod("setNPredict", int.class);
-            Method setTemperature = inferParamsClass.getMethod("setTemperature", float.class);
-            return new LocalLlmCorrector(model, complete, inferCtor, setNPredict, setTemperature);
-        } catch (ClassNotFoundException | LinkageError missing) {
-            throw new IOException("Local llama.cpp JNI runtime is not bundled in this build", missing);
-        } catch (ReflectiveOperationException failure) {
-            throw new IOException("Unable to initialize local LLM runtime", failure);
+            ModelParameters modelParams = new ModelParameters()
+                    .setModel(modelPath.toString())
+                    .setCtxSize(2048)
+                    .setThreads(threads)
+                    .setReasoningBudget(0)
+                    .disableLog();
+            return new LocalLlmCorrector(new LlamaModel(modelParams));
+        } catch (UnsatisfiedLinkError | RuntimeException failure) {
+            throw new IOException("Unable to initialize local GGUF runtime: " + failure.getMessage(), failure);
         }
     }
 
@@ -115,13 +94,14 @@ public final class LocalLlmCorrector implements SubtitleCorrector, Closeable {
 
     private String generate(String prompt, int maxTokens) throws IOException {
         try {
-            Object params = inferParamsCtor.newInstance(prompt);
-            setNPredict.invoke(params, maxTokens);
-            setTemperature.invoke(params, 0.2f);
-            Object result = completeMethod.invoke(model, params);
-            return result == null ? "" : result.toString();
-        } catch (ReflectiveOperationException error) {
-            throw new IOException("Local LLM inference failed", error);
+            InferenceParameters params = new InferenceParameters(prompt)
+                    .withNPredict(maxTokens)
+                    .withTemperature(0.2f)
+                    .withStopStrings("<|im_end|>", "<|endoftext|>");
+            String result = model.complete(params);
+            return result == null ? "" : result;
+        } catch (RuntimeException error) {
+            throw new IOException("Local LLM inference failed: " + error.getMessage(), error);
         }
     }
 

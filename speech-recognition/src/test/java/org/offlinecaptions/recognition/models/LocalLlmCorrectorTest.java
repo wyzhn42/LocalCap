@@ -3,12 +3,16 @@ package org.offlinecaptions.recognition.models;
 import org.junit.Test;
 import org.offlinecaptions.core.SubtitleCorrector.ChatMessage;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 public class LocalLlmCorrectorTest {
     @Test
@@ -32,5 +36,19 @@ public class LocalLlmCorrectorTest {
         assertEquals("Hi there", LocalLlmCorrector.cleanReply("Hi there<|endoftext|>ignored"));
         assertEquals("Clean reply", LocalLlmCorrector.cleanReply("<think>Clean reply"));
         assertEquals("", LocalLlmCorrector.cleanReply(null));
+    }
+
+    @Test
+    public void reportsRuntimeAvailableAndRejectsMissingModelAsset() throws IOException {
+        assertTrue(LocalLlmCorrector.isRuntimeAvailable());
+        Path tempDir = Files.createTempDirectory("local-llm-test");
+        try {
+            LocalLlmCorrector.open(tempDir);
+            fail("Expected IOException when local GGUF asset is missing");
+        } catch (IOException expected) {
+            assertTrue(expected.getMessage().contains("Missing local LLM asset"));
+        } finally {
+            Files.deleteIfExists(tempDir);
+        }
     }
 }

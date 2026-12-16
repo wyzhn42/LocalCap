@@ -5,12 +5,14 @@ android-compile = "36"
 android-target = "36"
 android-build-tools = "36.0.0"
 sherpa = "2.0.3"
+llama-android = "6.0.0"
 kotlin-stdlib = "2.1.20"
 junit = "4.13.2"
 material = "1.13.0"
 
 [libraries]
 sherpa = { module = "org.k2fsa:sherpa-onnx", version.ref = "sherpa" }
+llama-android = { module = "net.ladenthin:llama-android", version.ref = "llama-android" }
 kotlin-stdlib = { module = "org.jetbrains.kotlin:kotlin-stdlib", version.ref = "kotlin-stdlib" }
 junit = { module = "junit:junit", version.ref = "junit" }
 material = { module = "com.google.android.material:material", version.ref = "material" }

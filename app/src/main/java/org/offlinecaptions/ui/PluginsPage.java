@@ -45,7 +45,6 @@ final class PluginsPage extends LinearLayout {
     private final Consumer<Boolean> onAccelerationChanged;
     private final Consumer<ModelPack> onSelect;
     private final Consumer<ModelPack> onDownloadPlugin;
-    private final TextView modelHint;
     private final TextView modelStatus;
     private final MaterialButton importButton;
     private final LinearLayout modelList;
@@ -75,8 +74,6 @@ final class PluginsPage extends LinearLayout {
                 R.drawable.ic_action_upload, false, onImport);
         importButton.setId(R.id.model_import);
         add(this, importButton, 8);
-        modelHint = text(context, R.string.plugin_hint, 14, ON_VARIANT);
-        add(this, modelHint, 8);
         modelStatus = text(context, 0, 14, ON_VARIANT);
         modelStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         add(this, modelStatus, 8);
@@ -87,8 +84,6 @@ final class PluginsPage extends LinearLayout {
     void render(List<ModelLibrary.Option> options, ModelPack selected, boolean canChange,
                 CharSequence message, boolean busy, boolean failure) {
         Context context = getContext();
-        boolean any = options.stream().anyMatch(ModelLibrary.Option::available);
-        modelHint.setVisibility(any ? View.GONE : View.VISIBLE);
         importButton.setEnabled(canChange);
         modelStatus.setText(message);
         int statusIcon = failure ? R.drawable.ic_state_error
@@ -229,8 +224,8 @@ final class PluginsPage extends LinearLayout {
     }
 
     private static LinearLayout callout(Context context, int textRes) {
-        int bg = color(context, com.google.android.material.R.attr.colorErrorContainer);
-        int fg = color(context, com.google.android.material.R.attr.colorOnErrorContainer);
+        int bg = color(context, com.google.android.material.R.attr.colorSurfaceContainerHigh);
+        int fg = color(context, ON_VARIANT);
         LinearLayout box = new LinearLayout(context);
         box.setOrientation(LinearLayout.HORIZONTAL);
         box.setGravity(Gravity.CENTER_VERTICAL);

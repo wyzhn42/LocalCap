@@ -167,7 +167,7 @@ public final class OnlineLlmCorrector implements SubtitleCorrector {
             InputStream stream = code >= 200 && code < 300 ? conn.getInputStream() : conn.getErrorStream();
             String body = stream == null ? "" : AiEndpointProber.readStream(stream);
             if (code < 200 || code >= 300) {
-                String summary = summarizeErrorBody(body);
+                String summary = AiRequestOptions.redactSecret(summarizeErrorBody(body), apiKey);
                 throw new IOException(summary.isEmpty() ? "HTTP " + code : "HTTP " + code + ": " + summary);
             }
             return extractContent(body);

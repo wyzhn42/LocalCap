@@ -110,7 +110,8 @@ public final class AiEndpointProber {
                 }
                 lastDetail = "HTTP " + code;
             } catch (IOException error) {
-                lastDetail = error.getClass().getSimpleName() + ": " + error.getMessage();
+                lastDetail = error.getClass().getSimpleName() + ": "
+                        + AiRequestOptions.redactSecret(error.getMessage(), apiKey);
             }
         }
         return new ProbeResult(false, chatCandidates.get(0), FORMAT_OPENAI, models, lastDetail);

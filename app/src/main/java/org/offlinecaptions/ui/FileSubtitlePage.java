@@ -205,8 +205,8 @@ final class FileSubtitlePage extends LinearLayout {
         pauseBased = enabled;
     }
 
-    void setSettingsSummary(CharSequence summary) {
-        options.setValue(summary);
+    void setSettingsBadges(List<StatusCard.Badge> badges) {
+        options.setBadges(badges);
     }
 
     View footer() {

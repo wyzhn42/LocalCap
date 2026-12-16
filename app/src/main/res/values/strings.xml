@@ -170,4 +170,7 @@
     <string name="ai_custom_headers_hint">One per line (Key: Value) or JSON. Supports {{session_id}}, {{request_id}}, {{api_key}}</string>
     <string name="ai_extra_body">Extra request body JSON (optional)</string>
     <string name="ai_extra_body_hint">JSON object merged into payload, e.g. {"enable_thinking": false}</string>
+    <string name="badge_llm" translatable="false">LLM: %1$s</string>
+    <string name="badge_track">Track: %1$s</string>
+    <string name="badge_pause_split">Pause split</string>
 </resources>

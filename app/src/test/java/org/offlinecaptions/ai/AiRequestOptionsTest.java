@@ -40,4 +40,22 @@ public class AiRequestOptionsTest {
         assertEquals("https://example.com", jsonHeaders.get("HTTP-Referer"));
         assertEquals("ses_json", jsonHeaders.get("x-session"));
     }
+
+    @Test
+    public void enforcesHttpsForRemoteApiKeysAndRedactsSecrets() throws Exception {
+        AiRequestOptions.ensureTransportSafe("https://api.openai.com/v1/chat/completions", "sk-secret123456");
+        AiRequestOptions.ensureTransportSafe("http://192.168.1.10:11434/api/chat", "sk-secret123456");
+        AiRequestOptions.ensureTransportSafe("http://localhost:11434/api/chat", "sk-secret123456");
+
+        boolean blocked = false;
+        try {
+            AiRequestOptions.ensureTransportSafe("http://api.openai.com/v1/chat/completions", "sk-secret123456");
+        } catch (java.io.IOException expected) {
+            blocked = true;
+        }
+        assertTrue(blocked);
+
+        assertEquals("Invalid key [REDACTED] provided",
+                AiRequestOptions.redactSecret("Invalid key sk-secret123456 provided", "sk-secret123456"));
+    }
 }

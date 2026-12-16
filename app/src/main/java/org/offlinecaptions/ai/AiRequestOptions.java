@@ -108,8 +108,54 @@ public final class AiRequestOptions {
         return resolved;
     }
 
+    public static boolean isLocalHost(String endpointUrl) {
+        if (endpointUrl == null || endpointUrl.isBlank()) {
+            return false;
+        }
+        try {
+            String host = URI.create(endpointUrl.trim()).getHost();
+            if (host == null) {
+                return false;
+            }
+            String lower = host.toLowerCase(Locale.ROOT);
+            if (lower.equals("localhost") || lower.equals("127.0.0.1") || lower.equals("::1")
+                    || lower.startsWith("10.") || lower.startsWith("192.168.")) {
+                return true;
+            }
+            if (lower.startsWith("172.")) {
+                String[] parts = lower.split("\\.");
+                if (parts.length >= 2) {
+                    int second = Integer.parseInt(parts[1]);
+                    return second >= 16 && second <= 31;
+                }
+            }
+            return false;
+        } catch (IllegalArgumentException ignored) {
+            return false;
+        }
+    }
+
+    public static void ensureTransportSafe(String endpointUrl, String apiKey) throws IOException {
+        if (endpointUrl == null || endpointUrl.isBlank()) {
+            return;
+        }
+        String lower = endpointUrl.trim().toLowerCase(Locale.ROOT);
+        if (lower.startsWith("http://") && apiKey != null && !apiKey.isBlank() && !isLocalHost(endpointUrl)) {
+            throw new IOException("Refusing to send API key over unencrypted HTTP to a remote host. Use HTTPS.");
+        }
+    }
+
+    public static String redactSecret(String text, String apiKey) {
+        if (text == null || apiKey == null || apiKey.trim().length() < 6) {
+            return text == null ? "" : text;
+        }
+        return text.replace(apiKey.trim(), "[REDACTED]");
+    }
+
     public static void applyHeaders(HttpURLConnection conn, String endpointUrl, String apiKey,
-                                    String rawCustomHeaders, String sessionId) {
+                                    String rawCustomHeaders, String sessionId) throws IOException {
+        ensureTransportSafe(endpointUrl, apiKey);
+        conn.setInstanceFollowRedirects(false);
         Map<String, String> headers = resolveHeaders(
                 endpointUrl, apiKey, rawCustomHeaders, sessionId, UUID.randomUUID().toString());
         for (Map.Entry<String, String> entry : headers.entrySet()) {

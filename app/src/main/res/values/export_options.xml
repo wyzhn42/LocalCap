@@ -4,10 +4,10 @@
     <string name="export_pause_enabled">Split at speech pauses: On</string>
     <string name="export_pause_disabled">Split at speech pauses: Off</string>
     <string name="export_pause_description">Splits subtitles at pauses in speech.</string>
-    <string name="export_applies_next">Existing exports keep their original settings.</string>
+    <string name="export_applies_next">Exports already in progress keep their original settings.</string>
     <string name="export_audio_track">Audio track</string>
-    <string name="export_audio_track_description">Prefers the audio track matching the active plugin language, otherwise uses the first track.</string>
-    <string name="export_track_auto">Auto (match plugin language, or first)</string>
+    <string name="export_audio_track_description">When set to Auto, prefers the audio track matching the active plugin language, otherwise uses the first track.</string>
+    <string name="export_track_auto">Auto</string>
     <string name="export_track_first">Always use first audio track</string>
     <string name="export_track_en">Prefer English track</string>
     <string name="export_track_zh">Prefer Chinese track</string>

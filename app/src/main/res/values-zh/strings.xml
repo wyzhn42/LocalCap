@@ -157,4 +157,6 @@
     <string name="ai_custom_headers_hint">每行一条（Key: Value）或 JSON，支持 {{session_id}}、{{request_id}}、{{api_key}}</string>
     <string name="ai_extra_body">附加请求体 JSON（可选）</string>
     <string name="ai_extra_body_hint">合并到请求体中的 JSON 对象，例如 {"enable_thinking": false}</string>
+    <string name="badge_track">音轨：%1$s</string>
+    <string name="badge_pause_split">按停顿分段</string>
 </resources>

@@ -246,7 +246,7 @@ final class LlmTestSheet extends LinearLayout {
         }
         String mode = settings.getString(CaptionSettings.AI_CORRECTION_MODE, "online");
         String url = settings.getString(CaptionSettings.AI_API_BASE_URL, "");
-        String key = settings.getString(CaptionSettings.AI_API_KEY, "");
+        String key = org.offlinecaptions.settings.SecretStore.readApiKey(getContext());
         String model = settings.getString(CaptionSettings.AI_API_MODEL, "");
         String customHeaders = settings.getString(CaptionSettings.AI_API_CUSTOM_HEADERS, "");
         String extraBody = settings.getString(CaptionSettings.AI_API_EXTRA_BODY, "");

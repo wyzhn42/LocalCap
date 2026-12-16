@@ -200,17 +200,27 @@ final class AiCorrectionSheet extends LinearLayout {
         if (secret) {
             // Apply PasswordTransformationMethod after setSingleLine so the key stays masked by default.
             input.setTransformationMethod(PasswordTransformationMethod.getInstance());
+            input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+            input.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+                    | android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
             layout.setEndIconMode(TextInputLayout.END_ICON_PASSWORD_TOGGLE);
         }
         if (hintRes != 0) {
             layout.setHelperText(context.getString(hintRes));
         }
-        input.setText(settings.getString(prefKey, ""));
+        input.setText(secret
+                ? org.offlinecaptions.settings.SecretStore.readApiKey(context)
+                : settings.getString(prefKey, ""));
         input.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
             @Override public void afterTextChanged(Editable s) {
-                settings.edit().putString(prefKey, s == null ? "" : s.toString().trim()).apply();
+                String value = s == null ? "" : s.toString().trim();
+                if (secret) {
+                    org.offlinecaptions.settings.SecretStore.writeApiKey(context, value);
+                } else {
+                    settings.edit().putString(prefKey, value).apply();
+                }
                 onChanged.run();
             }
         });

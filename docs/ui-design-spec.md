@@ -34,8 +34,22 @@ This specification summarizes a 3-round visual layout audit and defines the UI s
   6. **About**: App title, version/edition, and action rows (`Check for updates`, `Source code`, `Feedback`). No marketing summary paragraph and no Q&A block in About.
 - **Live Captions & Video Subtitles Tabs**: Keep primary task controls on the tab and provide a single summary card that jumps directly to the corresponding section in Settings.
 
-## 4. Plain-Language Copy (`说人话`)
+## 4. Plain-Language Copy (`说人话`) & Self-Explanatory UI
 
 - State what each control does affirmatively (e.g., `"对识别完成的句子进行异步润色（仅支持在线 API）。"`), avoiding defensive negations (`"不影响……"`).
+- Avoid over-compressing Chinese sentences by dropping subjects, prepositions, or conjunctions (use `"已经开始的任务"` instead of `"已有任务"`, and `"由 Zipformer 实时识别字幕，并由 Whisper 在每句结束后进行校正。"` instead of fragmented clauses).
+- Do not add redundant instructional hints underneath self-explanatory buttons (e.g., omit `"下载插件后，点击「导入插件 ZIP 文件」"` beneath Download and Import buttons).
+- Avoid repeating option explanations inside option labels (use `"自动"` / `"Auto"` as the option label and explain `"当设置为“自动”时，……"` in the helper text).
 - Never use centered-dot (`·`) separators in user-visible UI copy.
 - Keep cross-page references exact (e.g., `"设置 → LLM 校正配置"` must match the exact section heading in Settings).
+
+## 5. Multi-Parameter Summary Cards & Non-Fatal Callouts
+
+- **Multi-parameter summary cards** (such as Live caption settings and Subtitle generation settings) must render each parameter as a separate Material 3 pill badge inside a wrapping badge row (`StatusCard.setBadges`), never as comma-concatenated plain text.
+- **Non-fatal caveats** inside cards (such as a model's higher-latency note) must use calm neutral tonal containers (`colorSurfaceContainerHigh` + `colorOnSurfaceVariant`). Reserve `colorErrorContainer` strictly for actual errors or failed states.
+
+## 6. Credential Input & Security
+
+- Store API keys encrypted via Android Keystore (`SecretStore`, AES-256-GCM) with app backup disabled.
+- Mask API key fields by default (`PasswordTransformationMethod`), disable autofill (`IMPORTANT_FOR_AUTOFILL_NO`), and set `IME_FLAG_NO_PERSONALIZED_LEARNING`.
+- Refuse sending API keys over plaintext `http://` to non-local hosts, disable automatic HTTP redirects, and redact keys from error messages.
