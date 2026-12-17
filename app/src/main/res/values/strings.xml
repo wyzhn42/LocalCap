@@ -112,9 +112,9 @@
     <string name="ai_api_probe_ok">Connected: %1$s</string>
     <string name="ai_api_probe_fail">Probe failed: %1$s</string>
     <string name="ai_live_correction">Use LLM in live captions</string>
-    <string name="ai_live_local_notice_title">Local model in live captions</string>
-    <string name="ai_live_local_notice_message">The local model usually replies in 0.3–0.5 seconds, sometimes up to 2 seconds, and shares CPU and memory with speech recognition. An online API usually takes about 2 seconds, depending on your network.</string>
-    <string name="plugin_qwen_llm_limit">This local model is small. It can add punctuation, but corrects misrecognized words poorly and often returns the sentence unchanged.</string>
+    <string name="ai_live_local_notice_title">Use the local model in live captions</string>
+    <string name="ai_live_local_notice_message">The local model usually takes 0.3–0.5 seconds per reply and shares CPU and memory with speech recognition. An online API depends on your network speed. These factors may affect your experience.</string>
+    <string name="plugin_qwen_llm_limit">The local model is small, so its text correction is limited.</string>
     <string name="ai_live_correction_detail">Asynchronously refines completed sentences.</string>
     <string name="ai_file_correction">Use LLM in video subtitle generation</string>
     <string name="ai_file_correction_detail">Refines punctuation, typos, and context consistency in batches during SRT export.</string>
