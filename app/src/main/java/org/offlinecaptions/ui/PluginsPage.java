@@ -177,6 +177,9 @@ final class PluginsPage extends LinearLayout {
             if ("qwen".equals(pack.engine())) {
                 add(contents, callout(context, R.string.plugin_qwen_live_warning), 10);
             }
+            if ("llama-cpp".equals(pack.engine())) {
+                add(contents, callout(context, R.string.plugin_qwen_llm_limit), 10);
+            }
             if (option.available()) {
                 addPluginInferenceOptions(contents, pack.engine());
             }

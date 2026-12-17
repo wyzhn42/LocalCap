@@ -72,6 +72,13 @@ final class SettingsPage extends LinearLayout {
         liveLlmSwitch = addSwitchRow(liveCard, R.string.ai_live_correction, R.string.ai_live_correction_detail,
                 settings.getBoolean(CaptionSettings.AI_LIVE_CORRECTION, false), checked -> {
                     settings.edit().putBoolean(CaptionSettings.AI_LIVE_CORRECTION, checked).apply();
+                    if (checked && "local".equals(settings.getString(CaptionSettings.AI_CORRECTION_MODE, "online"))) {
+                        new MaterialAlertDialogBuilder(context)
+                                .setTitle(R.string.ai_live_local_notice_title)
+                                .setMessage(R.string.ai_live_local_notice_message)
+                                .setPositiveButton(android.R.string.ok, null)
+                                .show();
+                    }
                     onSettingsChanged.run();
                 });
 

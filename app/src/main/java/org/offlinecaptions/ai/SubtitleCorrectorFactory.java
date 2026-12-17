@@ -42,8 +42,14 @@ public final class SubtitleCorrectorFactory {
             return null;
         }
         if ("local".equals(prefs.getString(CaptionSettings.AI_CORRECTION_MODE, "online"))) {
-            // Local LLM is reserved for sequential file post-processing to avoid live RAM/latency contention.
-            return null;
+            ModelLibrary library = new ModelLibrary(context.getApplicationContext());
+            ModelPack llm = library.available(LocalLlmCorrector.QWEN3_LLM_ID);
+            if (llm == null) return null;
+            try {
+                return LocalLlmCorrector.open(library.prepare(llm));
+            } catch (IOException | RuntimeException | LinkageError ignored) {
+                return null;
+            }
         }
         return openOnline(context, prefs);
     }

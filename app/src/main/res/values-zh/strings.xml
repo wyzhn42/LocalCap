@@ -111,7 +111,10 @@
     <string name="ai_api_probe_ok">连接成功：%1$s</string>
     <string name="ai_api_probe_fail">探测失败：%1$s</string>
     <string name="ai_live_correction">在实时识别中使用 LLM</string>
-    <string name="ai_live_correction_detail">对识别完成的句子进行异步润色（仅支持在线 API）。</string>
+    <string name="ai_live_local_notice_title">在实时字幕中使用本地模型</string>
+    <string name="ai_live_local_notice_message">本地模型体积较小，单次回复通常需要 300–500 毫秒，偶尔可达 2 秒，并会与语音识别共用 CPU 和内存。在线 API 通常约 2 秒，取决于你的网络。请按需选择。</string>
+    <string name="plugin_qwen_llm_limit">该模型体积很小，主要能补标点，对识别错字的纠正能力有限，常会原样输出。</string>
+    <string name="ai_live_correction_detail">对识别完成的句子进行异步润色。</string>
     <string name="ai_file_correction">在视频字幕生成中使用 LLM</string>
     <string name="ai_file_correction_detail">在导出 SRT 字幕时按批次校正断句、错别字与上下文连贯性。</string>
     <string name="settings_live_captions">实时字幕</string>

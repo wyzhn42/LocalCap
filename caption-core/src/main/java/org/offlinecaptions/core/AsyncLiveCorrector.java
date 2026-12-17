@@ -65,5 +65,17 @@ public final class AsyncLiveCorrector implements Closeable {
     public void close() {
         generation.incrementAndGet();
         executor.shutdownNow();
+        if (corrector instanceof Closeable closeable) {
+            try {
+                // Only free native resources once no inference is running.
+                if (executor.awaitTermination(3, java.util.concurrent.TimeUnit.SECONDS)) {
+                    closeable.close();
+                }
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            } catch (Exception ignored) {
+                // Best-effort release.
+            }
+        }
     }
 }

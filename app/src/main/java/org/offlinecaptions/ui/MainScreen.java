@@ -286,7 +286,7 @@ public final class MainScreen {
         CaptionSettings.Appearance appearance = CaptionSettings.appearance(settings);
         String mode = settings.getString(CaptionSettings.AI_CORRECTION_MODE, "online");
         boolean local = "local".equals(mode);
-        boolean liveLlm = !local && settings.getBoolean(CaptionSettings.AI_LIVE_CORRECTION, false);
+        boolean liveLlm = settings.getBoolean(CaptionSettings.AI_LIVE_CORRECTION, false);
         CharSequence liveLlmText = liveLlm
                 ? AiCorrectionSheet.modeLabel(context, mode)
                 : context.getString(R.string.state_off);
