@@ -22,6 +22,7 @@ final class MultilingualSegment {
     private int first;
     private int last;
     private int activeSamples;
+    private double noiseFloor = ACTIVE_RMS * 0.5;
 
     MultilingualSegment(int sampleRate) {
         if (sampleRate <= 0 || sampleRate % 1000 != 0) {
@@ -86,10 +87,16 @@ final class MultilingualSegment {
     }
 
     private void sealFrame() {
-        if (framePower >= ACTIVE_RMS * ACTIVE_RMS * inFrame) {
+        double rms = Math.sqrt((double) framePower / inFrame);
+        double threshold = Math.max(ACTIVE_RMS, Math.min(360.0, noiseFloor * 1.65));
+        if (rms >= threshold) {
             if (first < 0) first = used - inFrame;
             last = used;
             activeSamples += inFrame;
+        } else {
+            // Track quiet frames slowly so steady hum or soft BGM does not force hard-cap cuts.
+            double clamped = Math.max(ACTIVE_RMS * 0.4, Math.min(180.0, rms));
+            noiseFloor = noiseFloor * 0.94 + clamped * 0.06;
         }
         framePower = 0;
         inFrame = 0;

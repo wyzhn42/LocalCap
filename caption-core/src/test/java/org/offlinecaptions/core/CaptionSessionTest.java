@@ -158,6 +158,36 @@ public class CaptionSessionTest {
                 new Frame(220, true, false, "next")));
     }
 
+    @Test
+    public void silenceGatingSkipsDecodingAndReplaysPreRollOnResume() {
+        ScriptedAudio stream = new ScriptedAudio(new Frame[] {
+                new Frame(200, false, false, ""),
+                new Frame(5_000, false, false, ""),  // enters NO_AUDIO & enables silence gating
+                new Frame(5_200, false, false, ""),  // skipped & buffered in pre-roll
+                new Frame(5_400, false, false, ""),  // skipped & buffered in pre-roll
+                new Frame(5_600, true, false, "hi")  // resumes: reset + replay 2 pre-roll + current
+        });
+        int[] active = {0}, skipped = {0}, decoded = {0}, resets = {0};
+        CaptionSession.MetricsListener metrics = new CaptionSession.MetricsListener() {
+            @Override public void onFrame(boolean a, boolean s, long nanos) {
+                if (a) active[0]++;
+                if (s) skipped[0]++;
+                else decoded[0]++;
+            }
+        };
+        CaptionSession session = new CaptionSession(320, stream::elapsedMillis, false, null, metrics);
+        List<CaptionUpdate> updates = new ArrayList<>();
+        assertThrows(EOFException.class, () -> session.run(stream, stream, updates::add));
+        assertEquals(2, skipped[0]);
+        assertEquals(1, active[0]);
+        // 2 initial silence frames + 2 replayed pre-roll frames + 1 resumed audible frame = 5
+        assertEquals(5, decoded[0]);
+        assertEquals(1, stream.resets);
+        assertEquals(List.of(
+                new CaptionUpdate("", NO_AUDIO),
+                new CaptionUpdate("hi", LISTENING)), updates);
+    }
+
     private static List<CaptionUpdate> process(Frame... frames) {
         return process(false, frames);
     }

@@ -52,6 +52,7 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
     private volatile String executionDevice = EXECUTION_DEVICE;
     private final MultilingualSegment multilingual;
     private final int sampleRate;
+    private final float[] fileSilenceTail;
     private final float[] phrase;
     private float[] normalized = new float[0];
     private int samplesWritten;
@@ -63,6 +64,7 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
                                   String initialExecutionDevice, Consumer<Throwable> onWhisperFallback) {
         this.onWhisperFallback = onWhisperFallback;
         this.sampleRate = sampleRate;
+        this.fileSilenceTail = new float[sampleRate];
         if (initialExecutionDevice != null) {
             this.executionDevice = initialExecutionDevice;
         }
@@ -212,7 +214,7 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
         }
         try {
             // Give the streaming encoder enough frames to consume a short trailing chunk.
-            onlineStream.acceptWaveform(new float[sampleRate], sampleRate);
+            onlineStream.acceptWaveform(fileSilenceTail, sampleRate);
             onlineStream.inputFinished();
             decodeReady();
             OnlineRecognizerResult result = online.getResult(onlineStream);
@@ -286,10 +288,10 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
                 || Thread.currentThread().isInterrupted()) {
             return partial;
         }
-        float[] audio = Arrays.copyOf(phrase, samplesWritten);
+        float[] paddedAudio = withTrailingSilence(phrase, samplesWritten, sampleRate);
         String refined = nnapiRequested ? withWhisperCpuFallback(() -> {
             TonSentenceNnapi.take();
-            String text = whisperText(audio);
+            String text = whisperTextPadded(paddedAudio);
             executionDevice = whisperExecutionDevice(TonSentenceNnapi.take());
             usedNnapi |= NNAPI_WITH_CPU.equals(executionDevice);
             unverifiedRun |= NNAPI_REQUESTED.equals(executionDevice);
@@ -301,8 +303,8 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
             finalizer = new OfflineRecognizer(null, whisperCpuConfig);
             nnapiRequested = false;
             executionDevice = EXECUTION_DEVICE;
-            return whisperText(audio);
-        }, onWhisperFallback) : whisperText(audio);
+            return whisperTextPadded(paddedAudio);
+        }, onWhisperFallback) : whisperTextPadded(paddedAudio);
         return usefulRefinement(refined) ? refined : partial;
     }
 
@@ -321,10 +323,10 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
         }
     }
 
-    private String whisperText(float[] audio) {
+    private String whisperTextPadded(float[] paddedAudio) {
         OfflineStream stream = finalizer.createStream();
         try {
-            stream.acceptWaveform(withTrailingSilence(audio, sampleRate), sampleRate);
+            stream.acceptWaveform(paddedAudio, sampleRate);
             finalizer.decode(stream);
             return finalizer.getResult(stream).getText().trim();
         } finally {
@@ -333,8 +335,13 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
     }
 
     private static float[] withTrailingSilence(float[] audio, int sampleRate) {
+        return withTrailingSilence(audio, audio.length, sampleRate);
+    }
+
+    private static float[] withTrailingSilence(float[] audio, int length, int sampleRate) {
         int pad = sampleRate / 4; // 250ms trailing silence prevents final-syllable clipping.
-        float[] padded = Arrays.copyOf(audio, audio.length + pad);
+        float[] padded = new float[length + pad];
+        System.arraycopy(audio, 0, padded, 0, length);
         return padded;
     }
 

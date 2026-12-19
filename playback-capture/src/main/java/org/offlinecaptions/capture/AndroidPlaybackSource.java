@@ -32,6 +32,9 @@ public final class AndroidPlaybackSource implements PcmSource {
     private long expectedSequence;
     private long droppedPackets;
     private long maxQueueMillis;
+    private long queueWaitSumMillis;
+    private long queueWaitCount;
+    private long queueWaitMaxMillis;
     private long lastPacketQueuedAt;
     private boolean discontinuity;
 
@@ -90,7 +93,11 @@ public final class AndroidPlaybackSource implements PcmSource {
                 Packet packet = frames.poll(100, TimeUnit.MILLISECONDS);
                 if (packet != null) {
                     lastPacketQueuedAt = packet.queuedAt();
-                    maxQueueMillis = Math.max(maxQueueMillis, SystemClock.elapsedRealtime() - packet.queuedAt());
+                    long wait = Math.max(0, SystemClock.elapsedRealtime() - packet.queuedAt());
+                    maxQueueMillis = Math.max(maxQueueMillis, wait);
+                    queueWaitSumMillis += wait;
+                    queueWaitCount++;
+                    queueWaitMaxMillis = Math.max(queueWaitMaxMillis, wait);
                     long missed = packet.sequence() - expectedSequence;
                     discontinuity = missed > 0;
                     droppedPackets += missed;
@@ -124,6 +131,18 @@ public final class AndroidPlaybackSource implements PcmSource {
     public long lastPacketQueuedAtMillis() { return lastPacketQueuedAt; }
 
     public long droppedPackets() { return droppedPackets; }
+
+    public long maxQueueMillis() { return maxQueueMillis; }
+
+    /** Returns {avgMs, maxMs} for packets consumed since the previous call and resets the window. */
+    public long[] takeQueueWaitWindow() {
+        long avg = queueWaitCount == 0 ? 0 : queueWaitSumMillis / queueWaitCount;
+        long max = queueWaitMaxMillis;
+        queueWaitSumMillis = 0;
+        queueWaitCount = 0;
+        queueWaitMaxMillis = 0;
+        return new long[] { avg, max };
+    }
 
     private void record(int chunkSamples) {
         try {

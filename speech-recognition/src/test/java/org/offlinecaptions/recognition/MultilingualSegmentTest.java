@@ -101,6 +101,30 @@ public final class MultilingualSegmentTest {
         assertFalse(SherpaSpeechRecognizer.usefulMultilingualText(""));
     }
 
+    @Test
+    public void quietSpeechPassesInSilenceAndNoiseFloorAdapts() {
+        MultilingualSegment segment = new MultilingualSegment(RATE);
+        segment.beginLive();
+        short[] quietSpeech = new short[RATE / 10];
+        Arrays.fill(quietSpeech, (short) 140);
+        // In true silence, threshold stays at ACTIVE_RMS (110), so 140 RMS speech is accepted.
+        assertFalse(segment.accept(quietSpeech, quietSpeech.length));
+        assertEquals(0.0, segment.speech().firstSeconds(), 0.0001);
+        segment.reset();
+
+        short[] hum = new short[RATE / 10];
+        Arrays.fill(hum, (short) 105);
+        for (int i = 0; i < 60; i++) {
+            segment.accept(hum, hum.length);
+            segment.reset();
+        }
+        for (int i = 0; i < 11; i++) {
+            assertFalse(segment.accept(hum, hum.length));
+        }
+        assertTrue(segment.accept(hum, hum.length));
+        assertNull(segment.speech());
+    }
+
     private static short[] voice() {
         short[] data = new short[RATE / 10];
         Arrays.fill(data, (short) 2000);

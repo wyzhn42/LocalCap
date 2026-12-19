@@ -341,7 +341,7 @@ public final class FileSubtitleService extends Service {
             for (int i = 0; i < workers && !stopping; i++) {
                 running.execute(() -> {
                     int threadBudget = Math.min(workers == 2 ? 2 : 3, Runtime.getRuntime().availableProcessors());
-                    var trace = InferenceDiagnostics.open(this, "file", model.engine(), threadBudget);
+                    var trace = InferenceDiagnostics.open(this, "file", model.engine(), model.id(), threadBudget, 0);
                     trace.stage("initializing nnapi_requested=" + tryNnapi + " nnapi_fp16=" + nnapiFp16);
                     try (var attempt = HardwareAcceleration.open(this, tryNnapi);
                          var recognizer = SpeechPluginAdapters.openWithOptions(location, model,
@@ -356,9 +356,12 @@ public final class FileSubtitleService extends Service {
                         try {
                             for (int index; !stopping && (index = next.getAndIncrement()) < size;) {
                                 if (done[index]) continue;
-                                trace.stage("file_recognition_started");
+                                long fileStartMs = SystemClock.elapsedRealtime();
+                                trace.stage("file_recognition_started idx=" + index);
                                 runFile(job, exporter, recognizer, directory, model, library, progress, lastUpdate, index);
-                                trace.stage("file_recognition_returned backend=" + recognizer.executionDevice());
+                                long decodeWallMs = SystemClock.elapsedRealtime() - fileStartMs;
+                                long audioMs = durations[index] > 0 ? durations[index] / 1_000L : 0;
+                                trace.fileCompleted(index, audioMs, decodeWallMs, recognizer.executionDevice());
                             }
                         } finally {
                             HardwareAcceleration.recordLastBackend(this, model.engine(),

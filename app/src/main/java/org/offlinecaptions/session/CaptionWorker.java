@@ -61,7 +61,10 @@ public final class CaptionWorker implements Runnable {
         boolean tuneNemotron = "nemotron".equals(pack.engine()) && CaptionSettings.preferences(context)
                 .getBoolean(CaptionSettings.NEMOTRON_CPU_TUNING, false);
         Path tuningCache = tuneNemotron ? context.getCacheDir().toPath() : null;
-        var trace = InferenceDiagnostics.open(context, "live", pack.engine(), threads);
+        boolean twoPass = pack.engine().equals("whisper");
+        boolean segmentDecode = twoPass || pack.engine().equals("qwen");
+        int queueMillis = segmentDecode ? TWO_PASS_QUEUE_MS : STREAMING_QUEUE_MS;
+        var trace = InferenceDiagnostics.open(context, "live", pack.engine(), pack.id(), threads, queueMillis);
         try (var slot = RecognitionSlot.acquire();
              var attempt = HardwareAcceleration.open(context, tryNnapi);
              var recognizer = openRecognizer(threads, attempt.active(), nnapiFp16, tuningCache, trace);
@@ -73,9 +76,6 @@ public final class CaptionWorker implements Runnable {
             failure = Failure.CAPTURE;
             // Whisper interleaves a live draft with refinement. Qwen emits whole
             // segments, but also needs extra queue time for an offline decode.
-            boolean twoPass = pack.engine().equals("whisper");
-            boolean segmentDecode = twoPass || pack.engine().equals("qwen");
-            int queueMillis = segmentDecode ? TWO_PASS_QUEUE_MS : STREAMING_QUEUE_MS;
             try (AndroidPlaybackSource audio = AndroidPlaybackSource.open(
                     context, projection, SAMPLE_RATE, CHUNK_SAMPLES, queueMillis);
                  var liveAi = openLiveCorrector()) {
@@ -83,19 +83,36 @@ public final class CaptionWorker implements Runnable {
                 HardwareAcceleration.recordLastBackend(context, pack.engine(),
                         HardwareAcceleration.effectiveDevice(recognizer.executionDevice(), attempt.active()));
                 listener.onReady();
+                CaptionSession.MetricsListener metrics = new CaptionSession.MetricsListener() {
+                    @Override public void onFrame(boolean frameActive, boolean silenceSkipped, long decodeNanos) {
+                        trace.recordFrame(frameActive, silenceSkipped, decodeNanos);
+                    }
+                    @Override public void onEndpoint(long refineNanos, boolean hardCap) {
+                        trace.recordEndpoint(refineNanos);
+                    }
+                    @Override public void onDiscontinuity() {
+                        trace.recordDiscontinuity();
+                    }
+                    @Override public void onHeartbeat(long nowMillis) {
+                        trace.heartbeat(nowMillis, audio.droppedPackets(), recognizer.executionDevice(),
+                                audio::takeQueueWaitWindow);
+                    }
+                };
                 try {
-                    new CaptionSession(CHUNK_SAMPLES, SystemClock::elapsedRealtime, twoPass, liveAi)
+                    new CaptionSession(CHUNK_SAMPLES, SystemClock::elapsedRealtime, twoPass, liveAi, metrics)
                             .run(audio, recognizer, update -> {
                                 listener.onCaption(update);
                                 if (!update.text().isEmpty()) {
                                     trace.caption(audio.lastPacketQueuedAtMillis(), audio.droppedPackets(),
-                                            recognizer.executionDevice());
+                                            recognizer.executionDevice(), audio::takeQueueWaitWindow);
                                 }
                             });
                 } finally {
                     String finalDevice = HardwareAcceleration.effectiveDevice(
                             recognizer.executionDevice(), attempt.active());
                     HardwareAcceleration.recordLastBackend(context, pack.engine(), finalDevice);
+                    long[] q = audio.takeQueueWaitWindow();
+                    trace.updateQueueWait(q[0], q[1]);
                     trace.summary("end", audio.droppedPackets(), recognizer.executionDevice(), true);
                 }
             }

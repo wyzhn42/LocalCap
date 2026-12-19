@@ -94,6 +94,12 @@ final class TwoPassCaptionDisplay {
         clearDraft();
     }
 
+    void clearVisibleDraft() {
+        visibleDraft = "";
+        draftVisibleAt = 0;
+        clearDraft();
+    }
+
     private void clearDraft() {
         draftKey = "";
         draftStartedAt = 0;
