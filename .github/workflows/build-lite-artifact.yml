@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-lite:
@@ -74,11 +74,19 @@ jobs:
           python3 scripts/package-edition.py "$base_apk" dist Lite "$work_dir/unsigned.apk"
           bash scripts/package-release.sh "$tag" "$work_dir/unsigned.apk" dist Lite
           ls -lh dist/
-      - name: Upload signed Lite APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: TonSentence-Lite-signed-test
-          path: |
-            dist/*.apk
-            dist/*.sha256
-          retention-days: 7
+      - name: Upload signed Lite APK to pre-release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="test-lite-diagnostics"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/*.apk dist/*.sha256 --clobber
+          else
+            gh release create "$tag" dist/*.apk dist/*.sha256 \
+              --target "$GITHUB_SHA" \
+              --title "Test Build: Lite (silence gate + diagnostics)" \
+              --notes "Officially signed Lite test APK built from branch \`perf/live-silence-gate-diagnostics\` (no version bump, not latest)." \
+              --prerelease \
+              --latest=false
+          fi
