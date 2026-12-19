@@ -1,0 +1,84 @@
+name: Build signed Lite test APK
+
+on:
+  push:
+    branches:
+      - perf/live-silence-gate-diagnostics
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-lite:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Java 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Read Android SDK package versions
+        id: android-sdk
+        run: |
+          python3 - <<'PYTHON'
+          import os
+          import tomllib
+
+          with open("gradle/libs.versions.toml", "rb") as catalog:
+              versions = tomllib.load(catalog)["versions"]
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              print(
+                  f"packages=platforms;android-{versions['android-compile']} "
+                  f"build-tools;{versions['android-build-tools']} ndk;27.3.13750724",
+                  file=output,
+              )
+          PYTHON
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: ${{ steps.android-sdk.outputs.packages }}
+      - name: Build the ARM64 Sherpa JNI with NNAPI
+        if: ${{ hashFiles('scripts/build-sherpa-nnapi.sh') != '' }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/native-tools"
+          source "$RUNNER_TEMP/native-tools/bin/activate"
+          pip install --disable-pip-version-check 'cmake==3.31.10' 'ninja==1.13.2'
+          export ANDROID_NDK_HOME="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/ndk/27.3.13750724"
+          bash scripts/build-sherpa-nnapi.sh "$RUNNER_TEMP/sherpa-nnapi"
+      - name: Test, lint and build unsigned APK
+        run: |
+          args=()
+          if [ -f "$RUNNER_TEMP/sherpa-nnapi/sherpa-nnapi.sha256" ]; then
+            args+=("-PsherpaNnapiRepo=$RUNNER_TEMP/sherpa-nnapi")
+          fi
+          ./gradlew --no-daemon "${args[@]}" :caption-core:test :speech-recognition:testReleaseUnitTest :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
+      - name: Package and sign Lite APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: offline-captions
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          version=$(grep '^appVersionName=' gradle.properties | cut -d= -f2 | tr -d '\r\n ')
+          tag="v${version}"
+          base_apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          work_dir=$(mktemp -d "$RUNNER_TEMP/tonsentence-lite.XXXXXX")
+          trap 'rm -rf -- "$work_dir"' EXIT
+          mkdir -p dist
+          python3 scripts/package-edition.py "$base_apk" dist Lite "$work_dir/unsigned.apk"
+          bash scripts/package-release.sh "$tag" "$work_dir/unsigned.apk" dist Lite
+          ls -lh dist/
+      - name: Upload signed Lite APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TonSentence-Lite-signed-test
+          path: |
+            dist/*.apk
+            dist/*.sha256
+          retention-days: 7
