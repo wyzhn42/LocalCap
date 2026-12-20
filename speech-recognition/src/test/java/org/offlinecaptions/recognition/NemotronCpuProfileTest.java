@@ -28,7 +28,8 @@ public class NemotronCpuProfileTest {
             second = Paths.get(two.provider().substring(4));
             assertNotEquals(first, second);
             assertEquals(cache, first.getParent());
-            assertEquals("SessionConfig.session.intra_op.spin_duration_us=1000\n",
+            assertEquals("SessionConfig.session.intra_op.allow_spinning=0\n"
+                            + "SessionConfig.session.inter_op.allow_spinning=0\n",
                     new String(Files.readAllBytes(first), StandardCharsets.US_ASCII));
         }
         assertFalse(Files.exists(first));

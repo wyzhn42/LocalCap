@@ -7,7 +7,9 @@ import java.nio.file.Path;
 
 /** Sherpa reads this session-options file while constructing the ONNX Runtime sessions. */
 final class NemotronCpuProfile implements AutoCloseable {
-    private static final byte[] CONFIG = "SessionConfig.session.intra_op.spin_duration_us=1000\n"
+    private static final byte[] CONFIG = (
+            "SessionConfig.session.intra_op.allow_spinning=0\n" +
+            "SessionConfig.session.inter_op.allow_spinning=0\n")
             .getBytes(StandardCharsets.US_ASCII);
     private final Path file;
 

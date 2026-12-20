@@ -21,8 +21,8 @@
     <string name="acceleration_last_fallback_detail">The last job tried NNAPI and fell back to the CPU.</string>
     <string name="acceleration_last_unverified">Last: NNAPI unverified</string>
     <string name="acceleration_last_unverified_detail">The last job requested NNAPI, but no second-pass refinement ran.</string>
-    <string name="acceleration_last_nemotron_tuned">Last: CPU (1ms spin)</string>
-    <string name="acceleration_last_nemotron_tuned_detail">The last Nemotron live job used the 1ms CPU spin limit.</string>
+    <string name="acceleration_last_nemotron_tuned">Last: CPU (no spin)</string>
+    <string name="acceleration_last_nemotron_tuned_detail">The last Nemotron live job disabled CPU busy-spinning.</string>
     <string name="acceleration_last_nemotron_fallback">Last: CPU (tuning fallback)</string>
     <string name="acceleration_last_nemotron_fallback_detail">The last Nemotron job could not apply CPU tuning and fell back to default CPU mode.</string>
     <string name="acceleration_last_cpu">Last: CPU</string>

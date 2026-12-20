@@ -25,7 +25,7 @@ public final class CaptionWorker implements Runnable {
     private static final String TAG = "OfflineCaptions";
     private static final int SAMPLE_RATE = 16_000;
     private static final int CHUNK_SAMPLES = SAMPLE_RATE / 50;
-    private static final int STREAMING_QUEUE_MS = 400;
+    private static final int STREAMING_QUEUE_MS = 1_200;
     private static final int TWO_PASS_QUEUE_MS = 6_000;
 
     public enum Failure { MODEL, MODEL_SPACE, ENGINE, CAPTURE, AUDIO_PERMISSION }
@@ -57,9 +57,11 @@ public final class CaptionWorker implements Runnable {
         boolean tryNnapi = SpeechPluginAdapters.supportsNnapi(pack.engine()) && HardwareAcceleration.enabled(context);
         boolean nnapiFp16 = tryNnapi && HardwareAcceleration.fp16Enabled(context);
         int cores = Runtime.getRuntime().availableProcessors();
-        int threads = Math.min(4, Math.max(2, cores / 2));
         boolean tuneNemotron = "nemotron".equals(pack.engine()) && CaptionSettings.preferences(context)
                 .getBoolean(CaptionSettings.NEMOTRON_CPU_TUNING, false);
+        int threads = tuneNemotron
+                ? Math.min(3, Math.max(2, cores / 2))
+                : Math.min(4, Math.max(2, cores / 2));
         Path tuningCache = tuneNemotron ? context.getCacheDir().toPath() : null;
         boolean twoPass = pack.engine().equals("whisper");
         boolean segmentDecode = twoPass || pack.engine().equals("qwen");

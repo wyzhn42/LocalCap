@@ -33,7 +33,7 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
     private static final String EXECUTION_DEVICE = "CPU";
     public static final String NNAPI_REQUESTED = "NNAPI (unverified)";
     public static final String NNAPI_WITH_CPU = "NNAPI + CPU";
-    public static final String CPU_TUNED = "CPU (1ms spin)";
+    public static final String CPU_TUNED = "CPU (no spin)";
     public static final String CPU_TUNING_FALLBACK = "CPU_TUNING_FALLBACK";
     private static final int MAX_SECONDS = 12;
     private static final double MIN_MEAN_SQUARE = 0.00003;
@@ -133,13 +133,13 @@ public final class SherpaSpeechRecognizer implements TimedSpeechRecognizer {
         int threadCount = Math.max(1, threads);
         if ("nemotron".equals(engine) && nemotronTuningCache != null && threadCount > 1) {
             try (NemotronCpuProfile profile = NemotronCpuProfile.prepare(nemotronTuningCache)) {
-                onProfile.accept("nemotron_cpu_1ms_initializing");
+                onProfile.accept("nemotron_cpu_nospin_initializing");
                 SherpaSpeechRecognizer tuned = new SherpaSpeechRecognizer(directory, engine, sampleRate,
                         threadCount, false, false, profile.provider(), CPU_TUNED, onWhisperFallback);
-                onProfile.accept("nemotron_cpu_1ms_initialized");
+                onProfile.accept("nemotron_cpu_nospin_initialized");
                 return tuned;
             } catch (Exception | LinkageError failure) {
-                onProfile.accept("nemotron_cpu_1ms_fallback:" + failure.getClass().getSimpleName());
+                onProfile.accept("nemotron_cpu_nospin_fallback:" + failure.getClass().getSimpleName());
                 return new SherpaSpeechRecognizer(directory, engine, sampleRate, threadCount, false, false,
                         EXECUTION_PROVIDER, CPU_TUNING_FALLBACK, onWhisperFallback);
             }

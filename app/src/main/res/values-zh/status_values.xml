@@ -21,8 +21,8 @@
     <string name="acceleration_last_fallback_detail">最近一次识别尝试启用 NNAPI 后，已回退到 CPU 执行。</string>
     <string name="acceleration_last_unverified">上次：未确认 NNAPI</string>
     <string name="acceleration_last_unverified_detail">最近一次识别已请求 NNAPI，但未执行到句尾校正（可能语音过短或已提前结束）。</string>
-    <string name="acceleration_last_nemotron_tuned">上次：CPU (1ms spin)</string>
-    <string name="acceleration_last_nemotron_tuned_detail">最近一次 Nemotron 实时识别已成功启用 1ms CPU 空转限制。</string>
+    <string name="acceleration_last_nemotron_tuned">上次：CPU (no spin)</string>
+    <string name="acceleration_last_nemotron_tuned_detail">最近一次 Nemotron 实时识别已关闭 CPU 自旋空转。</string>
     <string name="acceleration_last_nemotron_fallback">上次：CPU（优化回退）</string>
     <string name="acceleration_last_nemotron_fallback_detail">最近一次 Nemotron CPU 优化未能启用，已回退到默认 CPU 模式。</string>
     <string name="acceleration_last_cpu">上次：CPU</string>
