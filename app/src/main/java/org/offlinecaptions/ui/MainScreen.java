@@ -175,7 +175,8 @@ public final class MainScreen {
 
         inferenceSettings = column(context, 24);
         add(inferenceSettings, heading(context, R.string.inference_settings), 0);
-        accelerationExplanation = text(context, 0, 16, ON_SURFACE);
+        accelerationExplanation = text(context, 0, 14, ON_VARIANT);
+        accelerationExplanation.setLineSpacing(0f, 1.35f);
         add(inferenceSettings, accelerationExplanation, 12);
         add(inferenceSettings, iconButton(context, R.string.inference_open_plugins, R.drawable.ic_tab_plugins,
                 true, this::openModels), 12);
@@ -412,7 +413,11 @@ public final class MainScreen {
     }
 
     public void renderAcceleration(CharSequence value, CharSequence explanation) {
-        acceleration.setValue(value);
+        renderAcceleration(value, null, explanation);
+    }
+
+    public void renderAcceleration(CharSequence value, CharSequence subtitle, CharSequence explanation) {
+        acceleration.setValue(value, subtitle);
         if (!TextUtils.equals(accelerationExplanation.getText(), explanation)) {
             accelerationExplanation.setText(explanation);
         }
