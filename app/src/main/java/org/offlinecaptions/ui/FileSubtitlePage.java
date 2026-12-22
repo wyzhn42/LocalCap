@@ -25,6 +25,7 @@ import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.divider.MaterialDivider;
+import com.google.android.material.progressindicator.CircularProgressIndicator;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
 
 import org.offlinecaptions.R;
@@ -39,7 +40,6 @@ import java.util.List;
 @SuppressLint("ViewConstructor") // Created with the file actions in code.
 final class FileSubtitlePage extends LinearLayout {
     private static final int PREVIEW_ROWS = 6;
-    private static final int SUCCESS_GREEN = Color.parseColor("#2E7D4F");
 
     private final MainScreen.FileActions actions;
     private final Runnable onModel;
@@ -104,6 +104,13 @@ final class FileSubtitlePage extends LinearLayout {
     private List<Result> renderedResults = Collections.emptyList();
     private boolean renderedResumable;
     private boolean renderedActive;
+    private int lastStage = -1;
+    private LinearLayout chipsRow;
+    private TextView chipDone;
+    private TextView chipFailed;
+    private TextView chipWaiting;
+    private boolean inputPathExpanded;
+    private boolean outputPathExpanded;
 
     FileSubtitlePage(Context context, MainScreen.FileActions actions, Runnable onModel, Runnable onOptions) {
         super(context);
@@ -163,11 +170,31 @@ final class FileSubtitlePage extends LinearLayout {
         indParams.topMargin = dp(context, 14);
         summaryBody.addView(indeterminateBar, indParams);
 
+        chipsRow = new LinearLayout(context);
+        chipsRow.setOrientation(HORIZONTAL);
+        chipsRow.setVisibility(View.GONE);
+        chipDone = batchChip(com.google.android.material.R.attr.colorPrimaryContainer,
+                com.google.android.material.R.attr.colorOnPrimaryContainer);
+        chipFailed = batchChip(com.google.android.material.R.attr.colorErrorContainer,
+                com.google.android.material.R.attr.colorOnErrorContainer);
+        chipWaiting = batchChip(com.google.android.material.R.attr.colorSurfaceContainerHighest,
+                com.google.android.material.R.attr.colorOnSurfaceVariant);
+        LayoutParams chipLp1 = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        chipLp1.setMarginEnd(dp(context, 6));
+        chipsRow.addView(chipDone, chipLp1);
+        LayoutParams chipLp2 = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        chipLp2.setMarginEnd(dp(context, 6));
+        chipsRow.addView(chipFailed, chipLp2);
+        chipsRow.addView(chipWaiting);
+        LayoutParams chipsParams = matchWrap();
+        chipsParams.topMargin = dp(context, 10);
+        summaryBody.addView(chipsRow, chipsParams);
+
         summarySubtitle = label(13, colorOnSurfaceVariant());
         summarySubtitle.setSingleLine(true);
         summarySubtitle.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         LayoutParams subParams = matchWrap();
-        subParams.topMargin = dp(context, 12);
+        subParams.topMargin = dp(context, 10);
         summaryBody.addView(summarySubtitle, subParams);
 
         summaryCard.addView(summaryBody);
@@ -209,11 +236,11 @@ final class FileSubtitlePage extends LinearLayout {
         pathBody.setPadding(dp(context, 16), dp(context, 6), dp(context, 16), dp(context, 6));
 
         pathInputValue = label(13, colorOnSurface());
-        pathBody.addView(kvRow(R.string.file_input_short, pathInputValue), matchWrap());
+        pathBody.addView(expandableKvRow(R.string.file_input_short, pathInputValue, true), matchWrap());
         pathBody.addView(divider(0));
 
         pathOutputValue = label(13, colorOnSurface());
-        pathBody.addView(kvRow(R.string.file_output_short, pathOutputValue), matchWrap());
+        pathBody.addView(expandableKvRow(R.string.file_output_short, pathOutputValue, false), matchWrap());
 
         pathModelDivider = divider(0);
         pathBody.addView(pathModelDivider);
@@ -367,6 +394,11 @@ final class FileSubtitlePage extends LinearLayout {
         boolean active = batch.active();
         boolean resumable = batch.resumable();
         boolean completed = !active && !resumable && !batch.results().isEmpty();
+        int stage = active ? 2 : resumable ? 3 : completed ? 4 : (!files.isEmpty() ? 1 : 0);
+        if (lastStage != -1 && lastStage != stage) {
+            UiMotion.beginTransition(this);
+        }
+        lastStage = stage;
 
         // Fallback to saved destination when activity was recreated right after completion.
         String effectiveSource = !source.isEmpty() ? source
@@ -456,7 +488,10 @@ final class FileSubtitlePage extends LinearLayout {
             boolean hasMore = batch.results().size() > PREVIEW_ROWS;
             resultsMore.setVisibility(hasMore ? View.VISIBLE : View.GONE);
             if (hasMore) {
-                resultsMore.setText(context.getString(R.string.file_view_all_results_count, batch.results().size()));
+                long failedCount = batch.results().stream().filter(r -> r.step() == Step.FAILED).count();
+                resultsMore.setText(failedCount > 0
+                        ? context.getString(R.string.file_view_all_results_with_failed, batch.results().size(), failedCount)
+                        : context.getString(R.string.file_view_all_results_count, batch.results().size()));
             }
         } else {
             renderedResults = Collections.emptyList();
@@ -502,17 +537,35 @@ final class FileSubtitlePage extends LinearLayout {
         if (known || total > 0) {
             indeterminateBar.setVisibility(View.GONE);
             segmentedBar.setVisibility(View.VISIBLE);
-            segmentedBar.setSegments(batch.results(), batch.percent(), colorPrimary(), SUCCESS_GREEN, colorError(), colorTrack());
+            segmentedBar.setSegments(batch.results(), batch.percent(), colorPrimary(), colorPrimary(), colorError(), colorTrack());
         } else {
             segmentedBar.setVisibility(View.GONE);
             indeterminateBar.setVisibility(View.VISIBLE);
         }
 
-        String currentName = currentProcessingName(batch.results());
+        long exported = batch.results().stream().filter(r -> r.step() == Step.EXPORTED).count();
+        long failed = batch.results().stream().filter(r -> r.step() == Step.FAILED).count();
+        long waiting = batch.results().stream().filter(r -> r.step() == Step.WAITING).count();
+        if (total > 12) {
+            chipsRow.setVisibility(View.VISIBLE);
+            chipDone.setText(context.getString(R.string.file_chip_done, exported));
+            chipFailed.setVisibility(failed > 0 ? View.VISIBLE : View.GONE);
+            if (failed > 0) chipFailed.setText(context.getString(R.string.file_chip_failed, failed));
+            chipWaiting.setText(context.getString(R.string.file_chip_waiting, waiting));
+            summaryFraction.setText(context.getString(R.string.file_batch_total_videos, total));
+        } else {
+            chipsRow.setVisibility(View.GONE);
+        }
+        int currentIdx = currentProcessingIndex(batch.results());
         summarySubtitle.setVisibility(View.VISIBLE);
-        summarySubtitle.setText(currentName != null
-                ? context.getString(R.string.file_processing_item, currentName)
-                : context.getString(R.string.status_preparing));
+        if (currentIdx >= 0) {
+            String currentName = batch.results().get(currentIdx).name();
+            summarySubtitle.setText(total > 12
+                    ? context.getString(R.string.file_processing_nth, currentIdx + 1, currentName)
+                    : context.getString(R.string.file_processing_item, currentName));
+        } else {
+            summarySubtitle.setText(context.getString(R.string.status_preparing));
+        }
     }
 
     private void renderPausedSummary(State batch) {
@@ -521,6 +574,7 @@ final class FileSubtitlePage extends LinearLayout {
         long done = batch.results().stream().filter(r -> r.step() == Step.EXPORTED).count();
 
         summaryPrimary.setTextSize(22);
+        chipsRow.setVisibility(View.GONE);
         summaryPrimary.setText(R.string.file_state_paused);
         summaryFraction.setText(context.getString(R.string.file_summary_done, done, total));
         summaryEta.setVisibility(View.GONE);
@@ -539,6 +593,7 @@ final class FileSubtitlePage extends LinearLayout {
         long failed = batch.results().stream().filter(r -> r.step() == Step.FAILED).count();
 
         summaryPrimary.setTextSize(22);
+        chipsRow.setVisibility(View.GONE);
         summaryPrimary.setText(R.string.file_state_finished);
         summaryFraction.setText(failed > 0
                 ? context.getString(R.string.file_summary_outcome_fail, succeeded, failed)
@@ -547,7 +602,7 @@ final class FileSubtitlePage extends LinearLayout {
 
         indeterminateBar.setVisibility(View.GONE);
         segmentedBar.setVisibility(View.VISIBLE);
-        segmentedBar.setSegments(batch.results(), -1, colorPrimary(), SUCCESS_GREEN, colorError(), colorTrack());
+        segmentedBar.setSegments(batch.results(), -1, colorPrimary(), colorPrimary(), colorError(), colorTrack());
 
         summarySubtitle.setVisibility(destination.isEmpty() ? View.GONE : View.VISIBLE);
         if (!destination.isEmpty()) {
@@ -595,18 +650,32 @@ final class FileSubtitlePage extends LinearLayout {
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12));
 
-            View dot = new View(context);
-            int dotSize = dp(context, result.step() == Step.WAITING ? 8 : 9);
-            int dotColor = switch (result.step()) {
-                case EXPORTED -> SUCCESS_GREEN;
-                case PROCESSING -> colorPrimary();
-                case FAILED -> colorError();
-                default -> colorTrack();
-            };
-            dot.setBackground(Views.rounded(context, dotColor, 9));
-            LayoutParams dotParams = new LayoutParams(dotSize, dotSize);
-            dotParams.rightMargin = dp(context, 12);
-            row.addView(dot, dotParams);
+            if (result.step() == Step.PROCESSING) {
+                CircularProgressIndicator spinner = new CircularProgressIndicator(context);
+                spinner.setIndeterminate(true);
+                spinner.setIndicatorSize(dp(context, 16));
+                spinner.setTrackThickness(dp(context, 2.5f > 0 ? 2 : 2));
+                spinner.setTrackCornerRadius(dp(context, 2));
+                spinner.setIndicatorColor(colorPrimary());
+                spinner.setTrackColor(colorTrack());
+                LayoutParams spinParams = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT);
+                spinParams.rightMargin = dp(context, 10);
+                row.addView(spinner, spinParams);
+            } else {
+                View dot = new View(context);
+                int dotSize = dp(context, result.step() == Step.WAITING ? 8 : 9);
+                int dotColor = switch (result.step()) {
+                    case EXPORTED -> colorPrimary();
+                    case FAILED -> colorError();
+                    default -> colorTrack();
+                };
+                dot.setBackground(Views.rounded(context, dotColor, 9));
+                LayoutParams dotParams = new LayoutParams(dotSize, dotSize);
+                dotParams.leftMargin = dp(context, 4);
+                dotParams.rightMargin = dp(context, 14);
+                row.addView(dot, dotParams);
+            }
 
             LinearLayout textCol = new LinearLayout(context);
             textCol.setOrientation(VERTICAL);
@@ -627,7 +696,7 @@ final class FileSubtitlePage extends LinearLayout {
             row.addView(textCol, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
             TextView badge = label(13, switch (result.step()) {
-                case EXPORTED -> SUCCESS_GREEN;
+                case EXPORTED -> colorPrimary();
                 case PROCESSING -> colorPrimary();
                 case FAILED -> colorError();
                 default -> colorOnSurfaceVariant();
@@ -765,11 +834,67 @@ final class FileSubtitlePage extends LinearLayout {
         return list.stream().filter(r -> r.step() == Step.EXPORTED || r.step() == Step.FAILED).count();
     }
 
-    private String currentProcessingName(List<Result> list) {
-        for (Result result : list) {
-            if (result.step() == Step.PROCESSING) return result.name();
+    private int currentProcessingIndex(List<Result> list) {
+        for (int i = 0; i < list.size(); i++) {
+            if (list.get(i).step() == Step.PROCESSING) return i;
         }
-        return null;
+        return -1;
+    }
+
+    private TextView batchChip(int bgAttr, int fgAttr) {
+        Context context = getContext();
+        TextView chip = new TextView(context);
+        chip.setTextSize(12);
+        chip.setTextColor(MaterialColors.getColor(context, fgAttr, Color.BLACK));
+        chip.setFontFeatureSettings("tnum");
+        chip.setPadding(dp(context, 8), dp(context, 3), dp(context, 8), dp(context, 3));
+        chip.setBackground(Views.rounded(context,
+                MaterialColors.getColor(context, bgAttr, Color.LTGRAY), 6));
+        return chip;
+    }
+
+    private LinearLayout expandableKvRow(int keyRes, TextView valueView, boolean isInput) {
+        Context context = getContext();
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(context, 44));
+        row.setPadding(0, dp(context, 8), 0, dp(context, 8));
+        row.setClickable(true);
+        row.setFocusable(true);
+
+        TextView key = label(13, colorOnSurfaceVariant());
+        key.setText(keyRes);
+        row.addView(key, new LayoutParams(dp(context, 48), ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        valueView.setSingleLine(true);
+        valueView.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        row.addView(valueView, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        ImageView chevron = new ImageView(context);
+        chevron.setImageResource(R.drawable.ic_chevron);
+        chevron.setColorFilter(colorOnSurfaceVariant());
+        chevron.setRotation(90f);
+        chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LayoutParams chevLp = new LayoutParams(dp(context, 18), dp(context, 18));
+        chevLp.leftMargin = dp(context, 6);
+        row.addView(chevron, chevLp);
+
+        row.setOnClickListener(view -> {
+            UiMotion.beginExpand(pathSummaryCard);
+            boolean expanded;
+            if (isInput) {
+                inputPathExpanded = !inputPathExpanded;
+                expanded = inputPathExpanded;
+            } else {
+                outputPathExpanded = !outputPathExpanded;
+                expanded = outputPathExpanded;
+            }
+            valueView.setSingleLine(!expanded);
+            valueView.setEllipsize(expanded ? null : TextUtils.TruncateAt.MIDDLE);
+            chevron.animate().rotation(expanded ? 270f : 90f).setDuration(180L).start();
+        });
+        return row;
     }
 
     private String selectionTitle() {
@@ -866,7 +991,7 @@ final class FileSubtitlePage extends LinearLayout {
     }
 
     private int colorTrack() {
-        return MaterialColors.getColor(getContext(), com.google.android.material.R.attr.colorSurfaceVariant, Color.LTGRAY);
+        return MaterialColors.getColor(getContext(), com.google.android.material.R.attr.colorSurfaceContainerHighest, Color.LTGRAY);
     }
 
     private static LayoutParams matchWrap() {
@@ -913,18 +1038,44 @@ final class FileSubtitlePage extends LinearLayout {
             float radius = h / 2f;
             int count = items.size();
 
-            // When there are many files (>16) or no items, draw a clean single continuous bar to avoid hairline noise.
-            if (count == 0 || count > 16) {
-                paint.setColor(trackColor);
+            // For large batches (>12 videos), draw a smooth continuous proportional stacked bar.
+            if (count == 0 || count > 12) {
+                android.graphics.Path clip = new android.graphics.Path();
                 rect.set(0, 0, w, h);
-                canvas.drawRoundRect(rect, radius, radius, paint);
-                float ratio = overallPercent >= 0 ? Math.min(1f, overallPercent / 100f)
-                        : count == 0 ? 0f : countExportedOrFailed() / (float) count;
-                if (ratio > 0f) {
-                    paint.setColor(hasFailed() && overallPercent < 0 ? errorColor : doneColor);
-                    rect.set(0, 0, Math.max(h, w * ratio), h);
-                    canvas.drawRoundRect(rect, radius, radius, paint);
+                clip.addRoundRect(rect, radius, radius, android.graphics.Path.Direction.CW);
+                int save = canvas.save();
+                canvas.clipPath(clip);
+                paint.setColor(trackColor);
+                canvas.drawRect(0, 0, w, h, paint);
+                if (count > 0) {
+                    int exported = 0, failed = 0, active = 0;
+                    for (Result r : items) {
+                        if (r.step() == Step.EXPORTED) exported++;
+                        else if (r.step() == Step.FAILED) failed++;
+                        else if (r.step() == Step.PROCESSING) active++;
+                    }
+                    float x = 0f;
+                    if (exported > 0) {
+                        float sw = w * (exported / (float) count);
+                        paint.setColor(doneColor);
+                        canvas.drawRect(x, 0, x + sw, h, paint);
+                        x += sw;
+                    }
+                    if (failed > 0) {
+                        float sw = w * (failed / (float) count);
+                        paint.setColor(errorColor);
+                        canvas.drawRect(x, 0, x + sw, h, paint);
+                        x += sw;
+                    }
+                    if (active > 0) {
+                        float sw = Math.max(h, w * (active / (float) count));
+                        paint.setColor(activeColor);
+                        paint.setAlpha(155);
+                        canvas.drawRect(x, 0, Math.min(w, x + sw), h, paint);
+                        paint.setAlpha(255);
+                    }
                 }
+                canvas.restoreToCount(save);
                 return;
             }
 

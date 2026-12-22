@@ -53,3 +53,29 @@ This specification summarizes a 3-round visual layout audit and defines the UI s
 - Store API keys encrypted via Android Keystore (`SecretStore`, AES-256-GCM) with app backup disabled.
 - Mask API key fields by default (`PasswordTransformationMethod`), disable autofill (`IMPORTANT_FOR_AUTOFILL_NO`), and set `IME_FLAG_NO_PERSONALIZED_LEARNING`.
 - Refuse sending API keys over plaintext `http://` to non-local hosts, disable automatic HTTP redirects, and redact keys from error messages.
+
+## 7. Dynamic Color Roles (No Hardcoded Semantic Greens)
+
+- Never hardcode semantic colors (such as `#2E7D4F` or `#DCEFE2`) in Java views or layouts. All active, completed, progress, and surface accents must resolve dynamically from the active Material 3 theme:
+  - **Active / running / completed / progress indicator**: `colorPrimary`
+  - **Active icon container / selected badge**: `colorPrimaryContainer` + `colorOnPrimaryContainer` (or solid `colorPrimary` + `colorOnPrimary` for the single highest-priority active state such as `使用中` in Plugins)
+  - **Available / secondary badge**: `colorPrimaryContainer` or `colorSecondaryContainer` + matching `on*Container`
+  - **Progress tracks & dividers**: `colorSurfaceContainerHighest`
+  - **Actual errors / failures**: `colorError` + `colorErrorContainer` (never for non-fatal caveats)
+  - **Text separators**: Do not use centered dots (`·`), vertical bars (`｜`/`|`), or slashes (`/`) as inline text parameter separators. Display parallel parameters as separate pill badges or separate lines (preserve `/` strictly for real filesystem paths, fractions/ratios, commands, and URLs).
+
+## 8. Progress Indicators (Linear, Proportional, Circular)
+
+- **`CircularProgressIndicator`**: Use for compact spaces, single-item loading, or indeterminate tasks (for example: model ZIP import progress in Plugins, the currently processing row in File Subtitles, and concurrent file export status on the Home tab).
+- **`LinearProgressIndicator`**: Use for bounded wide metrics such as the `4dp` CPU load bar on Home. Track corner radius is `thickness / 2` (full pill caps).
+- **Large-batch visualization (`FileSubtitlePage`)**:
+  - `<= 12` files: show rounded per-file segments.
+  - `> 12` files: switch to a continuous proportional stacked bar (`colorPrimary` completed, `colorError` failed, soft primary in-progress, `colorSurfaceContainerHighest` waiting) paired with separate count chips (`已完成 N`, `失败 M`, `等待 K`), and show a sliding-window queue centered around the active file.
+
+## 9. Motion & Transient Card Transitions
+
+- Conditional and temporary cards (import progress card, batch summary card, queue card, notice banners) must animate smoothly using `UiMotion.beginTransition` (`ChangeBounds` + `Fade`, `240ms` enter / `150ms` exit fade-out, `FastOutSlowInInterpolator`).
+- Inline expand/collapse rows (expandable SAF paths in File Subtitles, collapsible `推理选项` in Plugins) animate via `UiMotion.beginExpand` (`200ms`) with smooth chevron rotation.
+- Running-state indicators (such as the 5-bar `WaveformBars` on Home) animate smoothly only while active and visible, and stop immediately on detach or backgrounding to conserve battery.
+- All animations check `Settings.Global.ANIMATOR_DURATION_SCALE` and gracefully disable motion when reduced motion is enabled.
+- Bounded progress updates use `setProgressCompat(value, true)` for smooth interpolation.

@@ -8,6 +8,6 @@
     <string name="home_install_action">去安装</string>
     <string name="home_waiting_model">待选择模型</string>
     <string name="home_live_settings_value">外观与行高</string>
-    <string name="home_usage_memory_cpu">%1$s / CPU %2$s</string>
-    <string name="home_usage_memory_only">内存 %1$s</string>
+    <string name="home_usage_memory_badge">内存 %1$s</string>
+    <string name="home_usage_cpu_badge">CPU %1$s</string>
 </resources>

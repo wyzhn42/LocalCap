@@ -9,6 +9,11 @@
     <string name="plugin_installed">已安装</string>
     <string name="plugin_not_installed">未安装</string>
     <string name="plugin_active">使用中</string>
+    <string name="plugin_source_bundled">内置</string>
+    <string name="plugin_source_imported">已导入</string>
+    <string name="plugin_inference_options">推理选项</string>
+    <string name="plugin_inference_options_nnapi">推理选项（NNAPI、FP16）</string>
+    <string name="plugin_importing">正在导入插件</string>
     <string name="plugin_use">使用此模型</string>
     <string name="plugin_recommended">默认模型</string>
     <string name="plugin_nemotron_detail">实时识别英语，字幕包含大小写和标点。</string>
@@ -18,6 +23,6 @@
     <string name="plugin_qwen_llm_detail">Qwen3 0.6B 轻量语言模型（Q4_K_M），用于文件字幕的断句优化、错字校对与专有名词统一。</string>
     <string name="plugin_llm_ready">已在「设置 → LLM 校正配置」中可供选用</string>
     <string name="plugin_asr_detail">在设备上识别语音。</string>
-    <string name="plugin_download_zip">下载插件 ZIP 文件</string>
+    <string name="plugin_download_zip">下载插件 ZIP</string>
     <string name="model_import_success">已导入插件：%1$s</string>
 </resources>

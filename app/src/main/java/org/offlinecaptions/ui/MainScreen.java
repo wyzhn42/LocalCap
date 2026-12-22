@@ -11,6 +11,7 @@ import static org.offlinecaptions.ui.Views.heading;
 import static org.offlinecaptions.ui.Views.iconButton;
 import static org.offlinecaptions.ui.Views.text;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
@@ -23,6 +24,7 @@ import android.view.Gravity;
 import android.view.Menu;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.LinearInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -44,6 +46,7 @@ import com.google.android.material.divider.MaterialDivider;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.navigation.NavigationBarView;
 import com.google.android.material.navigationrail.NavigationRailView;
+import com.google.android.material.progressindicator.CircularProgressIndicator;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
 
 import org.offlinecaptions.R;
@@ -78,23 +81,23 @@ public final class MainScreen {
     private final SettingsPage settingsContent;
     private final LinearLayout inferenceSettings;
     private final LlmTestSheet llmTestSheet;
-    private static final int SUCCESS_GREEN = Color.parseColor("#2E7D4F");
-    private static final int SUCCESS_CONTAINER = Color.parseColor("#DCEFE2");
-
+    private final LinearLayout captionsContainer;
     private final TextView status;
     private final FrameLayout statusIconWrap;
     private final ImageView statusIcon;
     private final WaveformBars waveform;
-    private final LinearProgressIndicator exportMiniBar;
+    private final CircularProgressIndicator exportMiniProgress;
     private final MaterialButton actionButton;
     private final TextView currentModelValue;
     private final TextView liveSettingsValue;
-    private final TextView resourceUsageValue;
+    private final TextView memoryBadge;
+    private final TextView cpuBadge;
     private final LinearProgressIndicator cpuBar;
     private final ImageView accelerationIcon;
     private final TextView accelerationValue;
     private final TextView accelerationExplanation;
     private final Runnable onPrimaryAction;
+    private int lastHomeMode = -1;
     private CharSequence selectedModelValue = "";
     private CharSequence activeModelValue = "";
     private boolean hasSelectedModel;
@@ -149,11 +152,11 @@ public final class MainScreen {
             return WindowInsetsCompat.CONSUMED;
         });
 
-        LinearLayout captions = column(context, 24);
-        captionsPage = page(pages, captions);
-        add(captions, heading(context, R.string.tab_captions), 0);
+        captionsContainer = column(context, 24);
+        captionsPage = page(pages, captionsContainer);
+        add(captionsContainer, heading(context, R.string.tab_captions), 0);
 
-        // Card 1: Status + lightweight waveform / mini progress + primary action button
+        // Card 1: Status + animated waveform / circular export progress + primary action button
         MaterialCardView statusCard = groupedCard(context);
         LinearLayout statusBody = column(context, 16);
         LinearLayout statusRow = new LinearLayout(context);
@@ -182,13 +185,17 @@ public final class MainScreen {
         waveLp.setMarginStart(dp(context, 8));
         statusRow.addView(waveform, waveLp);
 
-        exportMiniBar = new LinearProgressIndicator(context);
-        exportMiniBar.setTrackCornerRadius(dp(context, 3));
-        exportMiniBar.setTrackThickness(dp(context, 5));
-        exportMiniBar.setVisibility(View.GONE);
-        LinearLayout.LayoutParams miniLp = new LinearLayout.LayoutParams(dp(context, 56), ViewGroup.LayoutParams.WRAP_CONTENT);
+        exportMiniProgress = new CircularProgressIndicator(context);
+        exportMiniProgress.setIndicatorSize(dp(context, 20));
+        exportMiniProgress.setTrackThickness(dp(context, 3));
+        exportMiniProgress.setTrackCornerRadius(dp(context, 2));
+        exportMiniProgress.setIndicatorColor(color(context, androidx.appcompat.R.attr.colorPrimary));
+        exportMiniProgress.setTrackColor(color(context, com.google.android.material.R.attr.colorSurfaceContainerHighest));
+        exportMiniProgress.setVisibility(View.GONE);
+        LinearLayout.LayoutParams miniLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         miniLp.setMarginStart(dp(context, 8));
-        statusRow.addView(exportMiniBar, miniLp);
+        statusRow.addView(exportMiniProgress, miniLp);
 
         statusBody.addView(statusRow, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -198,7 +205,7 @@ public final class MainScreen {
         actionButton.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_START);
         add(statusBody, actionButton, 14);
         statusCard.addView(statusBody);
-        add(captions, statusCard, 16);
+        add(captionsContainer, statusCard, 16);
 
         // Card 2: Grouped Configuration Card (Current model + Live caption settings)
         MaterialCardView configCard = groupedCard(context);
@@ -217,9 +224,9 @@ public final class MainScreen {
         configBody.addView(homeNavRow(context, R.drawable.ic_action_style, R.string.live_settings_entry,
                 liveSettingsValue, true, this::openLiveSettings), matchWrap());
         configCard.addView(configBody);
-        add(captions, configCard, 12);
+        add(captionsContainer, configCard, 12);
 
-        // Card 3: Grouped Runtime Status Card (App usage with CPU bar + Hardware acceleration)
+        // Card 3: Grouped Runtime Status Card (App usage with separate badges + CPU bar + Hardware acceleration)
         MaterialCardView runtimeCard = groupedCard(context);
         LinearLayout runtimeBody = new LinearLayout(context);
         runtimeBody.setOrientation(LinearLayout.VERTICAL);
@@ -234,20 +241,32 @@ public final class MainScreen {
         usageTop.addView(memIcon, rowIconParams(context));
         TextView usageLabel = text(context, R.string.dashboard_resources, 15, ON_SURFACE);
         usageTop.addView(usageLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        resourceUsageValue = valueLabel(context);
-        resourceUsageValue.setFontFeatureSettings("tnum");
-        resourceUsageValue.setText(R.string.dashboard_unavailable);
-        usageTop.addView(resourceUsageValue);
+
+        memoryBadge = metricPill(context,
+                color(context, com.google.android.material.R.attr.colorSurfaceContainerHighest),
+                color(context, ON_VARIANT));
+        memoryBadge.setText(R.string.dashboard_unavailable);
+        usageTop.addView(memoryBadge);
+
+        cpuBadge = metricPill(context,
+                color(context, com.google.android.material.R.attr.colorPrimaryContainer),
+                color(context, com.google.android.material.R.attr.colorOnPrimaryContainer));
+        cpuBadge.setVisibility(View.GONE);
+        LinearLayout.LayoutParams cpuBadgeLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cpuBadgeLp.setMarginStart(dp(context, 6));
+        usageTop.addView(cpuBadge, cpuBadgeLp);
         usageRow.addView(usageTop, matchWrap());
 
         cpuBar = new LinearProgressIndicator(context);
         cpuBar.setTrackCornerRadius(dp(context, 2));
         cpuBar.setTrackThickness(dp(context, 4));
+        cpuBar.setIndicatorColor(color(context, androidx.appcompat.R.attr.colorPrimary));
         cpuBar.setTrackColor(color(context, com.google.android.material.R.attr.colorSurfaceContainerHighest));
         cpuBar.setProgress(0);
         LinearLayout.LayoutParams cpuBarLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        cpuBarLp.topMargin = dp(context, 8);
+        cpuBarLp.topMargin = dp(context, 10);
         cpuBarLp.setMarginStart(dp(context, 34));
         usageRow.addView(cpuBar, cpuBarLp);
         runtimeBody.addView(usageRow, matchWrap());
@@ -260,7 +279,7 @@ public final class MainScreen {
         accelerationIcon = (ImageView) accelRow.getChildAt(0);
         runtimeBody.addView(accelRow, matchWrap());
         runtimeCard.addView(runtimeBody);
-        add(captions, runtimeCard, 12);
+        add(captionsContainer, runtimeCard, 12);
 
         inferenceSettings = column(context, 24);
         add(inferenceSettings, heading(context, R.string.inference_settings), 0);
@@ -458,16 +477,26 @@ public final class MainScreen {
         hasSelectedModel = selected != null;
         boolean missingModel = !hasSelectedModel && !exporting && message != R.string.status_on;
         boolean running = message == R.string.status_on;
+        int nextMode = missingModel ? 0 : exporting ? 3 : running ? 2 : 1;
+        if (lastHomeMode != -1 && lastHomeMode != nextMode) {
+            UiMotion.beginTransition(captionsContainer);
+        }
+        lastHomeMode = nextMode;
+
+        int primary = color(context, androidx.appcompat.R.attr.colorPrimary);
+        int primaryContainer = color(context, com.google.android.material.R.attr.colorPrimaryContainer);
+        int highest = color(context, com.google.android.material.R.attr.colorSurfaceContainerHighest);
+        int variant = color(context, ON_VARIANT);
 
         if (missingModel) {
             status.setText(R.string.home_no_model_status);
             status.setTypeface(null, Typeface.NORMAL);
-            statusIconWrap.setBackground(Views.rounded(context,
-                    color(context, com.google.android.material.R.attr.colorSurfaceContainerHighest), 16));
+            statusIconWrap.setBackground(Views.rounded(context, highest, 16));
             statusIcon.setImageResource(R.drawable.ic_action_download);
-            statusIcon.setColorFilter(color(context, ON_VARIANT));
+            statusIcon.setColorFilter(variant);
+            waveform.setActive(false, variant);
             waveform.setVisibility(View.GONE);
-            exportMiniBar.setVisibility(View.GONE);
+            exportMiniProgress.setVisibility(View.GONE);
             actionButton.setText(R.string.home_open_plugins);
             actionButton.setIconResource(R.drawable.ic_tab_plugins);
             actionButton.setEnabled(true);
@@ -475,12 +504,12 @@ public final class MainScreen {
         } else if (exporting) {
             status.setText(R.string.file_running);
             status.setTypeface(null, Typeface.BOLD);
-            statusIconWrap.setBackground(Views.rounded(context,
-                    color(context, com.google.android.material.R.attr.colorPrimaryContainer), 16));
+            statusIconWrap.setBackground(Views.rounded(context, primaryContainer, 16));
             statusIcon.setImageResource(R.drawable.ic_tab_files);
-            statusIcon.setColorFilter(color(context, androidx.appcompat.R.attr.colorPrimary));
+            statusIcon.setColorFilter(primary);
+            waveform.setActive(false, variant);
             waveform.setVisibility(View.GONE);
-            exportMiniBar.setVisibility(View.VISIBLE);
+            exportMiniProgress.setVisibility(View.VISIBLE);
             actionButton.setText(R.string.file_view);
             actionButton.setIconResource(R.drawable.ic_tab_files);
             actionButton.setEnabled(true);
@@ -492,14 +521,12 @@ public final class MainScreen {
                 status.setText(message);
             }
             status.setTypeface(null, running ? Typeface.BOLD : Typeface.NORMAL);
-            statusIconWrap.setBackground(Views.rounded(context,
-                    running ? SUCCESS_CONTAINER
-                            : color(context, com.google.android.material.R.attr.colorSurfaceContainerHighest), 16));
+            statusIconWrap.setBackground(Views.rounded(context, running ? primaryContainer : highest, 16));
             statusIcon.setImageResource(R.drawable.ic_tab_captions);
-            statusIcon.setColorFilter(running ? SUCCESS_GREEN : color(context, ON_VARIANT));
-            exportMiniBar.setVisibility(View.GONE);
+            statusIcon.setColorFilter(running ? primary : variant);
+            exportMiniProgress.setVisibility(View.GONE);
             waveform.setVisibility(View.VISIBLE);
-            waveform.setActive(running, running ? SUCCESS_GREEN
+            waveform.setActive(running, running ? primary
                     : color(context, com.google.android.material.R.attr.colorOutlineVariant));
             actionButton.setText(action);
             actionButton.setIconResource(action == R.string.stop ? R.drawable.ic_state_stop
@@ -515,22 +542,22 @@ public final class MainScreen {
 
     public void renderFileExportProgress(int percent) {
         if (percent < 0) {
-            if (!exportMiniBar.isIndeterminate()) {
-                exportMiniBar.setVisibility(View.GONE);
-                exportMiniBar.setIndeterminate(true);
+            if (!exportMiniProgress.isIndeterminate()) {
+                exportMiniProgress.setVisibility(View.GONE);
+                exportMiniProgress.setIndeterminate(true);
             }
         } else {
-            if (exportMiniBar.isIndeterminate()) {
-                exportMiniBar.setVisibility(View.GONE);
-                exportMiniBar.setIndeterminate(false);
+            if (exportMiniProgress.isIndeterminate()) {
+                exportMiniProgress.setVisibility(View.GONE);
+                exportMiniProgress.setIndeterminate(false);
             }
-            exportMiniBar.setProgressCompat(Math.min(100, percent), false);
+            exportMiniProgress.setProgressCompat(Math.min(100, percent), true);
         }
-        if (fileExportingUi()) exportMiniBar.setVisibility(View.VISIBLE);
+        if (fileExportingUi()) exportMiniProgress.setVisibility(View.VISIBLE);
     }
 
     private boolean fileExportingUi() {
-        return exportMiniBar.getVisibility() == View.VISIBLE
+        return lastHomeMode == 3
                 || TextUtils.equals(status.getText(), context.getText(R.string.file_running));
     }
 
@@ -553,15 +580,14 @@ public final class MainScreen {
         }
     }
 
-    public void renderResourceUsage(CharSequence value) {
-        renderResourceUsage(value, Double.NaN);
-    }
-
-    public void renderResourceUsage(CharSequence value, double cpuShare) {
-        resourceUsageValue.setText(TextUtils.isEmpty(value)
-                ? context.getText(R.string.dashboard_unavailable) : value);
+    public void renderResourceUsage(CharSequence memory, CharSequence cpu, double cpuShare) {
+        memoryBadge.setText(TextUtils.isEmpty(memory)
+                ? context.getText(R.string.dashboard_unavailable) : memory);
+        boolean hasCpu = !TextUtils.isEmpty(cpu);
+        cpuBadge.setVisibility(hasCpu ? View.VISIBLE : View.GONE);
+        if (hasCpu) cpuBadge.setText(cpu);
         if (Double.isNaN(cpuShare)) {
-            cpuBar.setProgressCompat(0, false);
+            cpuBar.setProgressCompat(0, true);
         } else {
             int pct = Math.max(0, Math.min(100, (int) Math.round(cpuShare * 100.0)));
             cpuBar.setProgressCompat(pct, true);
@@ -569,16 +595,20 @@ public final class MainScreen {
     }
 
     public void renderAcceleration(CharSequence value, CharSequence explanation) {
+        int primary = color(context, androidx.appcompat.R.attr.colorPrimary);
+        int variant = color(context, ON_VARIANT);
         if (!hasSelectedModel && TextUtils.isEmpty(activeModelValue)) {
             accelerationValue.setText(R.string.home_waiting_model);
-            accelerationValue.setTextColor(color(context, ON_VARIANT));
-            accelerationIcon.setColorFilter(color(context, ON_VARIANT));
+            accelerationValue.setTextColor(variant);
+            accelerationValue.setTypeface(null, Typeface.NORMAL);
+            accelerationIcon.setColorFilter(variant);
         } else {
             accelerationValue.setText(TextUtils.isEmpty(value)
                     ? context.getText(R.string.dashboard_unavailable) : value);
             boolean nnapiActive = TextUtils.equals(value, context.getText(R.string.acceleration_state_nnapi));
-            int tint = nnapiActive ? SUCCESS_GREEN : color(context, ON_VARIANT);
+            int tint = nnapiActive ? primary : variant;
             accelerationValue.setTextColor(tint);
+            accelerationValue.setTypeface(null, nnapiActive ? Typeface.BOLD : Typeface.NORMAL);
             accelerationIcon.setColorFilter(tint);
         }
         if (!TextUtils.equals(accelerationExplanation.getText(), explanation)) {
@@ -644,6 +674,16 @@ public final class MainScreen {
         return view;
     }
 
+    private TextView metricPill(Context context, int bgColor, int fgColor) {
+        TextView pill = new TextView(context);
+        pill.setTextSize(12);
+        pill.setTextColor(fgColor);
+        pill.setFontFeatureSettings("tnum");
+        pill.setPadding(dp(context, 8), dp(context, 3), dp(context, 8), dp(context, 3));
+        pill.setBackground(Views.rounded(context, bgColor, 6));
+        return pill;
+    }
+
     private LinearLayout homeNavRow(Context context, int iconRes, int titleRes, TextView valueView,
                                     boolean chevronVisible, Runnable onClick) {
         LinearLayout row = new LinearLayout(context);
@@ -697,11 +737,14 @@ public final class MainScreen {
         return scroll;
     }
 
-    /** Minimal 5-bar waveform indicator: flat dots when idle, rhythmic bars when listening. */
+    /** Minimal 5-bar waveform indicator with gentle Material 3 motion while active. */
     private static final class WaveformBars extends View {
-        private static final float[] ACTIVE_HEIGHTS = {0.35f, 0.80f, 0.50f, 0.95f, 0.42f};
+        private static final float[] BASE_HEIGHTS = {0.35f, 0.80f, 0.50f, 0.95f, 0.42f};
+        private static final float[] PHASES = {0f, 1.3f, 2.5f, 0.7f, 1.9f};
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF rect = new RectF();
+        private ValueAnimator animator;
+        private float phase;
         private boolean active;
         private int barColor;
 
@@ -711,11 +754,62 @@ public final class MainScreen {
         }
 
         void setActive(boolean active, int color) {
-            if (this.active == active && this.barColor == color) return;
+            boolean changed = this.active != active || this.barColor != color;
             this.active = active;
             this.barColor = color;
             paint.setColor(color);
-            invalidate();
+            if (active && isAttachedToWindow() && getWindowVisibility() == VISIBLE
+                    && UiMotion.animationsEnabled(getContext())) {
+                startAnimator();
+            } else {
+                stopAnimator();
+            }
+            if (changed) invalidate();
+        }
+
+        private void startAnimator() {
+            if (animator != null) return;
+            animator = ValueAnimator.ofFloat(0f, (float) (Math.PI * 2.0));
+            animator.setDuration(1400L);
+            animator.setRepeatCount(ValueAnimator.INFINITE);
+            animator.setInterpolator(new LinearInterpolator());
+            animator.addUpdateListener(anim -> {
+                phase = (float) anim.getAnimatedValue();
+                invalidate();
+            });
+            animator.start();
+        }
+
+        private void stopAnimator() {
+            if (animator != null) {
+                animator.cancel();
+                animator = null;
+                phase = 0f;
+            }
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (active && getWindowVisibility() == VISIBLE && UiMotion.animationsEnabled(getContext())) {
+                startAnimator();
+            }
+        }
+
+        @Override
+        protected void onWindowVisibilityChanged(int visibility) {
+            super.onWindowVisibilityChanged(visibility);
+            if (visibility == VISIBLE && active && UiMotion.animationsEnabled(getContext())) {
+                startAnimator();
+            } else {
+                stopAnimator();
+            }
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            stopAnimator();
+            super.onDetachedFromWindow();
         }
 
         @Override
@@ -724,11 +818,19 @@ public final class MainScreen {
             float w = getWidth();
             float h = getHeight();
             float barW = dp(getContext(), 3);
-            float gap = (w - barW * ACTIVE_HEIGHTS.length) / (ACTIVE_HEIGHTS.length - 1);
+            float gap = (w - barW * BASE_HEIGHTS.length) / (BASE_HEIGHTS.length - 1);
             float radius = barW / 2f;
             float cy = h / 2f;
-            for (int i = 0; i < ACTIVE_HEIGHTS.length; i++) {
-                float barH = active ? Math.max(barW * 1.5f, h * ACTIVE_HEIGHTS[i]) : barW * 1.3f;
+            for (int i = 0; i < BASE_HEIGHTS.length; i++) {
+                float barH;
+                if (active) {
+                    float wave = animator != null
+                            ? (float) (0.72 + 0.28 * Math.sin(phase + PHASES[i]))
+                            : 1f;
+                    barH = Math.max(barW * 1.6f, h * BASE_HEIGHTS[i] * wave);
+                } else {
+                    barH = barW * 1.3f;
+                }
                 float left = i * (barW + gap);
                 rect.set(left, cy - barH / 2f, left + barW, cy + barH / 2f);
                 canvas.drawRoundRect(rect, radius, radius, paint);
