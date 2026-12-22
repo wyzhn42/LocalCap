@@ -278,13 +278,11 @@ public final class MainActivity extends AppCompatActivity {
         ModelPack selected = selectedModel();
         if (active.stream().anyMatch(w -> SherpaSpeechRecognizer.CPU_TUNED.equals(w.executionDevice()))) {
             screen.renderAcceleration(getText(R.string.acceleration_state_nemotron_tuned),
-                    getText(R.string.acceleration_sub_nemotron_tuned),
                     getText(R.string.acceleration_detail_nemotron_tuned));
             return;
         }
         if (active.stream().anyMatch(w -> SherpaSpeechRecognizer.CPU_TUNING_FALLBACK.equals(w.executionDevice()))) {
             screen.renderAcceleration(getText(R.string.acceleration_state_cpu),
-                    getText(R.string.acceleration_sub_nemotron_fallback),
                     getText(R.string.acceleration_detail_nemotron_fallback));
             return;
         }
@@ -296,35 +294,28 @@ public final class MainActivity extends AppCompatActivity {
                 && selected.engine().equals(HardwareAcceleration.lastBackendEngine(this))) {
             String lastDevice = HardwareAcceleration.lastBackendDevice(this);
             int lastLabel = 0;
-            int lastSub = 0;
             int lastDetail = 0;
             if (SherpaSpeechRecognizer.NNAPI_WITH_CPU.equals(lastDevice)) {
                 lastLabel = R.string.acceleration_last_nnapi;
-                lastSub = R.string.acceleration_sub_last_nnapi;
                 lastDetail = R.string.acceleration_last_nnapi_detail;
             } else if ("CPU_FALLBACK".equals(lastDevice)) {
                 lastLabel = R.string.acceleration_last_fallback;
-                lastSub = R.string.acceleration_sub_last_fallback;
                 lastDetail = R.string.acceleration_last_fallback_detail;
             } else if (SherpaSpeechRecognizer.NNAPI_REQUESTED.equals(lastDevice)) {
                 lastLabel = R.string.acceleration_last_unverified;
-                lastSub = R.string.acceleration_sub_last_unverified;
                 lastDetail = R.string.acceleration_last_unverified_detail;
             } else if (SherpaSpeechRecognizer.CPU_TUNED.equals(lastDevice)) {
                 lastLabel = R.string.acceleration_last_nemotron_tuned;
-                lastSub = R.string.acceleration_sub_last_nemotron_tuned;
                 lastDetail = R.string.acceleration_last_nemotron_tuned_detail;
             } else if (SherpaSpeechRecognizer.CPU_TUNING_FALLBACK.equals(lastDevice)) {
                 lastLabel = R.string.acceleration_last_nemotron_fallback;
-                lastSub = R.string.acceleration_sub_last_nemotron_fallback;
                 lastDetail = R.string.acceleration_last_nemotron_fallback_detail;
             } else if ("CPU".equals(lastDevice)) {
                 lastLabel = R.string.acceleration_last_cpu;
-                lastSub = R.string.acceleration_sub_last_cpu;
                 lastDetail = R.string.acceleration_last_cpu_detail;
             }
             if (lastLabel != 0) {
-                screen.renderAcceleration(getText(lastLabel), getText(lastSub), getText(lastDetail));
+                screen.renderAcceleration(getText(lastLabel), getText(lastDetail));
                 return;
             }
         }
@@ -332,16 +323,6 @@ public final class MainActivity extends AppCompatActivity {
             case ENABLED -> R.string.acceleration_state_enabled;
             case OFF -> R.string.acceleration_state_off;
             case NOT_APPLICABLE -> R.string.acceleration_state_na;
-        };
-        int sub = switch (reason) {
-            case RUNTIME -> R.string.acceleration_sub_runtime;
-            case MODEL -> R.string.acceleration_sub_model;
-            case OBSERVED -> R.string.acceleration_sub_observed;
-            case RECOVERY -> R.string.acceleration_sub_recovery;
-            case FALLBACK -> R.string.acceleration_sub_fallback;
-            case REQUESTED -> R.string.acceleration_sub_requested;
-            case CPU -> R.string.acceleration_sub_cpu;
-            case IDLE -> R.string.acceleration_sub_idle;
         };
         int explanation = switch (reason) {
             case RUNTIME -> R.string.acceleration_detail_runtime;
@@ -353,7 +334,7 @@ public final class MainActivity extends AppCompatActivity {
             case CPU -> R.string.acceleration_detail_cpu;
             case IDLE -> R.string.acceleration_detail_idle;
         };
-        screen.renderAcceleration(getText(label), getText(sub), getText(explanation));
+        screen.renderAcceleration(getText(label), getText(explanation));
     }
 
     private boolean canGenerateFiles(ModelPack model) {

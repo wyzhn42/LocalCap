@@ -130,7 +130,7 @@ final class FileSubtitlePage extends LinearLayout {
         topRow.setOrientation(HORIZONTAL);
         topRow.setGravity(Gravity.CENTER_VERTICAL);
 
-        summaryPrimary = label(30, colorOnSurface());
+        summaryPrimary = label(28, colorOnSurface());
         summaryPrimary.setFontFeatureSettings("tnum");
         summaryPrimary.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
         topRow.addView(summaryPrimary, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
@@ -142,7 +142,7 @@ final class FileSubtitlePage extends LinearLayout {
         summaryFraction.setFontFeatureSettings("tnum");
         summaryFraction.setGravity(Gravity.END);
         rightStats.addView(summaryFraction);
-        summaryEta = label(12, colorOnSurfaceVariant());
+        summaryEta = label(13, colorOnSurfaceVariant());
         summaryEta.setFontFeatureSettings("tnum");
         summaryEta.setGravity(Gravity.END);
         rightStats.addView(summaryEta);
@@ -293,7 +293,7 @@ final class FileSubtitlePage extends LinearLayout {
         resultsCard.setVisibility(View.GONE);
         add(resultsCard, 8);
 
-        backgroundHint = label(12, colorOnSurfaceVariant());
+        backgroundHint = label(13, colorOnSurfaceVariant());
         backgroundHint.setGravity(Gravity.CENTER_HORIZONTAL);
         backgroundHint.setVisibility(View.GONE);
         add(backgroundHint, 16);
@@ -489,7 +489,7 @@ final class FileSubtitlePage extends LinearLayout {
         long done = countDone(batch.results());
         boolean known = batch.percent() >= 0;
 
-        summaryPrimary.setTextSize(32);
+        summaryPrimary.setTextSize(28);
         summaryPrimary.setText(known ? batch.percent() + "%" : context.getString(R.string.file_batch_count, done, total));
         summaryFraction.setText(context.getString(R.string.file_batch_count, done, total));
         summaryEta.setVisibility(View.VISIBLE);
@@ -520,7 +520,7 @@ final class FileSubtitlePage extends LinearLayout {
         int total = batch.results().size();
         long done = batch.results().stream().filter(r -> r.step() == Step.EXPORTED).count();
 
-        summaryPrimary.setTextSize(20);
+        summaryPrimary.setTextSize(22);
         summaryPrimary.setText(R.string.file_state_paused);
         summaryFraction.setText(context.getString(R.string.file_summary_done, done, total));
         summaryEta.setVisibility(View.GONE);
@@ -538,7 +538,7 @@ final class FileSubtitlePage extends LinearLayout {
         long succeeded = batch.results().stream().filter(r -> r.step() == Step.EXPORTED).count();
         long failed = batch.results().stream().filter(r -> r.step() == Step.FAILED).count();
 
-        summaryPrimary.setTextSize(20);
+        summaryPrimary.setTextSize(22);
         summaryPrimary.setText(R.string.file_state_finished);
         summaryFraction.setText(failed > 0
                 ? context.getString(R.string.file_summary_outcome_fail, succeeded, failed)
@@ -561,7 +561,7 @@ final class FileSubtitlePage extends LinearLayout {
         int shown = Math.min(files.size(), PREVIEW_ROWS);
         for (int i = 0; i < shown; i++) {
             if (i > 0) selectionList.addView(divider(16));
-            TextView item = label(14, colorOnSurface());
+            TextView item = label(15, colorOnSurface());
             item.setText(files.get(i));
             item.setSingleLine(true);
             item.setEllipsize(TextUtils.TruncateAt.MIDDLE);
@@ -610,7 +610,7 @@ final class FileSubtitlePage extends LinearLayout {
 
             LinearLayout textCol = new LinearLayout(context);
             textCol.setOrientation(VERTICAL);
-            TextView name = label(14, result.step() == Step.WAITING ? colorOnSurfaceVariant() : colorOnSurface());
+            TextView name = label(15, result.step() == Step.WAITING ? colorOnSurfaceVariant() : colorOnSurface());
             name.setText(result.name());
             name.setSingleLine(true);
             name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
@@ -620,13 +620,13 @@ final class FileSubtitlePage extends LinearLayout {
             textCol.addView(name, matchWrap());
 
             if (result.step() == Step.FAILED) {
-                TextView reason = label(12, colorError());
+                TextView reason = label(13, colorError());
                 reason.setText(result.message() == 0 ? R.string.file_failed : result.message());
                 textCol.addView(reason, matchWrap());
             }
             row.addView(textCol, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
-            TextView badge = label(12, switch (result.step()) {
+            TextView badge = label(13, switch (result.step()) {
                 case EXPORTED -> SUCCESS_GREEN;
                 case PROCESSING -> colorPrimary();
                 case FAILED -> colorError();
