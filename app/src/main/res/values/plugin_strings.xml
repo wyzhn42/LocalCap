@@ -9,6 +9,11 @@
     <string name="plugin_installed">Installed</string>
     <string name="plugin_not_installed">Not installed</string>
     <string name="plugin_active">In use</string>
+    <string name="plugin_source_bundled">Built-in</string>
+    <string name="plugin_source_imported">Imported</string>
+    <string name="plugin_inference_options">Inference options</string>
+    <string name="plugin_inference_options_nnapi">Inference options (NNAPI, FP16)</string>
+    <string name="plugin_importing">Importing plugin</string>
     <string name="plugin_use">Use model</string>
     <string name="plugin_recommended">Default model</string>
     <string name="plugin_nemotron_detail">Transcribes English as it plays and adds capitalization and punctuation.</string>

@@ -118,6 +118,28 @@ public final class FileSubtitleService extends Service {
         return FileSubtitleExporter.displayName(context.getContentResolver(), uri, fallback);
     }
 
+    /** Extract a human-readable relative path from a SAF tree URI when supported by the provider. */
+    public static String treeDisplayPath(Context context, Uri tree, String fallback) {
+        if (tree == null) return fallback;
+        try {
+            String docId = android.provider.DocumentsContract.getTreeDocumentId(tree);
+            if ("com.android.externalstorage.documents".equals(tree.getAuthority()) && docId != null) {
+                int colon = docId.indexOf(':');
+                if (colon >= 0) {
+                    String volume = docId.substring(0, colon);
+                    String path = docId.substring(colon + 1).replaceAll("^/+", "").replaceAll("/+$", "");
+                    if (!path.isEmpty()) {
+                        return "primary".equalsIgnoreCase(volume) ? path : volume + "/" + path;
+                    }
+                }
+            }
+            Uri root = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, docId);
+            return documentName(context, root, fallback);
+        } catch (RuntimeException ignored) {
+            return fallback;
+        }
+    }
+
     /** Restore metadata only; a user gesture is required to start a foreground service. */
     public static void restore(Context context) {
         if (loaded) return;
@@ -148,13 +170,7 @@ public final class FileSubtitleService extends Service {
             String sourceName = json.optString("source_name", "");
             String destinationName = json.optString("destination_name", "");
             if (destinationName.isEmpty()) {
-                try {
-                    Uri root = android.provider.DocumentsContract.buildDocumentUriUsingTree(
-                            directory, android.provider.DocumentsContract.getTreeDocumentId(directory));
-                    destinationName = documentName(context, root, context.getString(R.string.file_folder_selected));
-                } catch (RuntimeException ignored) {
-                    destinationName = context.getString(R.string.file_folder_selected);
-                }
+                destinationName = treeDisplayPath(context, directory, context.getString(R.string.file_folder_selected));
             }
             request = new Request(inputs, directory, sourceName, destinationName, modelId,
                     grants, id, results, true, json.optBoolean("pause_based", false));

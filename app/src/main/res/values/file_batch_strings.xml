@@ -9,6 +9,10 @@
     <string name="file_eta_estimating">Estimating time…</string>
     <string name="file_batch_fraction">%1$d of %2$d files processed (%3$d%% overall)</string>
     <string name="file_batch_count">%1$d / %2$d</string>
+    <string name="file_batch_total_videos">%1$d videos</string>
+    <string name="file_chip_done">Done %1$d</string>
+    <string name="file_chip_failed">Failed %1$d</string>
+    <string name="file_chip_waiting">Waiting %1$d</string>
     <string name="file_background">Continues in the background when locked or switched</string>
     <string name="file_background_no_resume">Continues when locked; closing the app stops the job</string>
     <string name="file_state_paused">Paused</string>
@@ -20,6 +24,7 @@
     <string name="file_state_failed_short">Failed</string>
     <string name="file_state_cancelled_short">Cancelled</string>
     <string name="file_processing_item">Processing %1$s</string>
+    <string name="file_processing_nth">Processing item %1$d: %2$s</string>
     <string name="file_summary_done">%1$d / %2$d done</string>
     <string name="file_summary_outcome_ok">%1$d succeeded</string>
     <string name="file_summary_outcome_fail">%1$d succeeded, %2$d failed</string>
@@ -29,6 +34,7 @@
     <string name="file_results_title">Results (%1$d)</string>
     <string name="file_view_all_count">View all %1$d files</string>
     <string name="file_view_all_results_count">View all %1$d results</string>
+    <string name="file_view_all_results_with_failed">View all %1$d files (%2$d failed)</string>
     <string name="file_input_short">Input</string>
     <string name="file_output_short">Save</string>
     <string name="file_model_short">Model</string>

@@ -260,12 +260,12 @@ public final class MainActivity extends AppCompatActivity {
             ProcessUsage.Sample sample = usage.sample();
             runOnUiThread(() -> {
                 if (statusSampler != sampler) return;
-                String memory = Formatter.formatShortFileSize(this, sample.memoryBytes());
-                String value = Double.isNaN(sample.cpuShare())
-                        ? getString(R.string.home_usage_memory_only, memory)
-                        : getString(R.string.home_usage_memory_cpu, memory,
+                String memory = getString(R.string.home_usage_memory_badge,
+                        Formatter.formatShortFileSize(this, sample.memoryBytes()));
+                String cpu = Double.isNaN(sample.cpuShare()) ? ""
+                        : getString(R.string.home_usage_cpu_badge,
                                 NumberFormat.getPercentInstance().format(sample.cpuShare()));
-                screen.renderResourceUsage(value, sample.cpuShare());
+                screen.renderResourceUsage(memory, cpu, sample.cpuShare());
                 renderRecognitionStatus();
             });
         }, 0, 3, TimeUnit.SECONDS);
@@ -499,8 +499,7 @@ public final class MainActivity extends AppCompatActivity {
         updateStatus();
         new Thread(() -> {
             try {
-                Uri root = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree));
-                String name = FileSubtitleService.documentName(this, root, getString(R.string.file_folder_selected));
+                String name = FileSubtitleService.treeDisplayPath(this, tree, getString(R.string.file_folder_selected));
                 List<Input> videos = FolderVideos.scan(getContentResolver(), tree, scan);
                 int message = videos.isEmpty() ? R.string.file_input_empty : 0;
                 runOnUiThread(() -> finishInputScan(scan, name, videos, message));
@@ -674,9 +673,7 @@ public final class MainActivity extends AppCompatActivity {
             case REQUEST_FILE_FOLDER:
                 if (result == RESULT_OK && data != null && data.getData() != null) {
                     outputFolder = data.getData();
-                    Uri folderDocument = DocumentsContract.buildDocumentUriUsingTree(outputFolder,
-                            DocumentsContract.getTreeDocumentId(outputFolder));
-                    outputName = FileSubtitleService.documentName(this, folderDocument,
+                    outputName = FileSubtitleService.treeDisplayPath(this, outputFolder,
                             getString(R.string.file_folder_selected));
                     updateStatus();
                 }

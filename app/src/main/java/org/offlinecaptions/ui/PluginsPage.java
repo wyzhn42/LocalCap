@@ -14,6 +14,7 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
@@ -27,6 +28,7 @@ import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.divider.MaterialDivider;
 import com.google.android.material.materialswitch.MaterialSwitch;
+import com.google.android.material.progressindicator.CircularProgressIndicator;
 
 import org.offlinecaptions.R;
 import org.offlinecaptions.recognition.models.ModelLibrary;
@@ -45,12 +47,16 @@ final class PluginsPage extends LinearLayout {
     private final Consumer<Boolean> onAccelerationChanged;
     private final Consumer<ModelPack> onSelect;
     private final Consumer<ModelPack> onDownloadPlugin;
-    private final TextView modelStatus;
     private final MaterialButton importButton;
+    private final MaterialCardView statusCard;
+    private final CircularProgressIndicator statusSpinner;
+    private final ImageView statusIcon;
+    private final TextView modelStatus;
     private final LinearLayout modelList;
     private List<ModelLibrary.Option> renderedModels = Collections.emptyList();
     private String renderedSelection = "";
     private boolean renderedSelectable;
+    private boolean lastStatusVisible;
 
     PluginsPage(Context context, SharedPreferences settings, Runnable onDownload, Runnable onImport,
                 Consumer<ModelPack> onSelect, Consumer<ModelPack> onDownloadPlugin,
@@ -66,33 +72,96 @@ final class PluginsPage extends LinearLayout {
         setPadding(padding, padding, padding, padding);
 
         add(this, heading(context, R.string.plugin_heading), 0);
-        MaterialButton release = iconButton(context, R.string.model_download,
-                R.drawable.ic_action_external, true, onDownload);
-        release.setId(R.id.model_download);
-        add(this, release, 16);
+
+        // Side-by-side top actions: primary Import + outlined Download
+        LinearLayout actionRow = new LinearLayout(context);
+        actionRow.setOrientation(HORIZONTAL);
         importButton = iconButton(context, R.string.model_import,
                 R.drawable.ic_action_upload, false, onImport);
         importButton.setId(R.id.model_import);
-        add(this, importButton, 8);
-        modelStatus = text(context, 0, 14, ON_VARIANT);
+        importButton.setSingleLine(true);
+        importButton.setEllipsize(TextUtils.TruncateAt.END);
+        LayoutParams importLp = new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        importLp.setMarginEnd(dp(context, 8));
+        actionRow.addView(importButton, importLp);
+
+        MaterialButton release = iconButton(context, R.string.model_download,
+                R.drawable.ic_action_external, true, onDownload);
+        release.setId(R.id.model_download);
+        release.setSingleLine(true);
+        release.setEllipsize(TextUtils.TruncateAt.END);
+        actionRow.addView(release, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        add(this, actionRow, 16);
+
+        // Transient status / import progress card (animates smoothly with UiMotion)
+        statusCard = new MaterialCardView(context);
+        statusCard.setRadius(dp(context, 18));
+        statusCard.setStrokeWidth(0);
+        statusCard.setCardElevation(0);
+        statusCard.setCardBackgroundColor(color(context,
+                com.google.android.material.R.attr.colorSurfaceContainerHigh));
+        LinearLayout statusBody = new LinearLayout(context);
+        statusBody.setOrientation(HORIZONTAL);
+        statusBody.setGravity(Gravity.CENTER_VERTICAL);
+        statusBody.setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12));
+
+        statusSpinner = new CircularProgressIndicator(context);
+        statusSpinner.setIndeterminate(true);
+        statusSpinner.setIndicatorSize(dp(context, 20));
+        statusSpinner.setTrackThickness(dp(context, 3));
+        statusSpinner.setTrackCornerRadius(dp(context, 2));
+        statusSpinner.setIndicatorColor(color(context, androidx.appcompat.R.attr.colorPrimary));
+        statusSpinner.setTrackColor(color(context,
+                com.google.android.material.R.attr.colorSurfaceContainerHighest));
+        LayoutParams spinnerLp = new LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        spinnerLp.setMarginEnd(dp(context, 12));
+        statusBody.addView(statusSpinner, spinnerLp);
+
+        statusIcon = new ImageView(context);
+        statusIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LayoutParams iconLp = new LayoutParams(dp(context, 20), dp(context, 20));
+        iconLp.setMarginEnd(dp(context, 12));
+        statusBody.addView(statusIcon, iconLp);
+
+        modelStatus = text(context, 0, 14, ON_SURFACE);
         modelStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        add(this, modelStatus, 8);
+        statusBody.addView(modelStatus, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        statusCard.addView(statusBody);
+        statusCard.setVisibility(View.GONE);
+        add(this, statusCard, 12);
+
         modelList = column(context, 0);
-        add(this, modelList, 10);
+        add(this, modelList, 4);
     }
 
     void render(List<ModelLibrary.Option> options, ModelPack selected, boolean canChange,
                 CharSequence message, boolean busy, boolean failure) {
         Context context = getContext();
         importButton.setEnabled(canChange);
-        modelStatus.setText(message);
-        int statusIcon = failure ? R.drawable.ic_state_error
-                : busy ? R.drawable.ic_state_time : R.drawable.ic_state_check;
-        int statusColor = failure ? androidx.appcompat.R.attr.colorError
-                : busy ? ON_VARIANT : androidx.appcompat.R.attr.colorPrimary;
-        modelStatus.setTextColor(color(context, statusColor));
-        StatusMark.show(modelStatus, statusIcon, statusColor);
-        modelStatus.setVisibility(TextUtils.isEmpty(message) ? View.GONE : View.VISIBLE);
+        boolean showStatus = !TextUtils.isEmpty(message);
+        if (showStatus != lastStatusVisible) {
+            UiMotion.beginTransition(this);
+            lastStatusVisible = showStatus;
+        }
+        statusCard.setVisibility(showStatus ? View.VISIBLE : View.GONE);
+        if (showStatus) {
+            modelStatus.setText(message);
+            int bgAttr = failure ? com.google.android.material.R.attr.colorErrorContainer
+                    : com.google.android.material.R.attr.colorSurfaceContainerHigh;
+            int fgAttr = failure ? com.google.android.material.R.attr.colorOnErrorContainer
+                    : ON_SURFACE;
+            statusCard.setCardBackgroundColor(color(context, bgAttr));
+            modelStatus.setTextColor(color(context, fgAttr));
+            statusSpinner.setVisibility(busy ? View.VISIBLE : View.GONE);
+            statusIcon.setVisibility(busy ? View.GONE : View.VISIBLE);
+            if (!busy) {
+                statusIcon.setImageResource(failure ? R.drawable.ic_state_error : R.drawable.ic_state_check);
+                statusIcon.setColorFilter(color(context, failure
+                        ? com.google.android.material.R.attr.colorOnErrorContainer
+                        : androidx.appcompat.R.attr.colorPrimary));
+            }
+        }
         String selectedId = selected == null ? "" : selected.id();
         if (!options.equals(renderedModels) || !selectedId.equals(renderedSelection)
                 || canChange != renderedSelectable) {
@@ -112,147 +181,234 @@ final class PluginsPage extends LinearLayout {
         for (ModelLibrary.Option option : ordered) {
             ModelPack pack = option.pack();
             boolean selectedNow = pack.id().equals(selected);
+            boolean available = option.available();
+
             MaterialCardView card = new MaterialCardView(context);
             card.setRadius(dp(context, 20));
-            card.setStrokeWidth(0);
             card.setCardElevation(0);
-            card.setCardBackgroundColor(color(context, selectedNow
-                    ? com.google.android.material.R.attr.colorSecondaryContainer
-                    : com.google.android.material.R.attr.colorSurfaceContainer));
+            if (selectedNow) {
+                card.setStrokeWidth(0);
+                card.setCardBackgroundColor(color(context,
+                        com.google.android.material.R.attr.colorSecondaryContainer));
+            } else if (available) {
+                card.setStrokeWidth(0);
+                card.setCardBackgroundColor(color(context,
+                        com.google.android.material.R.attr.colorSurfaceContainer));
+            } else {
+                card.setStrokeWidth(dp(context, 1));
+                card.setStrokeColor(color(context,
+                        com.google.android.material.R.attr.colorOutlineVariant));
+                card.setCardBackgroundColor(color(context,
+                        com.google.android.material.R.attr.colorSurfaceContainerLow));
+            }
+
             LinearLayout contents = column(context, 16);
             card.addView(contents, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT));
 
+            // Header: model name + clear 3-tier high-contrast status badge with 14dp icon
             LinearLayout header = new LinearLayout(context);
-            header.setOrientation(LinearLayout.HORIZONTAL);
+            header.setOrientation(HORIZONTAL);
             header.setGravity(Gravity.CENTER_VERTICAL);
-            TextView name = text(context, 0, 18, ON_SURFACE);
+            TextView name = text(context, 0, 16, available ? ON_SURFACE : ON_VARIANT);
             name.setText(modelName(context, pack));
-            name.setTypeface(null, Typeface.BOLD);
+            name.setTypeface(null, available ? Typeface.BOLD : Typeface.NORMAL);
             name.setAccessibilityHeading(true);
-            header.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            header.addView(name, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-            int stateText = selectedNow ? R.string.plugin_active : option.bundled() ? R.string.plugin_bundled
-                    : option.installed() ? R.string.plugin_installed : R.string.plugin_not_installed;
-            int stateIcon = selectedNow ? R.drawable.ic_state_play : option.available()
-                    ? R.drawable.ic_state_check : R.drawable.ic_action_download;
-            int badgeBg = selectedNow ? color(context, com.google.android.material.R.attr.colorPrimaryContainer)
-                    : option.available() ? color(context, com.google.android.material.R.attr.colorSecondaryContainer)
-                    : color(context, com.google.android.material.R.attr.colorSurfaceVariant);
-            int badgeFg = selectedNow ? color(context, com.google.android.material.R.attr.colorOnPrimaryContainer)
-                    : option.available() ? color(context, com.google.android.material.R.attr.colorOnSecondaryContainer)
-                    : color(context, ON_VARIANT);
-            LinearLayout.LayoutParams statusBadgeParams = new LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams badgeLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            statusBadgeParams.setMarginStart(dp(context, 8));
-            header.addView(badge(context, context.getString(stateText), stateIcon, badgeBg, badgeFg), statusBadgeParams);
+            badgeLp.setMarginStart(dp(context, 8));
+            header.addView(stateBadge(context, selectedNow, available), badgeLp);
             add(contents, header, 0);
 
+            // Compact meta row: version, size, and source (built-in / imported) without slashes
             LinearLayout metaRow = new LinearLayout(context);
-            metaRow.setOrientation(LinearLayout.HORIZONTAL);
+            metaRow.setOrientation(HORIZONTAL);
             metaRow.setGravity(Gravity.CENTER_VERTICAL);
-            int metaBg = color(context, selectedNow
-                    ? com.google.android.material.R.attr.colorSurfaceContainerLowest
-                    : com.google.android.material.R.attr.colorSurfaceVariant);
-            int metaFg = color(context, ON_VARIANT);
-            metaRow.addView(badge(context, context.getString(R.string.plugin_version_badge, pack.version()),
-                    0, metaBg, metaFg));
-            LinearLayout.LayoutParams sizeParams = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            sizeParams.setMarginStart(dp(context, 8));
-            metaRow.addView(badge(context, context.getString(R.string.plugin_size_badge,
-                    Math.round(pack.bytes() / 1048576.0)), 0, metaBg, metaFg), sizeParams);
-            add(contents, metaRow, 8);
+            TextView ver = metaText(context, context.getString(R.string.plugin_version_badge, pack.version()),
+                    color(context, ON_VARIANT));
+            ver.setFontFeatureSettings("tnum");
+            metaRow.addView(ver);
+            TextView size = metaText(context, context.getString(R.string.plugin_size_badge,
+                    Math.round(pack.bytes() / 1048576.0)), color(context, ON_VARIANT));
+            size.setFontFeatureSettings("tnum");
+            LayoutParams sizeLp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            sizeLp.setMarginStart(dp(context, 10));
+            metaRow.addView(size, sizeLp);
+            if (available) {
+                TextView src = metaText(context,
+                        context.getString(option.bundled() ? R.string.plugin_source_bundled : R.string.plugin_source_imported),
+                        color(context, option.bundled() ? androidx.appcompat.R.attr.colorPrimary : ON_VARIANT));
+                LayoutParams srcLp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                srcLp.setMarginStart(dp(context, 10));
+                metaRow.addView(src, srcLp);
+            }
+            add(contents, metaRow, 4);
 
+            // Concise description
             TextView detail = text(context, switch (pack.engine()) {
                 case "nemotron" -> R.string.plugin_nemotron_detail;
                 case "whisper" -> R.string.plugin_whisper_detail;
                 case "qwen" -> R.string.plugin_qwen_detail;
                 case "llama-cpp" -> R.string.plugin_qwen_llm_detail;
                 default -> R.string.plugin_asr_detail;
-            }, 14, ON_VARIANT);
-            detail.setLineSpacing(dp(context, 3), 1.0f);
-            add(contents, detail, 10);
+            }, 13, ON_VARIANT);
+            detail.setLineSpacing(dp(context, 2), 1.0f);
+            add(contents, detail, 6);
 
             if ("qwen".equals(pack.engine())) {
-                add(contents, callout(context, R.string.plugin_qwen_live_warning), 10);
+                add(contents, callout(context, R.string.plugin_qwen_live_warning), 8);
             }
             if ("llama-cpp".equals(pack.engine())) {
-                add(contents, callout(context, R.string.plugin_qwen_llm_limit), 10);
+                add(contents, callout(context, R.string.plugin_qwen_llm_limit), 8);
             }
-            if (option.available()) {
-                addPluginInferenceOptions(contents, pack.engine());
-            }
+
+            // Primary per-card action
             if (pack.kind() == ModelPack.PluginKind.LLM_POST_PROCESS) {
-                if (option.available()) {
-                    add(contents, text(context, R.string.plugin_llm_ready, 13, ON_VARIANT), 10);
+                if (available) {
+                    add(contents, text(context, R.string.plugin_llm_ready, 13, ON_VARIANT), 8);
                 } else {
                     add(contents, iconButton(context, R.string.plugin_download_zip, R.drawable.ic_action_download,
-                            true, () -> onDownloadPlugin.accept(pack)), 12);
+                            true, () -> onDownloadPlugin.accept(pack)), 10);
                 }
-            } else if (option.available() && !selectedNow) {
+            } else if (available && !selectedNow) {
                 MaterialButton use = iconButton(context, R.string.plugin_use, R.drawable.ic_state_play,
                         true, () -> onSelect.accept(pack));
                 use.setEnabled(canChange);
-                add(contents, use, 12);
-            } else if (!option.available()) {
+                add(contents, use, 10);
+            } else if (!available) {
                 add(contents, iconButton(context, R.string.plugin_download_zip, R.drawable.ic_action_download,
-                        true, () -> onDownloadPlugin.accept(pack)), 12);
+                        true, () -> onDownloadPlugin.accept(pack)), 10);
             }
+
+            // Collapsible per-engine inference options (keeps cards compact while preserving every control)
+            if (available && ("whisper".equals(pack.engine()) || "nemotron".equals(pack.engine()))) {
+                addCollapsibleInferenceOptions(card, contents, pack.engine());
+            }
+
             add(modelList, card, 12);
         }
     }
 
-    private static LinearLayout badge(Context context, CharSequence text, int iconRes, int bgColor, int fgColor) {
+    /** 3-tier high-contrast status badge: solid primary (active), tonal container (installed), outlined (missing). */
+    private static LinearLayout stateBadge(Context context, boolean active, boolean available) {
         LinearLayout pill = new LinearLayout(context);
-        pill.setOrientation(LinearLayout.HORIZONTAL);
+        pill.setOrientation(HORIZONTAL);
         pill.setGravity(Gravity.CENTER_VERTICAL);
         pill.setPadding(dp(context, 10), dp(context, 4), dp(context, 10), dp(context, 4));
-        pill.setBackground(Views.rounded(context, bgColor, 8));
-        if (iconRes != 0) {
-            ImageView icon = new ImageView(context);
-            icon.setImageResource(iconRes);
-            icon.setColorFilter(fgColor);
-            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(context, 14), dp(context, 14));
-            iconParams.setMarginEnd(dp(context, 4));
-            pill.addView(icon, iconParams);
+
+        int iconRes;
+        int fg;
+        int labelRes;
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(context, 13));
+        if (active) {
+            bg.setColor(color(context, androidx.appcompat.R.attr.colorPrimary));
+            fg = color(context, com.google.android.material.R.attr.colorOnPrimary);
+            iconRes = R.drawable.ic_state_play;
+            labelRes = R.string.plugin_active;
+        } else if (available) {
+            bg.setColor(color(context, com.google.android.material.R.attr.colorPrimaryContainer));
+            fg = color(context, com.google.android.material.R.attr.colorOnPrimaryContainer);
+            iconRes = R.drawable.ic_state_check;
+            labelRes = R.string.plugin_installed;
+        } else {
+            bg.setColor(0x00000000);
+            bg.setStroke(dp(context, 1), color(context, com.google.android.material.R.attr.colorOutline));
+            fg = color(context, ON_VARIANT);
+            iconRes = R.drawable.ic_action_download;
+            labelRes = R.string.plugin_not_installed;
         }
+        pill.setBackground(bg);
+
+        ImageView icon = new ImageView(context);
+        icon.setImageResource(iconRes);
+        icon.setColorFilter(fg);
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LayoutParams iconLp = new LayoutParams(dp(context, 14), dp(context, 14));
+        iconLp.setMarginEnd(dp(context, 4));
+        pill.addView(icon, iconLp);
+
         TextView label = new TextView(context);
-        label.setText(text);
+        label.setText(labelRes);
         label.setTextSize(12);
-        label.setTextColor(fgColor);
+        label.setTextColor(fg);
         label.setTypeface(null, Typeface.BOLD);
         pill.addView(label);
         return pill;
+    }
+
+    private static TextView metaText(Context context, CharSequence text, int colorValue) {
+        TextView tv = new TextView(context);
+        tv.setText(text);
+        tv.setTextSize(13);
+        tv.setTextColor(colorValue);
+        return tv;
     }
 
     private static LinearLayout callout(Context context, int textRes) {
         int bg = color(context, com.google.android.material.R.attr.colorSurfaceContainerHigh);
         int fg = color(context, ON_VARIANT);
         LinearLayout box = new LinearLayout(context);
-        box.setOrientation(LinearLayout.HORIZONTAL);
+        box.setOrientation(HORIZONTAL);
         box.setGravity(Gravity.CENTER_VERTICAL);
         box.setPadding(dp(context, 12), dp(context, 10), dp(context, 12), dp(context, 10));
         box.setBackground(Views.rounded(context, bg, 12));
         ImageView icon = new ImageView(context);
         icon.setImageResource(R.drawable.ic_about);
         icon.setColorFilter(fg);
-        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(context, 16), dp(context, 16));
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LayoutParams iconParams = new LayoutParams(dp(context, 16), dp(context, 16));
         iconParams.setMarginEnd(dp(context, 8));
         box.addView(icon, iconParams);
         TextView label = new TextView(context);
         label.setText(textRes);
         label.setTextSize(13);
         label.setTextColor(fg);
-        box.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        box.addView(label, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         return box;
     }
 
-    private void addPluginInferenceOptions(LinearLayout contents, String engine) {
+    private void addCollapsibleInferenceOptions(MaterialCardView card, LinearLayout contents, String engine) {
+        Context context = getContext();
+        add(contents, new MaterialDivider(context), 10);
+
+        LinearLayout header = new LinearLayout(context);
+        header.setOrientation(HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setMinimumHeight(dp(context, 44));
+        header.setClickable(true);
+        header.setFocusable(true);
+        TextView title = text(context, "whisper".equals(engine)
+                ? R.string.plugin_inference_options_nnapi
+                : R.string.plugin_inference_options, 14, ON_SURFACE);
+        header.addView(title, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        ImageView chevron = new ImageView(context);
+        chevron.setImageResource(R.drawable.ic_chevron);
+        chevron.setColorFilter(color(context, ON_VARIANT));
+        chevron.setRotation(90f);
+        chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        header.addView(chevron, new LayoutParams(dp(context, 20), dp(context, 20)));
+        add(contents, header, 2);
+
+        LinearLayout optionsBody = new LinearLayout(context);
+        optionsBody.setOrientation(VERTICAL);
+        optionsBody.setVisibility(View.GONE);
+        populateInferenceOptions(optionsBody, engine);
+        add(contents, optionsBody, 0);
+
+        header.setOnClickListener(view -> {
+            UiMotion.beginExpand(modelList);
+            boolean expand = optionsBody.getVisibility() != View.VISIBLE;
+            optionsBody.setVisibility(expand ? View.VISIBLE : View.GONE);
+            chevron.animate().rotation(expand ? 270f : 90f).setDuration(180L).start();
+        });
+    }
+
+    private void populateInferenceOptions(LinearLayout container, String engine) {
         Context context = getContext();
         if ("whisper".equals(engine)) {
-            add(contents, new MaterialDivider(context), 12);
-
             boolean nnapiOn = accelerationSupported && HardwareAcceleration.enabled(context);
             MaterialSwitch tryNnapi = new MaterialSwitch(context);
             tryNnapi.setText(R.string.inference_try_nnapi);
@@ -260,8 +416,8 @@ final class PluginsPage extends LinearLayout {
             tryNnapi.setMinHeight(dp(context, 48));
             tryNnapi.setChecked(nnapiOn);
             tryNnapi.setEnabled(accelerationSupported);
-            add(contents, tryNnapi, 8);
-            add(contents, text(context, accelerationSupported ? R.string.inference_nnapi_support
+            add(container, tryNnapi, 4);
+            add(container, text(context, accelerationSupported ? R.string.inference_nnapi_support
                     : R.string.acceleration_detail_runtime, 13, ON_VARIANT), 2);
 
             MaterialSwitch nnapiFp16 = new MaterialSwitch(context);
@@ -270,8 +426,8 @@ final class PluginsPage extends LinearLayout {
             nnapiFp16.setMinHeight(dp(context, 48));
             nnapiFp16.setChecked(accelerationSupported && HardwareAcceleration.fp16Enabled(context));
             nnapiFp16.setEnabled(nnapiOn);
-            add(contents, nnapiFp16, 8);
-            add(contents, text(context, R.string.inference_nnapi_fp16_detail, 13, ON_VARIANT), 2);
+            add(container, nnapiFp16, 6);
+            add(container, text(context, R.string.inference_nnapi_fp16_detail, 13, ON_VARIANT), 2);
 
             if (accelerationSupported) {
                 tryNnapi.setOnCheckedChangeListener((button, checked) -> {
@@ -284,8 +440,6 @@ final class PluginsPage extends LinearLayout {
                 });
             }
         } else if ("nemotron".equals(engine)) {
-            add(contents, new MaterialDivider(context), 12);
-
             MaterialSwitch tuneNemotron = new MaterialSwitch(context);
             tuneNemotron.setText(R.string.inference_nemotron_tuning);
             tuneNemotron.setTextSize(15);
@@ -295,8 +449,8 @@ final class PluginsPage extends LinearLayout {
                 settings.edit().putBoolean(CaptionSettings.NEMOTRON_CPU_TUNING, checked).apply();
                 onAccelerationChanged.accept(HardwareAcceleration.enabled(context));
             });
-            add(contents, tuneNemotron, 8);
-            add(contents, text(context, R.string.inference_nemotron_detail, 13, ON_VARIANT), 2);
+            add(container, tuneNemotron, 4);
+            add(container, text(context, R.string.inference_nemotron_detail, 13, ON_VARIANT), 2);
         }
     }
 
