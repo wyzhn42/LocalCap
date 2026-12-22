@@ -66,7 +66,7 @@ if (( $(stat -c '%s' "$work_dir/signed.apk") >= 2 ** 31 )); then
 fi
 
 mkdir -p "$output_dir"
-apk_name="TonSentence-$tag-$edition.apk"
+apk_name="LocalCap-$tag-$edition.apk"
 chmod 0644 "$work_dir/signed.apk"
 mv -- "$work_dir/signed.apk" "$output_dir/$apk_name"
 (

@@ -87,7 +87,7 @@ public final class ModelImports {
     }
 
     private void finishFailed(int message, Exception error) {
-        Log.w("TonSentenceModels", "Model import failed", error);
+        Log.w("LocalCapModels", "Model import failed", error);
         main.post(() -> update(new State(false, 0, message, true, null, ++nextEventId)));
     }
 

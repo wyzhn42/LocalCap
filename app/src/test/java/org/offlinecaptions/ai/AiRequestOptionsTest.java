@@ -26,10 +26,10 @@ public class AiRequestOptionsTest {
         Map<String, String> lineHeaders = AiRequestOptions.resolveHeaders(
                 "https://opencode.ai/zen/go/v1/chat/completions",
                 "sk-secret",
-                "# comment\nX-Title: TS Captions\nx-opencode-session: custom-{{session_id}}\nAuthorization: Token {{api_key}}\nX-Req: {{request_id}}",
+                "# comment\nX-Title: LocalCap\nx-opencode-session: custom-{{session_id}}\nAuthorization: Token {{api_key}}\nX-Req: {{request_id}}",
                 "ses_abc",
                 "req_xyz");
-        assertEquals("TS Captions", lineHeaders.get("X-Title"));
+        assertEquals("LocalCap", lineHeaders.get("X-Title"));
         assertEquals("custom-ses_abc", lineHeaders.get("x-opencode-session"));
         assertEquals("Token sk-secret", lineHeaders.get("Authorization"));
         assertEquals("req_xyz", lineHeaders.get("X-Req"));

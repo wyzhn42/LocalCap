@@ -1,8 +1,8 @@
-# TonSentence 开发指南
+# LocalCap 开发指南
 
 ## 接续工作
 
-- 仓库为 `wyzhn42/TonSentence-Subtitle`。新任务请在已授权的代理环境或本地 Git 检出中开展。先确认 `git remote -v`、`git status --short --branch` 和用户指定的分支，可用 `git ls-remote origin HEAD` 核对读取权限。GitHub 授权仅限本仓库，凭证通过环境凭证工具配置。
+- 仓库为 `wyzhn42/LocalCap`。新任务请在已授权的代理环境或本地 Git 检出中开展。先确认 `git remote -v`、`git status --short --branch` 和用户指定的分支，可用 `git ls-remote origin HEAD` 核对读取权限。GitHub 授权仅限本仓库，凭证通过环境凭证工具配置。
 - 以当前分支源码和 [README](README.md)（英文默认）及 [README_ZH](README_ZH.md)（中文）为准。用户指定发版时再按发版说明递增版本并推标签。
 - 更新主界面文案或排版时，使用 `python3 scripts/render-hero.py --lang en --out docs/media/tonsentence-hero-en.png`（中文为 `--lang zh --out docs/media/tonsentence-hero.png`）同步重新渲染双语 README 预览图，确保图片语言与对应 README 及 `values/`（英文默认）、`values-zh/`（中文）字符串一致。
 - 严禁在文档、代码、测试或提交信息中写入个人设备型号、序列号、本机路径、邮箱或密钥等隐私信息。
@@ -22,7 +22,7 @@
 
 ## 调试与验证
 
-- 运行 `./gradlew :caption-core:test :speech-recognition:testReleaseUnitTest :app:lintRelease :app:assembleRelease`。需要装机调试时用 `:app:assembleDebug`，用 `adb logcat -s OfflineCaptions TonSentenceAudio TonSentenceFiles` 查看采集、队列和导出错误。
+- 运行 `./gradlew :caption-core:test :speech-recognition:testReleaseUnitTest :app:lintRelease :app:assembleRelease`。需要装机调试时用 `:app:assembleDebug`，用 `adb logcat -s OfflineCaptions LocalCapAudio LocalCapFiles` 查看采集、队列和导出错误。
 - 界面验证平板横竖屏、旋转恢复与无模型入口。改音频时验证实际播放器和耳机、启停、投影撤权和持续播放。延迟按音频到字幕可见计时，区分队列、推理和界面等待，记录素材与测试设备。
 - 改文件导出时验证授权目录及子目录、空目录、同名视频和 SRT、坏文件、非零音轨起点及取消。报告主机、模拟器和真机各自验证了什么。
 

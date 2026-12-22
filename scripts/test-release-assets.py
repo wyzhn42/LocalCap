@@ -20,7 +20,7 @@ PACK_SPEC.loader.exec_module(package_models)
 
 class ReleaseAssetsTest(unittest.TestCase):
     TAG = 'v9.8.7'
-    REPO = 'example/TonSentence-Subtitle'
+    REPO = 'example/LocalCap'
 
     def setUp(self):
         workspace = TemporaryDirectory()
@@ -43,13 +43,13 @@ class ReleaseAssetsTest(unittest.TestCase):
         catalog_patch = patch.object(release_assets, 'CATALOG', catalog_input)
         catalog_patch.start()
         self.addCleanup(catalog_patch.stop)
-        self.names = [f'TonSentence-{self.TAG}-{edition}.apk' for edition in release_assets.EDITIONS]
+        self.names = [f'LocalCap-{self.TAG}-{edition}.apk' for edition in release_assets.EDITIONS]
         for name in self.names:
             (self.dist / name).write_bytes(b'fake asset')
             self.write_checksum(name)
         for plugin in self.plugins:
             package_models.package(plugin, self.dist, root, None)
-            self.names.append(f"TonSentence-model-{plugin['id']}.zip")
+            self.names.append(f"LocalCap-model-{plugin['id']}.zip")
 
     def write_checksum(self, name):
         digest = hashlib.sha256((self.dist / name).read_bytes()).hexdigest()
@@ -86,7 +86,7 @@ class ReleaseAssetsTest(unittest.TestCase):
 
     def test_valid_checksum_does_not_allow_wrong_plugin_version(self):
         plugin = self.plugins[0]
-        name = f"TonSentence-model-{plugin['id']}.zip"
+        name = f"LocalCap-model-{plugin['id']}.zip"
         with ZipFile(self.dist / name, 'w') as bad:
             bad.writestr(release_assets.ID_ENTRY, plugin['id'] + '\n')
             bad.writestr(release_assets.MANIFEST_ENTRY,

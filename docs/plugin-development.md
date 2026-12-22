@@ -1,10 +1,10 @@
-# TonSentence plugin development
+# LocalCap plugin development
 
 An installed plugin is a data package. The app contains and owns each Java/native adapter. The importer does not load APKs, native libraries, scripts or DEX from archives, and rejects assets that are not on its bundled allowlist. Plugins operate offline and inherit no network access from this format.
 
 ## Version 1 package contract
 
-Build the ZIP using `python3 scripts/package-models.py dist --cache /path/to/cache`. The existing download names are preserved: `TonSentence-model-ID.zip`. Entries:
+Build the ZIP using `python3 scripts/package-models.py dist --cache /path/to/cache`. The existing download names are preserved: `LocalCap-model-ID.zip`. Entries:
 
 1. `tonsentence-model.txt` must be first. It contains the catalog ID and a trailing newline.
 2. `tonsentence-plugin.properties` declares the capability and the plugin release version. Use UTF-8 plain `key=value`, no comments or escapes, one occurrence of each key. Order among keys is immaterial. The manifest is limited to 1,024 bytes and values must match the app catalog.

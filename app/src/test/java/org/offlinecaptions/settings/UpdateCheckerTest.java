@@ -19,13 +19,13 @@ public class UpdateCheckerTest {
 
     @Test
     public void parsesGithubLatestReleaseJson() {
-        String sample = "{\"html_url\":\"https://github.com/wyzhn42/TonSentence-Subtitle/releases/tag/v0.1.15\","
+        String sample = "{\"html_url\":\"https://github.com/wyzhn42/LocalCap/releases/tag/v0.1.15\","
                 + "\"tag_name\":\"v0.1.15\","
                 + "\"body\":\"- Add LLM correction\\n- Fix minor issues\"}";
         UpdateChecker.ReleaseInfo info = UpdateChecker.parseLatestReleaseJson(sample);
         assertNotNull(info);
         assertEquals("v0.1.15", info.tagName());
-        assertEquals("https://github.com/wyzhn42/TonSentence-Subtitle/releases/tag/v0.1.15", info.htmlUrl());
+        assertEquals("https://github.com/wyzhn42/LocalCap/releases/tag/v0.1.15", info.htmlUrl());
         assertEquals("- Add LLM correction\n- Fix minor issues", info.body());
     }
 }

@@ -1,29 +1,29 @@
 <div align="center">
 
-# TS Captions
+# LocalCap
 
-**TonSentence Captions — Offline Captions & Subtitles for Android**
+**Offline Captions & Subtitles for Android**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/wyzhn42/TonSentence-Subtitle?color=6750A4)](https://github.com/wyzhn42/TonSentence-Subtitle/releases/latest)
-[![Android](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)](https://github.com/wyzhn42/TonSentence-Subtitle/releases/latest)
+[![Release](https://img.shields.io/github/v/release/wyzhn42/LocalCap?color=6750A4)](https://github.com/wyzhn42/LocalCap/releases/latest)
+[![Android](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)](https://github.com/wyzhn42/LocalCap/releases/latest)
 
 **English** | [简体中文](README_ZH.md)
 
 <br />
 
-<img src="docs/media/tonsentence-hero-en.png" alt="TonSentence tablet UI render" width="820" />
+<img src="docs/media/tonsentence-hero-en.png" alt="LocalCap tablet UI render" width="820" />
 
 </div>
 
-TonSentence is an offline Android app for real-time live captions and video subtitle generation, developed and maintained through Vibe Coding. All audio and video recognition runs locally on your device.
+LocalCap is an offline Android app for real-time live captions and video subtitle generation, developed and maintained through Vibe Coding. All audio and video recognition runs locally on your device.
 
 - **Live Captions**: Generates real-time subtitles for audio and video playing on your device and displays them in a floating overlay. (On start, Android requests screen-sharing permission so the app can capture playback audio.)
 - **File Subtitles**: Select audio/video files or folders to transcribe speech locally and export SRT subtitle files in one tap.
 
 ## Download
 
-Download the installer from [GitHub Releases](https://github.com/wyzhn42/TonSentence-Subtitle/releases/latest). TonSentence supports Android 10 and newer.
+Download the installer from [GitHub Releases](https://github.com/wyzhn42/LocalCap/releases/latest). LocalCap supports Android 10 and newer.
 
 Choose the edition that fits your needs. The three editions differ only in which model plugins are pre-bundled in the APK; you can switch anytime by importing model plugin ZIPs manually.
 

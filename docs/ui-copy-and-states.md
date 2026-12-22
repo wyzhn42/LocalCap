@@ -1,4 +1,4 @@
-# TonSentence 界面文案和状态
+# LocalCap 界面文案和状态
 
 这份约定用于审查原生 Android 界面。参考 [Humanizer Chinese](https://github.com/jiji262/humanizer-chinese) 对翻译腔、重复和套话的识别方法，以及 [Impeccable](https://impeccable.style/) 的界面审查思路：先明确用户当前要完成什么，再删掉抢占注意力的重复卡片和装饰。两者是审查参考，不是应用依赖，也没有安装它们。
 

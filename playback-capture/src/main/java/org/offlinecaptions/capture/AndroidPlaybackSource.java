@@ -181,6 +181,6 @@ public final class AndroidPlaybackSource implements PcmSource {
         }
         reader.interrupt();
         frames.clear();
-        Log.d("TonSentenceAudio", "Max queue wait " + maxQueueMillis + " ms, skipped packets " + droppedPackets);
+        Log.d("LocalCapAudio", "Max queue wait " + maxQueueMillis + " ms, skipped packets " + droppedPackets);
     }
 }

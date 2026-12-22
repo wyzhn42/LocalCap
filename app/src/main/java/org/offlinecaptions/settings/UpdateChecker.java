@@ -13,11 +13,11 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Checks GitHub Releases for a newer version of TS Captions.
+ * Checks GitHub Releases for a newer version of LocalCap.
  */
 public final class UpdateChecker {
     private static final String LATEST_RELEASE_API =
-            "https://api.github.com/repos/wyzhn42/TonSentence-Subtitle/releases/latest";
+            "https://api.github.com/repos/wyzhn42/LocalCap/releases/latest";
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "ts-update-check");
         t.setDaemon(true);

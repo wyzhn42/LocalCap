@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">TS Captions</string>
+    <string name="app_name">LocalCap</string>
     <string name="tab_captions">Live captions</string>
     <string name="tab_models">Models</string>
     <string name="tab_settings">Settings</string>
@@ -142,7 +142,7 @@
     <string name="edition_standard" translatable="false">Standard</string>
     <string name="edition_large" translatable="false">Large</string>
     <string name="label_and_value" translatable="false">%1$s\n%2$s</string>
-    <string name="app_title" translatable="false">TS Captions</string>
+    <string name="app_title" translatable="false">LocalCap</string>
     <string name="language_zh" translatable="false">简体中文</string>
     <string name="language_en" translatable="false">English</string>
     <string name="plugin_size_badge" translatable="false">%1$d MB</string>

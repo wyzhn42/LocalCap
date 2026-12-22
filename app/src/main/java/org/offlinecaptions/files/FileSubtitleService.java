@@ -161,7 +161,7 @@ public final class FileSubtitleService extends Service {
             update(new State(false, false, true, List.copyOf(results), -1, -1, R.string.file_resume_ready,
                     request.sourceName(), request.destinationName(), request.modelId()));
         } catch (IllegalArgumentException | JSONException error) {
-            Log.w("TonSentenceFiles", "Invalid saved job", error);
+            Log.w("LocalCapFiles", "Invalid saved job", error);
             context.getSharedPreferences(JOURNAL, MODE_PRIVATE).edit().remove(ACTIVE).apply();
         }
     }
@@ -215,7 +215,7 @@ public final class FileSubtitleService extends Service {
         try {
             context.startForegroundService(new Intent(context, FileSubtitleService.class));
         } catch (RuntimeException error) {
-            Log.w("TonSentenceFiles", "Unable to start file export", error);
+            Log.w("LocalCapFiles", "Unable to start file export", error);
             if (!job.persistent()) {
                 cleanup(context, job);
                 request = null;
@@ -271,13 +271,13 @@ public final class FileSubtitleService extends Service {
                 if (pending != null)
                     android.provider.DocumentsContract.deleteDocument(context.getContentResolver(), pending);
             } catch (IOException | RuntimeException error) {
-                Log.w("TonSentenceFiles", "Unable to remove incomplete SRT", error);
+                Log.w("LocalCapFiles", "Unable to remove incomplete SRT", error);
             }
         }
         try (var paths = Files.walk(directory)) {
             for (Path path : paths.sorted(Comparator.reverseOrder()).toArray(Path[]::new)) Files.deleteIfExists(path);
         } catch (IOException error) {
-            Log.w("TonSentenceFiles", "Unable to remove checkpoints", error);
+            Log.w("LocalCapFiles", "Unable to remove checkpoints", error);
         } finally {
             releaseGrants(context.getContentResolver(), job);
         }
@@ -312,14 +312,14 @@ public final class FileSubtitleService extends Service {
                     : ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC;
             startForeground(NOTIFICATION_ID, notification(), type);
             PowerManager power = getSystemService(PowerManager.class);
-            wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "TonSentence:file-export");
+            wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "LocalCap:file-export");
             wakeLock.setReferenceCounted(false);
             wakeLock.acquire(6 * 60 * 60 * 1000L);
             stopping = false;
             worker = new Thread(() -> runBatch(job), "file-subtitles");
             worker.start();
         } catch (RuntimeException error) {
-            Log.w("TonSentenceFiles", "Unable to start file service", error);
+            Log.w("LocalCapFiles", "Unable to start file service", error);
             done(job, R.string.file_start_failed, false);
         }
         return START_NOT_STICKY;
@@ -395,7 +395,7 @@ public final class FileSubtitleService extends Service {
                         Thread.currentThread().interrupt();
                     } catch (RuntimeException | LinkageError error) {
                         trace.stage("worker_error=" + error.getClass().getSimpleName());
-                        Log.w("TonSentenceFiles", "Recognition worker failed", error);
+                        Log.w("LocalCapFiles", "Recognition worker failed", error);
                     }
                 });
             }
@@ -417,7 +417,7 @@ public final class FileSubtitleService extends Service {
             problem = error.problem == ModelPackStore.ImportProblem.NOT_ENOUGH_SPACE
                     ? R.string.model_no_space : R.string.model_failed;
         } catch (IOException | RuntimeException | LinkageError error) {
-            Log.w("TonSentenceFiles", "Unable to run file export", error);
+            Log.w("LocalCapFiles", "Unable to run file export", error);
         } finally {
             int message = problem;
             boolean interrupted = stopping || Thread.currentThread().isInterrupted();
@@ -470,12 +470,12 @@ public final class FileSubtitleService extends Service {
             }
         } catch (IOException | RuntimeException error) {
             if (stopping || Thread.currentThread().isInterrupted()) throw new InterruptedException();
-            Log.w("TonSentenceFiles", "File export failed", error);
+            Log.w("LocalCapFiles", "File export failed", error);
             result = new Result(input.displayPath(), Step.FAILED, "", R.string.file_export_failed);
         }
         setResult(job, index, result);
         if (result.step() == Step.EXPORTED && !save(this, job))
-            Log.w("TonSentenceFiles", "Could not commit completed export");
+            Log.w("LocalCapFiles", "Could not commit completed export");
         progress.finish(index);
         postProgress(job, progress);
     }

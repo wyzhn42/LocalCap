@@ -1,0 +1,35 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Rounded subtitle card with subtle bottom-left speech tail (safe inside 66dp circle) -->
+    <path
+        android:pathData="M39,36H69A9,9 0,0 1,78 45V59A9,9 0,0 1,69 68H48L39,75V68A9,9 0,0 1,30 59V45A9,9 0,0 1,39 36Z"
+        android:fillColor="#ECE6FF" />
+    <!-- Live local status dot (calm mint) -->
+    <path
+        android:pathData="M41,47m-3,0a3,3 0,1 1,6 0a3,3 0,1 1,-6 0"
+        android:fillColor="#5CD69E" />
+    <!-- Caption bar row 1 -->
+    <path
+        android:pathData="M49,47H67"
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#26213F"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round" />
+    <!-- Caption bar row 2 -->
+    <path
+        android:pathData="M39,57H57"
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#26213F"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round" />
+    <!-- Accent short bar -->
+    <path
+        android:pathData="M63,57H67"
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#6750A4"
+        android:strokeWidth="4.5"
+        android:strokeLineCap="round" />
+</vector>

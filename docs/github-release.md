@@ -37,8 +37,8 @@ keytool -genkeypair -storetype PKCS12 -keystore offline-captions-release.p12 \
 ```sh
 gh auth login --hostname github.com --git-protocol https --web
 gh auth setup-git
-gh repo clone wyzhn42/TonSentence-Subtitle
-cd TonSentence-Subtitle
+gh repo clone wyzhn42/LocalCap
+cd LocalCap
 ```
 
 1. 在 `docs/release-notes/vX.Y.Z.md` 写本版的更新条目，每行一条 `- ` 列表，不加标题或空行。发布正文固定为「更新日志 → 下载表格 → SHA-256」，无需手动拼接下载链接。确认版本、更新条目、测试及工作流已经提交，并把提交推到当前仓库。
@@ -46,7 +46,7 @@ cd TonSentence-Subtitle
 
    ```sh
    release_version=$(sed -n 's/^appVersionName=//p' gradle.properties)
-   git tag -a "v$release_version" -m "TonSentence $release_version"
+   git tag -a "v$release_version" -m "LocalCap $release_version"
    git push origin "refs/tags/v$release_version"
    ```
 
