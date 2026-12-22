@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">TS Captions</string>
+    <string name="app_name">LocalCap</string>
     <string name="tab_captions">实时字幕</string>
     <string name="tab_models">模型</string>
     <string name="tab_settings">设置</string>
@@ -16,7 +16,7 @@
     <string name="start_failed">无法采集播放声音。请重试，并在系统提示中允许屏幕共享。</string>
     <string name="overlay_required">请在系统设置中允许「%1$s」显示在其他应用上层。</string>
     <string name="overlay_failed">无法显示字幕浮窗。请允许应用显示在其他应用上层，再试一次。</string>
-    <string name="audio_required">请在系统设置中为 TonSentence 开启「麦克风」权限。</string>
+    <string name="audio_required">请在系统设置中为 LocalCap 开启「麦克风」权限。</string>
     <string name="audio_settings">打开应用权限设置</string>
     <string name="projection_required">请在系统提示中确认屏幕共享，然后播放音频或视频。</string>
     <string name="model_failed">无法加载模型。请重新导入这个模型，或换一个模型。</string>

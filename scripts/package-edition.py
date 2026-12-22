@@ -25,7 +25,7 @@ def packs_for(edition, catalog):
 
 
 def verified_archive(directory, pack):
-    path = directory / f"TonSentence-model-{pack['id']}.zip"
+    path = directory / f"LocalCap-model-{pack['id']}.zip"
     with path.open('rb') as stream:
         digest = hashlib.file_digest(stream, 'sha256').hexdigest()
     expected = f'{digest}  {path.name}'

@@ -1,4 +1,4 @@
-"""Canonical TonSentence plugin version and manifest encoding."""
+"""Canonical LocalCap plugin version and manifest encoding."""
 
 import re
 

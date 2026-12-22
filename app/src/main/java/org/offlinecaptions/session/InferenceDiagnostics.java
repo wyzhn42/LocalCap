@@ -56,7 +56,7 @@ public final class InferenceDiagnostics {
         SharedPreferences p = prefs(context);
         long since = p.getLong(SINCE, Long.MAX_VALUE);
         long until = p.getLong(UNTIL, Long.MAX_VALUE);
-        StringBuilder report = new StringBuilder("TonSentence inference diagnostics\n")
+        StringBuilder report = new StringBuilder("LocalCap inference diagnostics\n")
                 .append("App: ").append(BuildConfig.VERSION_NAME).append('\n')
                 .append("Device: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n')
                 .append("Android API: ").append(Build.VERSION.SDK_INT).append('\n')
@@ -65,7 +65,7 @@ public final class InferenceDiagnostics {
             report.append("SoC: ").append(Build.SOC_MANUFACTURER).append(' ').append(Build.SOC_MODEL).append('\n');
         }
         report.append("NNAPI bundled: ").append(BuildConfig.WHISPER_NNAPI).append('\n')
-                .append("Timestamps are Unix milliseconds. CPU time is for the TonSentence process.\n")
+                .append("Timestamps are Unix milliseconds. CPU time is for the LocalCap process.\n")
                 .append("First caption time starts when capture is ready. Update time starts at the audio queue.\n")
                 .append("Recent events:\n").append(p.getString(EVENTS, ""));
         if (Build.VERSION.SDK_INT >= 30 && since != Long.MAX_VALUE) {

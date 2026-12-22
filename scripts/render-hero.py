@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render localized TonSentence README hero images (1440x1020) via Playwright."""
+"""Render localized LocalCap README hero images (1440x1020) via Playwright."""
 
 import argparse
 from pathlib import Path
@@ -7,7 +7,7 @@ from playwright.sync_api import sync_playwright
 
 STRINGS = {
     "en": {
-        "title": "TS Captions",
+        "title": "LocalCap",
         "subtitle": "Offline Captions & Subtitles for Android",
         "tab_captions": "Live captions",
         "tab_files": "Transcribe files",
@@ -26,7 +26,7 @@ STRINGS = {
         "acceleration_value": "Not applicable",
     },
     "zh": {
-        "title": "TS Captions",
+        "title": "LocalCap",
         "subtitle": "Android 离线实时字幕与 SRT 导出",
         "tab_captions": "实时字幕",
         "tab_files": "字幕识别",
@@ -333,7 +333,7 @@ HTML_TEMPLATE = """<!doctype html>
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Render TonSentence README hero PNG")
+    parser = argparse.ArgumentParser(description="Render LocalCap README hero PNG")
     parser.add_argument("--lang", choices=sorted(STRINGS), default="en")
     parser.add_argument("--out", required=True, help="Output PNG path")
     args = parser.parse_args()

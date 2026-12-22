@@ -97,6 +97,6 @@ public final class ModelLibrary {
     }
 
     private static String filename(ModelPack pack) {
-        return "TonSentence-model-" + pack.id() + ".zip";
+        return "LocalCap-model-" + pack.id() + ".zip";
     }
 }

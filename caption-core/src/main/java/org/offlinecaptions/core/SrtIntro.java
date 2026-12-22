@@ -42,7 +42,7 @@ public final class SrtIntro {
         }
         output.write(String.format(Locale.ROOT, "1\n00:00:00,000 --> 00:00:%02d,%03d\n",
                 introEnd / 1_000, introEnd % 1_000));
-        line(output, "TonSentence | " + TIME.format(generatedAt) + " | " + singleLine(model)
+        line(output, "LocalCap | " + TIME.format(generatedAt) + " | " + singleLine(model)
                 + " | " + singleLine(executionDevice));
         line(output, "");
         line(output, "2");

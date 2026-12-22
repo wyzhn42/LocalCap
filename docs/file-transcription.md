@@ -27,7 +27,7 @@ provider controls its own storage consistency; this does not promise crash atomi
 third-party cloud drives.
 
 If the first speech cue starts after 00:00:00,000, the exported SRT opens with a
-single line showing TonSentence, the generation time (UTC), the model and the
+single line showing LocalCap, the generation time (UTC), the model and the
 actual inference device. It takes at most two seconds and never shifts a speech cue.
 If the first cue starts at zero, the intro is omitted.
 

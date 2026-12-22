@@ -1,0 +1,23 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Hollow subtitle card outline for Android 13+ themed icons -->
+    <path
+        android:pathData="M39,36H69A9,9 0,0 1,78 45V59A9,9 0,0 1,69 68H48L39,75V68A9,9 0,0 1,30 59V45A9,9 0,0 1,39 36Z"
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="4.2"
+        android:strokeLineJoin="round" />
+    <!-- Solid dot and caption bars -->
+    <path
+        android:pathData="M41.5,47m-2.5,0a2.5,2.5 0,1 1,5 0a2.5,2.5 0,1 1,-5 0"
+        android:fillColor="#FFFFFFFF" />
+    <path
+        android:pathData="M49,47H66.5M39.5,57H56.5M63,57H66.5"
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="4"
+        android:strokeLineCap="round" />
+</vector>

@@ -1,6 +1,6 @@
-# TS Captions Material 3 UI Design Specification
+# LocalCap Material 3 UI Design Specification
 
-This specification summarizes a 3-round visual layout audit and defines the UI structure, typography, and component rules for TS Captions.
+This specification summarizes a 3-round visual layout audit and defines the UI structure, typography, and component rules for LocalCap.
 
 ## 1. Typography Hierarchy (Strict 2-Tier Rule Inside Cards)
 

@@ -36,7 +36,7 @@ def table_text(value):
 
 def expected_assets(tag, catalog):
     result = [
-        (f'TonSentence-{tag}-{edition}.apk', 'APK', edition, tag[1:], description)
+        (f'LocalCap-{tag}-{edition}.apk', 'APK', edition, tag[1:], description)
         for edition, description in EDITIONS.items()
     ]
     ids = set()
@@ -45,7 +45,7 @@ def expected_assets(tag, catalog):
         if not re.fullmatch(PLUGIN_ID, identifier) or identifier in ids:
             raise ValueError(f'Invalid or duplicate plugin ID: {identifier!r}')
         ids.add(identifier)
-        filename = f'TonSentence-model-{identifier}.zip'
+        filename = f'LocalCap-model-{identifier}.zip'
         description = plugin.get('releaseDescription') or PLUGIN_DETAILS.get(identifier, 'Import from the Plugins tab')
         result.append((filename, 'Plugin', table_text(plugin['name']), plugin_version(plugin), table_text(description)))
     return result
@@ -74,7 +74,7 @@ def verify(directory, names):
 def verify_plugin_manifests(directory, catalog):
     for plugin in catalog:
         identifier = plugin['id']
-        path = directory / f'TonSentence-model-{identifier}.zip'
+        path = directory / f'LocalCap-model-{identifier}.zip'
         expected = {ID_ENTRY: (identifier + '\n').encode('ascii'), MANIFEST_ENTRY: manifest_bytes(plugin)}
         try:
             with ZipFile(path) as archive:

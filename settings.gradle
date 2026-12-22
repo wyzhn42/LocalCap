@@ -25,5 +25,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = 'LiveCaptions'
+rootProject.name = 'LocalCap'
 include ':app', ':caption-core', ':playback-capture', ':speech-recognition'

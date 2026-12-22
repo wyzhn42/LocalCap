@@ -64,7 +64,7 @@ public final class MainActivity extends AppCompatActivity {
     private static final int REQUEST_INPUT_FOLDER = 8;
     private static final int REQUEST_FILE_NOTIFICATIONS = 9;
     private static final int REQUEST_DIAGNOSTICS_EXPORT = 10;
-    private static final String PROJECT_PAGE = "https://github.com/wyzhn42/TonSentence-Subtitle";
+    private static final String PROJECT_PAGE = "https://github.com/wyzhn42/LocalCap";
     private static final String RELEASE_PAGE = PROJECT_PAGE + "/releases/latest";
     private static final String ASKED_AUDIO = "asked_audio";
     private static final String ASKED_NOTIFICATIONS = "asked_notifications";
@@ -364,7 +364,7 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void downloadPlugin(ModelPack pack) {
-        openReleasePage(RELEASE_PAGE + "/download/TonSentence-model-" + Uri.encode(pack.id()) + ".zip");
+        openReleasePage(RELEASE_PAGE + "/download/LocalCap-model-" + Uri.encode(pack.id()) + ".zip");
     }
 
     private void openReleasePage(String url) {
@@ -507,7 +507,7 @@ public final class MainActivity extends AppCompatActivity {
             } catch (OperationCanceledException ignored) {
                 // A new source or a recreated activity owns the next scan.
             } catch (IOException | RuntimeException error) {
-                Log.w("TonSentenceFiles", "Could not scan the selected folder", error);
+                Log.w("LocalCapFiles", "Could not scan the selected folder", error);
                 runOnUiThread(() -> finishInputScan(scan, inputName, Collections.emptyList(), R.string.file_scan_failed));
             }
         }, "file-folder-scan").start();
@@ -626,7 +626,7 @@ public final class MainActivity extends AppCompatActivity {
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("text/plain")
-                .putExtra(Intent.EXTRA_TITLE, "TonSentence-diagnostics.txt");
+                .putExtra(Intent.EXTRA_TITLE, "LocalCap-diagnostics.txt");
         try {
             startActivityForResult(intent, REQUEST_DIAGNOSTICS_EXPORT);
         } catch (ActivityNotFoundException error) {

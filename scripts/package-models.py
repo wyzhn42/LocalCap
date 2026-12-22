@@ -55,7 +55,7 @@ def model_file(asset, cache, local):
 
 def package(pack, output, cache, local):
     manifest = manifest_bytes(pack)
-    path = output / f"TonSentence-model-{pack['id']}.zip"
+    path = output / f"LocalCap-model-{pack['id']}.zip"
     temporary = path.with_suffix('.zip.tmp')
     try:
         with zipfile.ZipFile(temporary, 'w', compression=zipfile.ZIP_STORED) as archive:
