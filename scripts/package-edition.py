@@ -18,7 +18,7 @@ def packs_for(edition, catalog):
     model_ids = {
         'Lite': (),
         'Standard': ('nemotron-en-v1',),
-        'Large': ('nemotron-en-v1', 'whisper-en-v1'),
+        'Large': ('nemotron-en-v1', 'whisper-en-v1', 'qwen3-llm-v1'),
     }
     by_id = {pack['id']: pack for pack in catalog}
     return [by_id[identifier] for identifier in model_ids[edition]]

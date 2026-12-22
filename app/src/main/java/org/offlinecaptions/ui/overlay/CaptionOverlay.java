@@ -43,6 +43,9 @@ public final class CaptionOverlay {
     private final WindowManager manager;
     private final WindowManager.LayoutParams params;
     private final LinearLayout root;
+    private final LinearLayout textContainer;
+    private final TextView sourceCaption;
+    private final View splitDivider;
     private final TextView caption;
     private final Button stopButton;
     private final GradientDrawable background;
@@ -75,6 +78,30 @@ public final class CaptionOverlay {
         background = Views.rounded(context, 0, 9);
         root.setBackground(background);
 
+        textContainer = new LinearLayout(context);
+        textContainer.setOrientation(LinearLayout.VERTICAL);
+        textContainer.setGravity(Gravity.CENTER_HORIZONTAL);
+        textContainer.setOnTouchListener((view, event) -> drag(event));
+
+        sourceCaption = new TextView(context);
+        sourceCaption.setTextColor(0xccffffff);
+        sourceCaption.setGravity(Gravity.CENTER);
+        sourceCaption.setShadowLayer(dp(context, 2), 0, dp(context, 1), Color.BLACK);
+        sourceCaption.setIncludeFontPadding(false);
+        sourceCaption.setBreakStrategy(LineBreaker.BREAK_STRATEGY_SIMPLE);
+        sourceCaption.setVisibility(View.GONE);
+        textContainer.addView(sourceCaption, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        splitDivider = new View(context);
+        splitDivider.setBackgroundColor(0x33ffffff);
+        splitDivider.setVisibility(View.GONE);
+        LinearLayout.LayoutParams dividerLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(context, 1)));
+        dividerLp.topMargin = dp(context, 2);
+        dividerLp.bottomMargin = dp(context, 2);
+        textContainer.addView(splitDivider, dividerLp);
+
         caption = new TextView(context);
         caption.setTextColor(Color.WHITE);
         caption.setGravity(Gravity.CENTER);
@@ -82,7 +109,10 @@ public final class CaptionOverlay {
         caption.setIncludeFontPadding(false);
         caption.setBreakStrategy(LineBreaker.BREAK_STRATEGY_SIMPLE);
         caption.setOnTouchListener((view, event) -> drag(event));
-        root.addView(caption, new LinearLayout.LayoutParams(
+        textContainer.addView(caption, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        root.addView(textContainer, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
         stopButton = new Button(context);
@@ -140,14 +170,31 @@ public final class CaptionOverlay {
 
     private void renderCaption() {
         boolean hasCaption = !fullText.isEmpty();
+        Locale activeLocale = context.getResources().getConfiguration().getLocales().get(0);
+        String displayMode = org.offlinecaptions.settings.CaptionSettings.preferences(context)
+                .getString(org.offlinecaptions.settings.CaptionSettings.AI_LIVE_DISPLAY_MODE,
+                        org.offlinecaptions.ai.SubtitleLanguages.MODE_SPLIT);
+        int newline = hasCaption ? fullText.indexOf('\n') : -1;
+        boolean splitDual = hasCaption && newline > 0 && newline < fullText.length() - 1
+                && org.offlinecaptions.ai.SubtitleLanguages.MODE_SPLIT.equals(displayMode);
+
         caption.setTextColor(hasCaption ? Color.WHITE : 0xfff5edfa);
-        caption.setTextLocale(hasCaption ? Locale.US
-                : context.getResources().getConfiguration().getLocales().get(0));
+        caption.setTextLocale(activeLocale);
         caption.setTextSize(appearance.fontSize());
         int maximumLines = hasCaption ? appearance.maxLines() : 1;
-        caption.setMaxLines(maximumLines);
 
-        String message = hasCaption ? fullText : context.getString(emptyMessage);
+        String primaryMessage = splitDual ? fullText.substring(newline + 1).trim()
+                : (hasCaption ? fullText : context.getString(emptyMessage));
+        String secondaryMessage = splitDual ? fullText.substring(0, newline).trim() : "";
+
+        sourceCaption.setVisibility(splitDual ? View.VISIBLE : View.GONE);
+        splitDivider.setVisibility(splitDual ? View.VISIBLE : View.GONE);
+        if (splitDual) {
+            sourceCaption.setTextLocale(activeLocale);
+            sourceCaption.setTextSize(Math.max(10f, appearance.fontSize() * 0.8f));
+            sourceCaption.setMaxLines(Math.max(1, maximumLines));
+        }
+
         Rect area = availableDisplay();
         int windowPadding = root.getPaddingLeft() + root.getPaddingRight();
         if (appearance.showStopButton()) {
@@ -158,17 +205,32 @@ public final class CaptionOverlay {
         int widthLimit = Math.min(available, Math.max(windowPadding + 1,
                 available * appearance.widthPercent() / 100));
         TextPaint paint = caption.getPaint();
-        int naturalWidth = (int) Math.ceil(Layout.getDesiredWidth(message, paint));
+        float desired = Layout.getDesiredWidth(primaryMessage, paint);
+        if (splitDual) {
+            desired = Math.max(desired, Layout.getDesiredWidth(secondaryMessage, sourceCaption.getPaint()));
+        }
+        int naturalWidth = (int) Math.ceil(desired);
         int windowWidth = Math.max(1, Math.min(widthLimit, naturalWidth + windowPadding + 1));
         int contentWidth = Math.max(1, windowWidth - windowPadding);
         if (hasCaption) {
-            StaticLayout layout = StaticLayout.Builder.obtain(message, 0, message.length(), paint, contentWidth)
+            caption.setMaxLines(splitDual ? Math.max(1, maximumLines) : maximumLines);
+            StaticLayout layout = StaticLayout.Builder.obtain(primaryMessage, 0, primaryMessage.length(), paint, contentWidth)
                     .setBreakStrategy(LineBreaker.BREAK_STRATEGY_SIMPLE)
                     .build();
             int firstLine = Math.max(0, layout.getLineCount() - maximumLines);
-            caption.setText(message.substring(layout.getLineStart(firstLine)));
+            caption.setText(primaryMessage.substring(layout.getLineStart(firstLine)));
+            if (splitDual) {
+                TextPaint srcPaint = sourceCaption.getPaint();
+                StaticLayout srcLayout = StaticLayout.Builder.obtain(
+                        secondaryMessage, 0, secondaryMessage.length(), srcPaint, contentWidth)
+                        .setBreakStrategy(LineBreaker.BREAK_STRATEGY_SIMPLE)
+                        .build();
+                int srcFirst = Math.max(0, srcLayout.getLineCount() - Math.max(1, maximumLines));
+                sourceCaption.setText(secondaryMessage.substring(srcLayout.getLineStart(srcFirst)));
+            }
         } else {
-            caption.setText(TextUtils.ellipsize(message, paint, contentWidth, TextUtils.TruncateAt.END));
+            caption.setMaxLines(1);
+            caption.setText(TextUtils.ellipsize(primaryMessage, paint, contentWidth, TextUtils.TruncateAt.END));
         }
 
         int y = clampPosition(params.y, area.height());

@@ -15,12 +15,12 @@ from plugin_manifest import ID_ENTRY, MANIFEST_ENTRY, PLUGIN_ID, manifest_bytes,
 ROOT = Path(__file__).resolve().parents[1]
 RELEASE_NOTES = ROOT / 'docs/release-notes'
 CATALOG = ROOT / 'speech-recognition/src/main/assets/model-packs.json'
-TAG_PATTERN = r'v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)'
+TAG_PATTERN = r'v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:(?:a|b|rc)[1-9][0-9]*)?'
 REPO_PATTERN = r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+'
 EDITIONS = {
-    'Lite': 'No bundled models; import plugins manually',
+    'Lite': 'No bundled models; suitable for updating',
     'Standard': 'Includes default Nemotron English model',
-    'Large': 'Includes Nemotron and Whisper English models',
+    'Large': 'Includes Nemotron, Whisper, and Qwen3 0.6B models',
 }
 PLUGIN_DETAILS = {
     'nemotron-en-v1': 'Default English real-time recognition with punctuation and capitalization',

@@ -2,7 +2,7 @@
 
 # LocalCap
 
-**An Offline Captions & Subtitles App for Android Devices**
+**Offline Captions & Subtitles for Android**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/wyzhn42/LocalCap?color=6750A4)](https://github.com/wyzhn42/LocalCap/releases/latest)
@@ -18,8 +18,8 @@
 
 LocalCap is an offline Android app for real-time live captions and video subtitle generation, developed and maintained through Vibe Coding. All audio and video recognition runs locally on your device.
 
-- **Live Captions**: Generates real-time subtitles for audio and video playing on your device and displays them in a floating overlay. (On start, Android requests screen-sharing permission so the app can capture playback audio.)
-- **Transcribe files**: Select audio/video files or folders to transcribe speech locally and export SRT subtitle files in one tap.
+- **Live Captions**: Generates real-time subtitles for audio and video playing on your device and displays them in a floating overlay, with optional LLM proofreading and translation (translation only, merged bilingual, or dual pane). (On start, Android requests screen-sharing permission so the app can capture playback audio.)
+- **Transcribe files**: Select audio/video files or folders to transcribe speech locally and export SRT subtitle files in one tap, with optional LLM proofreading and translation (translation only or merged bilingual).
 
 ## Download
 
@@ -31,7 +31,7 @@ Choose the edition that fits your needs. The three editions differ only in which
 | --- | --- |
 | Lite | None |
 | Standard | Nemotron |
-| Large | Nemotron, Whisper |
+| Large | Nemotron, Whisper, Qwen3 0.6B |
 
 ### Model Plugins
 

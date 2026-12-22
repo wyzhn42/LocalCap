@@ -18,9 +18,6 @@ import java.util.List;
  * Online SubtitleCorrector supporting OpenAI-compatible /v1/chat/completions and Ollama /api/chat.
  */
 public final class OnlineLlmCorrector implements SubtitleCorrector {
-    private static final String SYSTEM_PROMPT =
-            "You are a subtitle proofreader. Fix speech recognition typos, punctuation, and proper noun "
-                    + "consistency across lines without translating or adding explanations.";
     private static final String CHAT_SYSTEM_PROMPT = "You are a helpful, concise assistant.";
 
     private final String endpointUrl;
@@ -29,19 +26,25 @@ public final class OnlineLlmCorrector implements SubtitleCorrector {
     private final String customHeaders;
     private final String extraBody;
     private final String sessionId;
+    private final Options options;
     private final boolean ollama;
 
     public OnlineLlmCorrector(String endpointOrDomain, String apiKey, String model) {
-        this(endpointOrDomain, apiKey, model, "", "", AiRequestOptions.newSessionId());
+        this(endpointOrDomain, apiKey, model, "", "", AiRequestOptions.newSessionId(), Options.PROOFREAD_ONLY);
     }
 
     public OnlineLlmCorrector(String endpointOrDomain, String apiKey, String model,
                               String customHeaders, String extraBody) {
-        this(endpointOrDomain, apiKey, model, customHeaders, extraBody, AiRequestOptions.newSessionId());
+        this(endpointOrDomain, apiKey, model, customHeaders, extraBody, AiRequestOptions.newSessionId(), Options.PROOFREAD_ONLY);
     }
 
     public OnlineLlmCorrector(String endpointOrDomain, String apiKey, String model,
                               String customHeaders, String extraBody, String sessionId) {
+        this(endpointOrDomain, apiKey, model, customHeaders, extraBody, sessionId, Options.PROOFREAD_ONLY);
+    }
+
+    public OnlineLlmCorrector(String endpointOrDomain, String apiKey, String model,
+                              String customHeaders, String extraBody, String sessionId, Options options) {
         String normalized = AiEndpointProber.normalizeBase(endpointOrDomain);
         if (!normalized.endsWith("/chat/completions") && !normalized.endsWith("/api/chat")) {
             List<String> candidates = AiEndpointProber.candidateChatEndpoints(normalized);
@@ -53,6 +56,7 @@ public final class OnlineLlmCorrector implements SubtitleCorrector {
         this.customHeaders = customHeaders == null ? "" : customHeaders;
         this.extraBody = extraBody == null ? "" : extraBody;
         this.sessionId = (sessionId == null || sessionId.isBlank()) ? AiRequestOptions.newSessionId() : sessionId;
+        this.options = options == null ? Options.PROOFREAD_ONLY : options;
         this.ollama = this.endpointUrl.endsWith("/api/chat");
     }
 
@@ -67,34 +71,31 @@ public final class OnlineLlmCorrector implements SubtitleCorrector {
     @Override
     public List<String> correctBatch(List<Cue> cues, String priorContext) throws IOException {
         if (cues.isEmpty()) return List.of();
-        StringBuilder user = new StringBuilder();
-        if (priorContext != null && !priorContext.isBlank()) {
-            user.append("Context:\n").append(priorContext.trim()).append("\n\n");
+        String user = SubtitleCorrector.batchUserPrompt(cues, priorContext, options);
+        String reply = sendMessages(SubtitleCorrector.systemPrompt(options),
+                List.of(new ChatMessage("user", user)),
+                Math.min(2000, cues.size() * (options.translates() ? 96 : 64)), 0.2);
+        List<String> parsed = LocalLlmCorrector.parseNumberedLines(reply, cues);
+        if (!options.translates() || !options.bilingual()) {
+            return parsed;
         }
-        user.append("Correct ASR typos, punctuation, and entity consistency. Return exactly ")
-            .append(cues.size())
-            .append(" numbered lines (1..").append(cues.size()).append("), keeping meaning and order:\n");
+        List<String> combined = new java.util.ArrayList<>(cues.size());
         for (int i = 0; i < cues.size(); i++) {
-            user.append(i + 1).append("| ").append(cues.get(i).text().replace('\n', ' ')).append('\n');
+            combined.add(SubtitleCorrector.applyBilingual(cues.get(i).text(), parsed.get(i), options));
         }
-        String reply = sendMessages(SYSTEM_PROMPT,
-                List.of(new ChatMessage("user", user.toString())),
-                Math.min(1500, cues.size() * 64), 0.2);
-        return LocalLlmCorrector.parseNumberedLines(reply, cues);
+        return combined;
     }
 
     @Override
     public String correctLive(String utterance, String recentContext) throws IOException {
         if (utterance == null || utterance.isBlank()) return utterance;
-        StringBuilder user = new StringBuilder();
-        if (recentContext != null && !recentContext.isBlank()) {
-            user.append("Previous:\n").append(recentContext.trim()).append("\n\n");
+        String user = SubtitleCorrector.liveUserPrompt(utterance, recentContext, options);
+        String reply = sendMessages(SubtitleCorrector.systemPrompt(options),
+                List.of(new ChatMessage("user", user)), options.translates() ? 256 : 128, 0.2).trim();
+        if (reply.isEmpty()) {
+            return utterance;
         }
-        user.append("Fix ASR typos and punctuation only. Output only the corrected subtitle line:\n")
-            .append(utterance.trim());
-        String reply = sendMessages(SYSTEM_PROMPT,
-                List.of(new ChatMessage("user", user.toString())), 128, 0.2).trim();
-        return reply.isEmpty() ? utterance : reply;
+        return SubtitleCorrector.applyBilingual(utterance, reply, options);
     }
 
     @Override
