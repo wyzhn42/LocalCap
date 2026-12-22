@@ -3,4 +3,11 @@
     <string name="dashboard_resources">App resource usage</string>
     <string name="dashboard_acceleration">Hardware acceleration</string>
     <string name="dashboard_unavailable">No data yet</string>
+    <string name="home_no_model_status">No model installed</string>
+    <string name="home_open_plugins">Open plugins</string>
+    <string name="home_install_action">Install</string>
+    <string name="home_waiting_model">Select a model</string>
+    <string name="home_live_settings_value">Style &amp; lines</string>
+    <string name="home_usage_memory_cpu">%1$s / CPU %2$s</string>
+    <string name="home_usage_memory_only">Memory %1$s</string>
 </resources>

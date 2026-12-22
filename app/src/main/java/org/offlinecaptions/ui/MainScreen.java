@@ -13,12 +13,18 @@ import static org.offlinecaptions.ui.Views.text;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.text.TextUtils;
+import android.view.Gravity;
 import android.view.Menu;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -32,10 +38,13 @@ import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.button.MaterialButton;
+import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.divider.MaterialDivider;
 import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.navigation.NavigationBarView;
 import com.google.android.material.navigationrail.NavigationRailView;
+import com.google.android.material.progressindicator.LinearProgressIndicator;
 
 import org.offlinecaptions.R;
 import org.offlinecaptions.files.FileSubtitleService;
@@ -69,16 +78,26 @@ public final class MainScreen {
     private final SettingsPage settingsContent;
     private final LinearLayout inferenceSettings;
     private final LlmTestSheet llmTestSheet;
+    private static final int SUCCESS_GREEN = Color.parseColor("#2E7D4F");
+    private static final int SUCCESS_CONTAINER = Color.parseColor("#DCEFE2");
+
     private final TextView status;
+    private final FrameLayout statusIconWrap;
+    private final ImageView statusIcon;
+    private final WaveformBars waveform;
+    private final LinearProgressIndicator exportMiniBar;
     private final MaterialButton actionButton;
-    private final StatusCard currentModel;
-    private final StatusCard liveSettingsCard;
-    private final DashboardMetricCard resourceUsage;
-    private final DashboardMetricCard acceleration;
-    private final MaterialButton fileProgress;
+    private final TextView currentModelValue;
+    private final TextView liveSettingsValue;
+    private final TextView resourceUsageValue;
+    private final LinearProgressIndicator cpuBar;
+    private final ImageView accelerationIcon;
+    private final TextView accelerationValue;
     private final TextView accelerationExplanation;
+    private final Runnable onPrimaryAction;
     private CharSequence selectedModelValue = "";
     private CharSequence activeModelValue = "";
+    private boolean hasSelectedModel;
     private BottomSheetDialog sheet;
     private int currentSheet;
 
@@ -90,6 +109,7 @@ public final class MainScreen {
                       Consumer<Boolean> onAccelerationChanged, Runnable onExportDiagnostics) {
         this.context = context;
         this.settings = settings;
+        this.onPrimaryAction = onAction;
         root = column(context, 0);
         root.setBackgroundColor(color(context, com.google.android.material.R.attr.colorSurface));
         MaterialToolbar toolbar = new MaterialToolbar(context);
@@ -132,46 +152,115 @@ public final class MainScreen {
         LinearLayout captions = column(context, 24);
         captionsPage = page(pages, captions);
         add(captions, heading(context, R.string.tab_captions), 0);
-        status = text(context, R.string.status_off, 16, ON_VARIANT);
+
+        // Card 1: Status + lightweight waveform / mini progress + primary action button
+        MaterialCardView statusCard = groupedCard(context);
+        LinearLayout statusBody = column(context, 16);
+        LinearLayout statusRow = new LinearLayout(context);
+        statusRow.setOrientation(LinearLayout.HORIZONTAL);
+        statusRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        statusIconWrap = new FrameLayout(context);
+        statusIconWrap.setBackground(Views.rounded(context,
+                color(context, com.google.android.material.R.attr.colorSurfaceContainerHighest), 16));
+        statusIcon = new ImageView(context);
+        statusIcon.setImageResource(R.drawable.ic_tab_captions);
+        statusIcon.setColorFilter(color(context, ON_VARIANT));
+        FrameLayout.LayoutParams iconInCircle = new FrameLayout.LayoutParams(dp(context, 18), dp(context, 18));
+        iconInCircle.gravity = Gravity.CENTER;
+        statusIconWrap.addView(statusIcon, iconInCircle);
+        LinearLayout.LayoutParams wrapLp = new LinearLayout.LayoutParams(dp(context, 32), dp(context, 32));
+        wrapLp.setMarginEnd(dp(context, 12));
+        statusRow.addView(statusIconWrap, wrapLp);
+
+        status = text(context, R.string.status_off, 15, ON_SURFACE);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        add(captions, status, 8);
+        statusRow.addView(status, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        waveform = new WaveformBars(context);
+        LinearLayout.LayoutParams waveLp = new LinearLayout.LayoutParams(dp(context, 32), dp(context, 24));
+        waveLp.setMarginStart(dp(context, 8));
+        statusRow.addView(waveform, waveLp);
+
+        exportMiniBar = new LinearProgressIndicator(context);
+        exportMiniBar.setTrackCornerRadius(dp(context, 3));
+        exportMiniBar.setTrackThickness(dp(context, 5));
+        exportMiniBar.setVisibility(View.GONE);
+        LinearLayout.LayoutParams miniLp = new LinearLayout.LayoutParams(dp(context, 56), ViewGroup.LayoutParams.WRAP_CONTENT);
+        miniLp.setMarginStart(dp(context, 8));
+        statusRow.addView(exportMiniBar, miniLp);
+
+        statusBody.addView(statusRow, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         actionButton = button(context, R.string.start, false, onAction);
         actionButton.setId(R.id.caption_action);
         actionButton.setIconGravity(MaterialButton.ICON_GRAVITY_TEXT_START);
-        add(captions, actionButton, 16);
-        fileProgress = button(context, R.string.file_view, true, () -> navigateTo(R.id.nav_files));
-        add(captions, fileProgress, 8);
-        liveSettingsCard = new StatusCard(context, R.string.live_settings_entry,
-                R.drawable.ic_action_style, this::openLiveSettings);
-        add(captions, liveSettingsCard, 12);
+        add(statusBody, actionButton, 14);
+        statusCard.addView(statusBody);
+        add(captions, statusCard, 16);
 
-        TextView dashboardHeading = text(context, R.string.dashboard_heading, 18, ON_SURFACE);
-        dashboardHeading.setTypeface(null, Typeface.BOLD);
-        ViewCompat.setAccessibilityHeading(dashboardHeading, true);
-        add(captions, dashboardHeading, 20);
-        currentModel = new StatusCard(context, R.string.current_model, R.drawable.ic_tab_plugins, this::openModels);
-        currentModel.setId(R.id.current_model_card);
-        add(captions, currentModel, 8);
+        // Card 2: Grouped Configuration Card (Current model + Live caption settings)
+        MaterialCardView configCard = groupedCard(context);
+        LinearLayout configBody = new LinearLayout(context);
+        configBody.setOrientation(LinearLayout.VERTICAL);
 
-        resourceUsage = new DashboardMetricCard(context, R.string.dashboard_resources, R.drawable.ic_dashboard_memory);
-        acceleration = new DashboardMetricCard(context, R.string.dashboard_acceleration,
-                R.drawable.ic_dashboard_acceleration, () -> openSheet(SHEET_INFERENCE_SETTINGS));
-        var configuration = context.getResources().getConfiguration();
-        int contentWidth = Math.min(640, configuration.screenWidthDp - (wide ? 104 : 0)) - 48;
-        if (contentWidth >= 440 * Math.max(1f, configuration.fontScale)) {
-            LinearLayout metrics = new LinearLayout(context);
-            metrics.setOrientation(LinearLayout.HORIZONTAL);
-            metrics.addView(resourceUsage, new LinearLayout.LayoutParams(0,
-                    ViewGroup.LayoutParams.MATCH_PARENT, 1));
-            LinearLayout.LayoutParams accelerationLayout = new LinearLayout.LayoutParams(0,
-                    ViewGroup.LayoutParams.MATCH_PARENT, 1);
-            accelerationLayout.setMarginStart(dp(context, 8));
-            metrics.addView(acceleration, accelerationLayout);
-            add(captions, metrics, 8);
-        } else {
-            add(captions, resourceUsage, 8);
-            add(captions, acceleration, 8);
-        }
+        currentModelValue = valueLabel(context);
+        LinearLayout modelRow = homeNavRow(context, R.drawable.ic_tab_plugins, R.string.current_model,
+                currentModelValue, true, this::openModels);
+        modelRow.setId(R.id.current_model_card);
+        configBody.addView(modelRow, matchWrap());
+        configBody.addView(cardDivider(context));
+
+        liveSettingsValue = valueLabel(context);
+        liveSettingsValue.setText(R.string.home_live_settings_value);
+        configBody.addView(homeNavRow(context, R.drawable.ic_action_style, R.string.live_settings_entry,
+                liveSettingsValue, true, this::openLiveSettings), matchWrap());
+        configCard.addView(configBody);
+        add(captions, configCard, 12);
+
+        // Card 3: Grouped Runtime Status Card (App usage with CPU bar + Hardware acceleration)
+        MaterialCardView runtimeCard = groupedCard(context);
+        LinearLayout runtimeBody = new LinearLayout(context);
+        runtimeBody.setOrientation(LinearLayout.VERTICAL);
+
+        LinearLayout usageRow = new LinearLayout(context);
+        usageRow.setOrientation(LinearLayout.VERTICAL);
+        usageRow.setPadding(dp(context, 16), dp(context, 14), dp(context, 16), dp(context, 14));
+        LinearLayout usageTop = new LinearLayout(context);
+        usageTop.setOrientation(LinearLayout.HORIZONTAL);
+        usageTop.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView memIcon = rowIcon(context, R.drawable.ic_dashboard_memory);
+        usageTop.addView(memIcon, rowIconParams(context));
+        TextView usageLabel = text(context, R.string.dashboard_resources, 15, ON_SURFACE);
+        usageTop.addView(usageLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        resourceUsageValue = valueLabel(context);
+        resourceUsageValue.setFontFeatureSettings("tnum");
+        resourceUsageValue.setText(R.string.dashboard_unavailable);
+        usageTop.addView(resourceUsageValue);
+        usageRow.addView(usageTop, matchWrap());
+
+        cpuBar = new LinearProgressIndicator(context);
+        cpuBar.setTrackCornerRadius(dp(context, 2));
+        cpuBar.setTrackThickness(dp(context, 4));
+        cpuBar.setTrackColor(color(context, com.google.android.material.R.attr.colorSurfaceContainerHighest));
+        cpuBar.setProgress(0);
+        LinearLayout.LayoutParams cpuBarLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cpuBarLp.topMargin = dp(context, 8);
+        cpuBarLp.setMarginStart(dp(context, 34));
+        usageRow.addView(cpuBar, cpuBarLp);
+        runtimeBody.addView(usageRow, matchWrap());
+        runtimeBody.addView(cardDivider(context));
+
+        accelerationValue = valueLabel(context);
+        accelerationValue.setText(R.string.dashboard_unavailable);
+        LinearLayout accelRow = homeNavRow(context, R.drawable.ic_dashboard_acceleration,
+                R.string.dashboard_acceleration, accelerationValue, true, () -> openSheet(SHEET_INFERENCE_SETTINGS));
+        accelerationIcon = (ImageView) accelRow.getChildAt(0);
+        runtimeBody.addView(accelRow, matchWrap());
+        runtimeCard.addView(runtimeBody);
+        add(captions, runtimeCard, 12);
 
         inferenceSettings = column(context, 24);
         add(inferenceSettings, heading(context, R.string.inference_settings), 0);
@@ -285,15 +374,10 @@ public final class MainScreen {
     private void refreshSettingsSummaries() {
         CaptionSettings.Appearance appearance = CaptionSettings.appearance(settings);
         String mode = settings.getString(CaptionSettings.AI_CORRECTION_MODE, "online");
-        boolean local = "local".equals(mode);
         boolean liveLlm = settings.getBoolean(CaptionSettings.AI_LIVE_CORRECTION, false);
-        CharSequence liveLlmText = liveLlm
-                ? AiCorrectionSheet.modeLabel(context, mode)
-                : context.getString(R.string.state_off);
-        liveSettingsCard.setBadges(List.of(
-                new StatusCard.Badge(context.getString(R.string.size_value, appearance.fontSize()), false),
-                new StatusCard.Badge(context.getString(R.string.percent_value, appearance.opacityPercent()), false),
-                new StatusCard.Badge(context.getString(R.string.badge_llm, liveLlmText), liveLlm)));
+        liveSettingsValue.setText(liveLlm
+                ? context.getString(R.string.badge_llm, AiCorrectionSheet.modeLabel(context, mode))
+                : context.getString(R.string.home_live_settings_value));
 
         CharSequence track = SettingsPage.audioTrackLabel(context,
                 settings.getString(CaptionSettings.AUDIO_TRACK_PREFERENCE, "auto"));
@@ -371,30 +455,83 @@ public final class MainScreen {
 
     public void renderCaption(int message, int action, boolean controlsEnabled, boolean exporting,
                               ModelPack selected, CharSequence modelStatusText) {
-        if (message == R.string.overlay_required) {
-            status.setText(context.getString(message, context.getString(R.string.app_name)));
+        hasSelectedModel = selected != null;
+        boolean missingModel = !hasSelectedModel && !exporting && message != R.string.status_on;
+        boolean running = message == R.string.status_on;
+
+        if (missingModel) {
+            status.setText(R.string.home_no_model_status);
+            status.setTypeface(null, Typeface.NORMAL);
+            statusIconWrap.setBackground(Views.rounded(context,
+                    color(context, com.google.android.material.R.attr.colorSurfaceContainerHighest), 16));
+            statusIcon.setImageResource(R.drawable.ic_action_download);
+            statusIcon.setColorFilter(color(context, ON_VARIANT));
+            waveform.setVisibility(View.GONE);
+            exportMiniBar.setVisibility(View.GONE);
+            actionButton.setText(R.string.home_open_plugins);
+            actionButton.setIconResource(R.drawable.ic_tab_plugins);
+            actionButton.setEnabled(true);
+            actionButton.setOnClickListener(v -> openModels());
+        } else if (exporting) {
+            status.setText(R.string.file_running);
+            status.setTypeface(null, Typeface.BOLD);
+            statusIconWrap.setBackground(Views.rounded(context,
+                    color(context, com.google.android.material.R.attr.colorPrimaryContainer), 16));
+            statusIcon.setImageResource(R.drawable.ic_tab_files);
+            statusIcon.setColorFilter(color(context, androidx.appcompat.R.attr.colorPrimary));
+            waveform.setVisibility(View.GONE);
+            exportMiniBar.setVisibility(View.VISIBLE);
+            actionButton.setText(R.string.file_view);
+            actionButton.setIconResource(R.drawable.ic_tab_files);
+            actionButton.setEnabled(true);
+            actionButton.setOnClickListener(v -> navigateTo(R.id.nav_files));
         } else {
-            status.setText(message);
+            if (message == R.string.overlay_required) {
+                status.setText(context.getString(message, context.getString(R.string.app_name)));
+            } else {
+                status.setText(message);
+            }
+            status.setTypeface(null, running ? Typeface.BOLD : Typeface.NORMAL);
+            statusIconWrap.setBackground(Views.rounded(context,
+                    running ? SUCCESS_CONTAINER
+                            : color(context, com.google.android.material.R.attr.colorSurfaceContainerHighest), 16));
+            statusIcon.setImageResource(R.drawable.ic_tab_captions);
+            statusIcon.setColorFilter(running ? SUCCESS_GREEN : color(context, ON_VARIANT));
+            exportMiniBar.setVisibility(View.GONE);
+            waveform.setVisibility(View.VISIBLE);
+            waveform.setActive(running, running ? SUCCESS_GREEN
+                    : color(context, com.google.android.material.R.attr.colorOutlineVariant));
+            actionButton.setText(action);
+            actionButton.setIconResource(action == R.string.stop ? R.drawable.ic_state_stop
+                    : action == R.string.start ? R.drawable.ic_state_play : R.drawable.ic_action_external);
+            actionButton.setEnabled(controlsEnabled);
+            actionButton.setOnClickListener(v -> {
+                if (onPrimaryAction != null) onPrimaryAction.run();
+            });
         }
-        int icon;
-        if (message == R.string.status_on) {
-            icon = R.drawable.ic_state_play;
-        } else if (message == R.string.status_preparing || message == R.string.file_running) {
-            icon = R.drawable.ic_state_time;
-        } else if (message == R.string.status_off) {
-            icon = R.drawable.ic_state_stop;
-        } else {
-            icon = R.drawable.ic_state_error;
-        }
-        StatusMark.show(status, icon, message == R.string.status_on
-                ? androidx.appcompat.R.attr.colorPrimary : ON_VARIANT);
-        actionButton.setText(action);
-        actionButton.setIconResource(action == R.string.stop ? R.drawable.ic_state_stop
-                : action == R.string.start ? R.drawable.ic_state_play : R.drawable.ic_action_external);
-        actionButton.setEnabled(controlsEnabled);
-        fileProgress.setVisibility(exporting ? View.VISIBLE : View.GONE);
         selectedModelValue = modelValue(selected, modelStatusText);
         updateModelCard();
+    }
+
+    public void renderFileExportProgress(int percent) {
+        if (percent < 0) {
+            if (!exportMiniBar.isIndeterminate()) {
+                exportMiniBar.setVisibility(View.GONE);
+                exportMiniBar.setIndeterminate(true);
+            }
+        } else {
+            if (exportMiniBar.isIndeterminate()) {
+                exportMiniBar.setVisibility(View.GONE);
+                exportMiniBar.setIndeterminate(false);
+            }
+            exportMiniBar.setProgressCompat(Math.min(100, percent), false);
+        }
+        if (fileExportingUi()) exportMiniBar.setVisibility(View.VISIBLE);
+    }
+
+    private boolean fileExportingUi() {
+        return exportMiniBar.getVisibility() == View.VISIBLE
+                || TextUtils.equals(status.getText(), context.getText(R.string.file_running));
     }
 
     /** The running job can have a different model from the next recognition job. */
@@ -404,15 +541,46 @@ public final class MainScreen {
     }
 
     private void updateModelCard() {
-        currentModel.setValue(TextUtils.isEmpty(activeModelValue) ? selectedModelValue : activeModelValue);
+        if (!TextUtils.isEmpty(activeModelValue)) {
+            currentModelValue.setText(activeModelValue);
+            currentModelValue.setTextColor(color(context, ON_VARIANT));
+        } else if (!hasSelectedModel) {
+            currentModelValue.setText(R.string.home_install_action);
+            currentModelValue.setTextColor(color(context, androidx.appcompat.R.attr.colorPrimary));
+        } else {
+            currentModelValue.setText(selectedModelValue);
+            currentModelValue.setTextColor(color(context, ON_VARIANT));
+        }
     }
 
     public void renderResourceUsage(CharSequence value) {
-        resourceUsage.setValue(value);
+        renderResourceUsage(value, Double.NaN);
+    }
+
+    public void renderResourceUsage(CharSequence value, double cpuShare) {
+        resourceUsageValue.setText(TextUtils.isEmpty(value)
+                ? context.getText(R.string.dashboard_unavailable) : value);
+        if (Double.isNaN(cpuShare)) {
+            cpuBar.setProgressCompat(0, false);
+        } else {
+            int pct = Math.max(0, Math.min(100, (int) Math.round(cpuShare * 100.0)));
+            cpuBar.setProgressCompat(pct, true);
+        }
     }
 
     public void renderAcceleration(CharSequence value, CharSequence explanation) {
-        acceleration.setValue(value);
+        if (!hasSelectedModel && TextUtils.isEmpty(activeModelValue)) {
+            accelerationValue.setText(R.string.home_waiting_model);
+            accelerationValue.setTextColor(color(context, ON_VARIANT));
+            accelerationIcon.setColorFilter(color(context, ON_VARIANT));
+        } else {
+            accelerationValue.setText(TextUtils.isEmpty(value)
+                    ? context.getText(R.string.dashboard_unavailable) : value);
+            boolean nnapiActive = TextUtils.equals(value, context.getText(R.string.acceleration_state_nnapi));
+            int tint = nnapiActive ? SUCCESS_GREEN : color(context, ON_VARIANT);
+            accelerationValue.setTextColor(tint);
+            accelerationIcon.setColorFilter(tint);
+        }
         if (!TextUtils.equals(accelerationExplanation.getText(), explanation)) {
             accelerationExplanation.setText(explanation);
         }
@@ -424,6 +592,9 @@ public final class MainScreen {
         settingsContent.setExportAppliesNextVisible(batch.active() || batch.resumable());
         fileSubtitles.render(inputs, source, destination, batch, canGenerate, liveRunning, scanMessage,
                 modelValue(selected, modelStatusText));
+        if (batch.active()) {
+            renderFileExportProgress(batch.percent());
+        }
     }
 
     private CharSequence modelValue(ModelPack selected, CharSequence extra) {
@@ -433,6 +604,80 @@ public final class MainScreen {
     public void renderModels(List<ModelLibrary.Option> options, ModelPack selected, boolean canChange,
                              CharSequence message, boolean busy, boolean error) {
         pluginsPage.render(options, selected, canChange, message, busy, error);
+    }
+
+    private MaterialCardView groupedCard(Context context) {
+        MaterialCardView card = new MaterialCardView(context);
+        card.setCardBackgroundColor(color(context, com.google.android.material.R.attr.colorSurfaceContainer));
+        card.setStrokeWidth(0);
+        card.setCardElevation(0);
+        card.setRadius(dp(context, 20));
+        return card;
+    }
+
+    private MaterialDivider cardDivider(Context context) {
+        MaterialDivider divider = new MaterialDivider(context);
+        divider.setDividerThickness(dp(context, 1));
+        divider.setDividerInsetStart(dp(context, 16));
+        divider.setDividerInsetEnd(dp(context, 16));
+        return divider;
+    }
+
+    private ImageView rowIcon(Context context, int resId) {
+        ImageView icon = new ImageView(context);
+        icon.setImageResource(resId);
+        icon.setColorFilter(color(context, ON_VARIANT));
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return icon;
+    }
+
+    private LinearLayout.LayoutParams rowIconParams(Context context) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(context, 20), dp(context, 20));
+        lp.setMarginEnd(dp(context, 14));
+        return lp;
+    }
+
+    private TextView valueLabel(Context context) {
+        TextView view = text(context, 0, 13, ON_VARIANT);
+        view.setSingleLine(true);
+        view.setEllipsize(TextUtils.TruncateAt.END);
+        return view;
+    }
+
+    private LinearLayout homeNavRow(Context context, int iconRes, int titleRes, TextView valueView,
+                                    boolean chevronVisible, Runnable onClick) {
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(context, 56));
+        row.setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12));
+        row.setClickable(true);
+        row.setFocusable(true);
+        row.setOnClickListener(view -> onClick.run());
+
+        row.addView(rowIcon(context, iconRes), rowIconParams(context));
+        TextView title = text(context, titleRes, 15, ON_SURFACE);
+        row.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        LinearLayout.LayoutParams valLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        valLp.setMarginStart(dp(context, 8));
+        row.addView(valueView, valLp);
+
+        if (chevronVisible) {
+            ImageView chevron = new ImageView(context);
+            chevron.setImageResource(R.drawable.ic_chevron);
+            chevron.setColorFilter(color(context, ON_VARIANT));
+            chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            LinearLayout.LayoutParams chevLp = new LinearLayout.LayoutParams(dp(context, 20), dp(context, 20));
+            chevLp.setMarginStart(dp(context, 4));
+            row.addView(chevron, chevLp);
+        }
+        return row;
+    }
+
+    private static LinearLayout.LayoutParams matchWrap() {
+        return new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     }
 
     private ScrollView page(FrameLayout pages, View content) {
@@ -450,5 +695,44 @@ public final class MainScreen {
                 ViewGroup.LayoutParams.WRAP_CONTENT));
         frame.setContent(content);
         return scroll;
+    }
+
+    /** Minimal 5-bar waveform indicator: flat dots when idle, rhythmic bars when listening. */
+    private static final class WaveformBars extends View {
+        private static final float[] ACTIVE_HEIGHTS = {0.35f, 0.80f, 0.50f, 0.95f, 0.42f};
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF rect = new RectF();
+        private boolean active;
+        private int barColor;
+
+        WaveformBars(Context context) {
+            super(context);
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        void setActive(boolean active, int color) {
+            if (this.active == active && this.barColor == color) return;
+            this.active = active;
+            this.barColor = color;
+            paint.setColor(color);
+            invalidate();
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth();
+            float h = getHeight();
+            float barW = dp(getContext(), 3);
+            float gap = (w - barW * ACTIVE_HEIGHTS.length) / (ACTIVE_HEIGHTS.length - 1);
+            float radius = barW / 2f;
+            float cy = h / 2f;
+            for (int i = 0; i < ACTIVE_HEIGHTS.length; i++) {
+                float barH = active ? Math.max(barW * 1.5f, h * ACTIVE_HEIGHTS[i]) : barW * 1.3f;
+                float left = i * (barW + gap);
+                rect.set(left, cy - barH / 2f, left + barW, cy + barH / 2f);
+                canvas.drawRoundRect(rect, radius, radius, paint);
+            }
+        }
     }
 }

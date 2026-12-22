@@ -3,4 +3,11 @@
     <string name="dashboard_resources">应用占用</string>
     <string name="dashboard_acceleration">硬件加速</string>
     <string name="dashboard_unavailable">暂无数据</string>
+    <string name="home_no_model_status">未安装识别模型</string>
+    <string name="home_open_plugins">前往插件页</string>
+    <string name="home_install_action">去安装</string>
+    <string name="home_waiting_model">待选择模型</string>
+    <string name="home_live_settings_value">外观与行高</string>
+    <string name="home_usage_memory_cpu">%1$s / CPU %2$s</string>
+    <string name="home_usage_memory_only">内存 %1$s</string>
 </resources>

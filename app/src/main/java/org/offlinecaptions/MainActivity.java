@@ -262,10 +262,10 @@ public final class MainActivity extends AppCompatActivity {
                 if (statusSampler != sampler) return;
                 String memory = Formatter.formatShortFileSize(this, sample.memoryBytes());
                 String value = Double.isNaN(sample.cpuShare())
-                        ? getString(R.string.usage_memory_value, memory)
-                        : getString(R.string.usage_memory_cpu_value, memory,
+                        ? getString(R.string.home_usage_memory_only, memory)
+                        : getString(R.string.home_usage_memory_cpu, memory,
                                 NumberFormat.getPercentInstance().format(sample.cpuShare()));
-                screen.renderResourceUsage(value);
+                screen.renderResourceUsage(value, sample.cpuShare());
                 renderRecognitionStatus();
             });
         }, 0, 3, TimeUnit.SECONDS);
