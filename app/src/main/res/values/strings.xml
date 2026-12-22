@@ -37,8 +37,8 @@
     <string name="model_heading">Choose recognition model</string>
     <string name="current_model">Current model</string>
     <string name="model_add">Add a model</string>
-    <string name="model_download">View GitHub releases</string>
-    <string name="model_import">Import plugin ZIP</string>
+    <string name="model_download">Releases</string>
+    <string name="model_import">Import ZIP</string>
     <string name="model_required">Add a speech model first.</string>
     <string name="model_pick_zip">Choose the plugin ZIP you downloaded.</string>
     <string name="model_import_progress">Importing plugin: %1$d%%</string>

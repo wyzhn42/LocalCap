@@ -81,6 +81,9 @@ final class PluginsPage extends LinearLayout {
         importButton.setId(R.id.model_import);
         importButton.setSingleLine(true);
         importButton.setEllipsize(TextUtils.TruncateAt.END);
+        importButton.setIconPadding(dp(context, 6));
+        importButton.setPadding(dp(context, 12), importButton.getPaddingTop(),
+                dp(context, 12), importButton.getPaddingBottom());
         LayoutParams importLp = new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         importLp.setMarginEnd(dp(context, 8));
         actionRow.addView(importButton, importLp);
@@ -90,6 +93,9 @@ final class PluginsPage extends LinearLayout {
         release.setId(R.id.model_download);
         release.setSingleLine(true);
         release.setEllipsize(TextUtils.TruncateAt.END);
+        release.setIconPadding(dp(context, 6));
+        release.setPadding(dp(context, 12), release.getPaddingTop(),
+                dp(context, 12), release.getPaddingBottom());
         actionRow.addView(release, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         add(this, actionRow, 16);
 
@@ -146,19 +152,25 @@ final class PluginsPage extends LinearLayout {
         }
         statusCard.setVisibility(showStatus ? View.VISIBLE : View.GONE);
         if (showStatus) {
+            boolean blockedNotice = !busy && !failure && !canChange;
             modelStatus.setText(message);
             int bgAttr = failure ? com.google.android.material.R.attr.colorErrorContainer
+                    : blockedNotice ? com.google.android.material.R.attr.colorSecondaryContainer
                     : com.google.android.material.R.attr.colorSurfaceContainerHigh;
             int fgAttr = failure ? com.google.android.material.R.attr.colorOnErrorContainer
+                    : blockedNotice ? com.google.android.material.R.attr.colorOnSecondaryContainer
                     : ON_SURFACE;
             statusCard.setCardBackgroundColor(color(context, bgAttr));
             modelStatus.setTextColor(color(context, fgAttr));
             statusSpinner.setVisibility(busy ? View.VISIBLE : View.GONE);
             statusIcon.setVisibility(busy ? View.GONE : View.VISIBLE);
             if (!busy) {
-                statusIcon.setImageResource(failure ? R.drawable.ic_state_error : R.drawable.ic_state_check);
+                statusIcon.setImageResource(failure ? R.drawable.ic_state_error
+                        : blockedNotice ? R.drawable.ic_about
+                        : R.drawable.ic_state_check);
                 statusIcon.setColorFilter(color(context, failure
                         ? com.google.android.material.R.attr.colorOnErrorContainer
+                        : blockedNotice ? com.google.android.material.R.attr.colorOnSecondaryContainer
                         : androidx.appcompat.R.attr.colorPrimary));
             }
         }

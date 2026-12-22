@@ -37,8 +37,8 @@
     <string name="model_heading">选择识别模型</string>
     <string name="current_model">当前模型</string>
     <string name="model_add">添加模型</string>
-    <string name="model_download">查看 GitHub 发布页</string>
-    <string name="model_import">导入插件 ZIP 文件</string>
+    <string name="model_download">下载插件</string>
+    <string name="model_import">导入插件</string>
     <string name="model_required">请先添加一个识别模型。</string>
     <string name="model_pick_zip">请选择下载好的插件 ZIP 文件。</string>
     <string name="model_import_progress">正在导入插件：%1$d%%</string>

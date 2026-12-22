@@ -2,7 +2,7 @@
 <resources>
     <string name="tab_plugins">Plugins</string>
     <string name="plugin_heading">Models and plugins</string>
-    <string name="plugin_hint">After downloading a plugin, tap Import plugin ZIP.</string>
+    <string name="plugin_hint">After downloading a plugin, tap Import ZIP.</string>
     <string name="plugin_empty">Install a speech recognition model to get started.</string>
     <string name="plugin_metadata">Model files: about %1$d MiB\n%2$s</string>
     <string name="plugin_bundled">Bundled</string>

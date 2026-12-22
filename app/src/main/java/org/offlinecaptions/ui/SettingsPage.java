@@ -163,7 +163,11 @@ final class SettingsPage extends LinearLayout {
     }
 
     void setExportAppliesNextVisible(boolean visible) {
-        exportAppliesNext.setVisibility(visible ? View.VISIBLE : View.GONE);
+        int next = visible ? View.VISIBLE : View.GONE;
+        if (exportAppliesNext.getVisibility() != next) {
+            UiMotion.beginTransition(this);
+            exportAppliesNext.setVisibility(next);
+        }
     }
 
     private void refreshLlmAvailability() {
