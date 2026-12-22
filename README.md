@@ -19,7 +19,7 @@
 LocalCap is an offline Android app for real-time live captions and video subtitle generation, developed and maintained through Vibe Coding. All audio and video recognition runs locally on your device.
 
 - **Live Captions**: Generates real-time subtitles for audio and video playing on your device and displays them in a floating overlay. (On start, Android requests screen-sharing permission so the app can capture playback audio.)
-- **File Subtitles**: Select audio/video files or folders to transcribe speech locally and export SRT subtitle files in one tap.
+- **Transcribe files**: Select audio/video files or folders to transcribe speech locally and export SRT subtitle files in one tap.
 
 ## Download
 
@@ -35,13 +35,14 @@ Choose the edition that fits your needs. The three editions differ only in which
 
 ### Model Plugins
 
-Download model plugin ZIP files from the Releases page, then tap **Import plugin ZIP** on the **Plugins** tab in the app.
+Download model plugin ZIP files from the Releases page, then tap **Import ZIP** on the **Plugins** tab in the app.
 
-| Model Plugin | Languages |
+| Model Plugin | Purpose |
 | --- | --- |
-| Nemotron | English |
-| Zipformer + Whisper | English |
-| Qwen3-ASR | [Multilingual](docs/multilingual-asr.md) |
+| Nemotron | English real-time recognition |
+| Zipformer + Whisper | English recognition with Whisper refinement |
+| Qwen3 ASR | [Multilingual](docs/multilingual-asr.md) recognition |
+| Qwen3 0.6B | Offline subtitle correction |
 
 To add your own model to the app, see the [Plugin Development Guide](docs/plugin-development.md).
 
