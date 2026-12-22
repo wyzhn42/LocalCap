@@ -14,12 +14,15 @@ import android.text.format.DateUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.core.view.ViewCompat;
+import androidx.core.widget.NestedScrollView;
 
+import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.color.MaterialColors;
@@ -362,16 +365,184 @@ final class FileSubtitlePage extends LinearLayout {
     }
 
     private void showSelection() {
-        new MaterialAlertDialogBuilder(getContext()).setTitle(selectionTitle())
-                .setItems(selectedFiles.toArray(new String[0]), null)
-                .setPositiveButton(android.R.string.ok, null).show();
+        Context context = getContext();
+        BottomSheetDialog sheet = new BottomSheetDialog(context);
+        LinearLayout root = createSheetRoot(context, selectionTitle());
+
+        NestedScrollView scroll = new NestedScrollView(context);
+        LinearLayout list = new LinearLayout(context);
+        list.setOrientation(VERTICAL);
+        list.setPadding(dp(context, 16), 0, dp(context, 16), dp(context, 24));
+        for (int i = 0; i < selectedFiles.size(); i++) {
+            if (i > 0) list.addView(divider(40));
+            LinearLayout row = new LinearLayout(context);
+            row.setOrientation(HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(context, 8), dp(context, 12), dp(context, 8), dp(context, 12));
+
+            TextView idx = label(13, colorOnSurfaceVariant());
+            idx.setText(String.valueOf(i + 1));
+            idx.setFontFeatureSettings("tnum");
+            idx.setMinWidth(dp(context, 24));
+            idx.setGravity(Gravity.CENTER_HORIZONTAL);
+            LayoutParams idxLp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            idxLp.rightMargin = dp(context, 10);
+            row.addView(idx, idxLp);
+
+            TextView item = label(15, colorOnSurface());
+            item.setText(selectedFiles.get(i));
+            item.setSingleLine(true);
+            item.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+            row.addView(item, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            list.addView(row, matchWrap());
+        }
+        scroll.addView(list, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        int maxH = Math.round(context.getResources().getDisplayMetrics().heightPixels * 0.65f);
+        root.addView(scroll, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxH));
+        sheet.setContentView(root);
+        sheet.show();
     }
 
     private void showAllResults() {
-        new MaterialAlertDialogBuilder(getContext())
-                .setTitle(R.string.file_show_results)
-                .setItems(renderedResults.stream().map(this::resultText).toArray(String[]::new), null)
-                .setPositiveButton(android.R.string.ok, null).show();
+        Context context = getContext();
+        List<Result> snapshot = new java.util.ArrayList<>(renderedResults);
+        boolean activeNow = renderedActive;
+        boolean resumableNow = renderedResumable;
+
+        long doneCount = snapshot.stream().filter(r -> r.step() == Step.EXPORTED).count();
+        long failedCount = snapshot.stream().filter(r -> r.step() == Step.FAILED).count();
+        long waitingCount = snapshot.stream().filter(r -> r.step() == Step.WAITING).count();
+
+        BottomSheetDialog sheet = new BottomSheetDialog(context);
+        LinearLayout root = createSheetRoot(context, context.getString(
+                activeNow || resumableNow ? R.string.file_queue_title : R.string.file_results_title,
+                snapshot.size()));
+
+        HorizontalScrollView filterScroll = new HorizontalScrollView(context);
+        filterScroll.setHorizontalScrollBarEnabled(false);
+        filterScroll.setPadding(dp(context, 16), 0, dp(context, 16), dp(context, 12));
+        LinearLayout filterRow = new LinearLayout(context);
+        filterRow.setOrientation(HORIZONTAL);
+        filterScroll.addView(filterRow);
+        root.addView(filterScroll, matchWrap());
+
+        NestedScrollView scroll = new NestedScrollView(context);
+        LinearLayout list = new LinearLayout(context);
+        list.setOrientation(VERTICAL);
+        list.setPadding(dp(context, 8), 0, dp(context, 8), dp(context, 24));
+        scroll.addView(list, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        int maxH = Math.round(context.getResources().getDisplayMetrics().heightPixels * 0.65f);
+        root.addView(scroll, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxH));
+
+        final int[] selectedFilter = {0}; // 0=All, 1=Done, 2=Failed, 3=Waiting
+        List<TextView> chips = new java.util.ArrayList<>();
+        Runnable populate = () -> {
+            UiMotion.beginTransition(list);
+            list.removeAllViews();
+            int filter = selectedFilter[0];
+            int shown = 0;
+            for (int i = 0; i < snapshot.size(); i++) {
+                Result r = snapshot.get(i);
+                boolean match = filter == 0
+                        || (filter == 1 && r.step() == Step.EXPORTED)
+                        || (filter == 2 && r.step() == Step.FAILED)
+                        || (filter == 3 && (r.step() == Step.WAITING || r.step() == Step.PROCESSING));
+                if (!match) continue;
+                if (shown > 0) list.addView(divider(44));
+                list.addView(buildResultRow(r, activeNow, resumableNow, i + 1), matchWrap());
+                shown++;
+            }
+            if (shown == 0) {
+                TextView empty = label(14, colorOnSurfaceVariant());
+                empty.setText(R.string.file_filter_empty);
+                empty.setGravity(Gravity.CENTER);
+                empty.setPadding(dp(context, 24), dp(context, 36), dp(context, 24), dp(context, 36));
+                list.addView(empty, matchWrap());
+            }
+            scroll.scrollTo(0, 0);
+        };
+
+        Runnable refreshChipStyles = () -> {
+            int primary = colorPrimary();
+            int onPrimary = MaterialColors.getColor(context,
+                    com.google.android.material.R.attr.colorOnPrimary, Color.WHITE);
+            int error = colorError();
+            int onError = MaterialColors.getColor(context,
+                    com.google.android.material.R.attr.colorOnError, Color.WHITE);
+            int surfaceHigh = MaterialColors.getColor(context,
+                    com.google.android.material.R.attr.colorSurfaceContainerHighest, Color.LTGRAY);
+            int onSurfaceVar = colorOnSurfaceVariant();
+            for (TextView c : chips) {
+                int tag = (int) c.getTag();
+                boolean selected = tag == selectedFilter[0];
+                int bg = selected ? (tag == 2 ? error : primary) : surfaceHigh;
+                int fg = selected ? (tag == 2 ? onError : onPrimary)
+                        : (tag == 2 ? error : onSurfaceVar);
+                c.setBackground(Views.rounded(context, bg, 16));
+                c.setTextColor(fg);
+                c.setTypeface(null, selected ? Typeface.BOLD : Typeface.NORMAL);
+            }
+        };
+
+        int[][] defs = new int[][] {
+                {0, R.string.file_chip_all, snapshot.size()},
+                {1, R.string.file_chip_done, (int) doneCount},
+                {2, R.string.file_chip_failed, (int) failedCount},
+                {3, R.string.file_chip_waiting, (int) waitingCount}
+        };
+        for (int[] def : defs) {
+            if (def[0] == 2 && def[2] == 0) continue;
+            if (def[0] == 3 && def[2] == 0 && !activeNow && !resumableNow) continue;
+            TextView chip = label(13, colorOnSurfaceVariant());
+            chip.setTag(def[0]);
+            chip.setText(context.getString(def[1], def[2]));
+            chip.setPadding(dp(context, 14), dp(context, 7), dp(context, 14), dp(context, 7));
+            chip.setFontFeatureSettings("tnum");
+            chip.setClickable(true);
+            chip.setFocusable(true);
+            chip.setOnClickListener(v -> {
+                if (selectedFilter[0] == def[0]) return;
+                selectedFilter[0] = def[0];
+                refreshChipStyles.run();
+                populate.run();
+            });
+            LayoutParams lp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.rightMargin = dp(context, 8);
+            filterRow.addView(chip, lp);
+            chips.add(chip);
+        }
+        refreshChipStyles.run();
+        populate.run();
+        sheet.setContentView(root);
+        sheet.show();
+    }
+
+    private LinearLayout createSheetRoot(Context context, CharSequence title) {
+        LinearLayout root = new LinearLayout(context);
+        root.setOrientation(VERTICAL);
+        root.setBackgroundColor(MaterialColors.getColor(context,
+                com.google.android.material.R.attr.colorSurfaceContainerLow, Color.WHITE));
+
+        View handle = new View(context);
+        handle.setBackground(Views.rounded(context, MaterialColors.getColor(context,
+                com.google.android.material.R.attr.colorOutlineVariant, Color.GRAY), 4));
+        LayoutParams handleLp = new LayoutParams(dp(context, 36), dp(context, 4));
+        handleLp.gravity = Gravity.CENTER_HORIZONTAL;
+        handleLp.topMargin = dp(context, 10);
+        handleLp.bottomMargin = dp(context, 8);
+        root.addView(handle, handleLp);
+
+        TextView heading = label(18, colorOnSurface());
+        heading.setText(title);
+        heading.setTypeface(null, Typeface.BOLD);
+        heading.setPadding(dp(context, 20), dp(context, 4), dp(context, 20), dp(context, 12));
+        ViewCompat.setAccessibilityHeading(heading, true);
+        root.addView(heading, matchWrap());
+        return root;
     }
 
     void setPauseBased(boolean enabled) {
@@ -632,7 +803,6 @@ final class FileSubtitlePage extends LinearLayout {
     }
 
     private void renderResultRows(List<Result> files, boolean active, boolean resumable) {
-        Context context = getContext();
         resultsList.removeAllViews();
         int start = 0;
         for (int index = PREVIEW_ROWS; index < files.size(); index++) {
@@ -641,83 +811,87 @@ final class FileSubtitlePage extends LinearLayout {
                 break;
             }
         }
-        List<Result> slice = files.subList(start, Math.min(files.size(), start + PREVIEW_ROWS));
-        for (int i = 0; i < slice.size(); i++) {
-            if (i > 0) resultsList.addView(divider(36));
-            Result result = slice.get(i);
-            LinearLayout row = new LinearLayout(context);
-            row.setOrientation(HORIZONTAL);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12));
-
-            if (result.step() == Step.PROCESSING) {
-                CircularProgressIndicator spinner = new CircularProgressIndicator(context);
-                spinner.setIndeterminate(true);
-                spinner.setIndicatorSize(dp(context, 16));
-                spinner.setTrackThickness(dp(context, 2.5f > 0 ? 2 : 2));
-                spinner.setTrackCornerRadius(dp(context, 2));
-                spinner.setIndicatorColor(colorPrimary());
-                spinner.setTrackColor(colorTrack());
-                LayoutParams spinParams = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT);
-                spinParams.rightMargin = dp(context, 10);
-                row.addView(spinner, spinParams);
-            } else {
-                View dot = new View(context);
-                int dotSize = dp(context, result.step() == Step.WAITING ? 8 : 9);
-                int dotColor = switch (result.step()) {
-                    case EXPORTED -> colorPrimary();
-                    case FAILED -> colorError();
-                    default -> colorTrack();
-                };
-                dot.setBackground(Views.rounded(context, dotColor, 9));
-                LayoutParams dotParams = new LayoutParams(dotSize, dotSize);
-                dotParams.leftMargin = dp(context, 4);
-                dotParams.rightMargin = dp(context, 14);
-                row.addView(dot, dotParams);
-            }
-
-            LinearLayout textCol = new LinearLayout(context);
-            textCol.setOrientation(VERTICAL);
-            TextView name = label(15, result.step() == Step.WAITING ? colorOnSurfaceVariant() : colorOnSurface());
-            name.setText(result.name());
-            name.setSingleLine(true);
-            name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-            if (result.step() == Step.PROCESSING) {
-                name.setTypeface(null, Typeface.BOLD);
-            }
-            textCol.addView(name, matchWrap());
-
-            if (result.step() == Step.FAILED) {
-                TextView reason = label(13, colorError());
-                reason.setText(result.message() == 0 ? R.string.file_failed : result.message());
-                textCol.addView(reason, matchWrap());
-            }
-            row.addView(textCol, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-
-            TextView badge = label(13, switch (result.step()) {
-                case EXPORTED -> colorPrimary();
-                case PROCESSING -> colorPrimary();
-                case FAILED -> colorError();
-                default -> colorOnSurfaceVariant();
-            });
-            badge.setText(switch (result.step()) {
-                case EXPORTED -> (!active && !resumable) ? ".srt" : context.getString(R.string.file_state_done_short);
-                case PROCESSING -> context.getString(R.string.file_state_running_short);
-                case FAILED -> context.getString(R.string.file_state_failed_short);
-                case CANCELLED -> context.getString(R.string.file_state_cancelled_short);
-                case WAITING -> context.getString(resumable ? R.string.file_state_resume_short : R.string.file_state_waiting_short);
-            });
-            if (result.step() == Step.PROCESSING) badge.setTypeface(null, Typeface.BOLD);
-            LayoutParams badgeParams = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            badgeParams.leftMargin = dp(context, 12);
-            row.addView(badge, badgeParams);
-
-            resultsList.addView(row, matchWrap());
+        int end = Math.min(files.size(), start + PREVIEW_ROWS);
+        for (int i = start; i < end; i++) {
+            if (i > start) resultsList.addView(divider(36));
+            resultsList.addView(buildResultRow(files.get(i), active, resumable, 0), matchWrap());
         }
         renderedResults = files;
         renderedActive = active;
         renderedResumable = resumable;
+    }
+
+    private LinearLayout buildResultRow(Result result, boolean active, boolean resumable, int indexOneBased) {
+        Context context = getContext();
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12));
+
+        if (result.step() == Step.PROCESSING) {
+            CircularProgressIndicator spinner = new CircularProgressIndicator(context);
+            spinner.setIndeterminate(true);
+            spinner.setIndicatorSize(dp(context, 16));
+            spinner.setTrackThickness(dp(context, 2));
+            spinner.setTrackCornerRadius(dp(context, 2));
+            spinner.setIndicatorColor(colorPrimary());
+            spinner.setTrackColor(colorTrack());
+            LayoutParams spinParams = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            spinParams.rightMargin = dp(context, 10);
+            row.addView(spinner, spinParams);
+        } else {
+            View dot = new View(context);
+            int dotSize = dp(context, result.step() == Step.WAITING ? 8 : 9);
+            int dotColor = switch (result.step()) {
+                case EXPORTED -> colorPrimary();
+                case FAILED -> colorError();
+                default -> colorTrack();
+            };
+            dot.setBackground(Views.rounded(context, dotColor, 9));
+            LayoutParams dotParams = new LayoutParams(dotSize, dotSize);
+            dotParams.leftMargin = dp(context, 4);
+            dotParams.rightMargin = dp(context, 14);
+            row.addView(dot, dotParams);
+        }
+
+        LinearLayout textCol = new LinearLayout(context);
+        textCol.setOrientation(VERTICAL);
+        TextView name = label(15, result.step() == Step.WAITING ? colorOnSurfaceVariant() : colorOnSurface());
+        name.setText(indexOneBased > 0 ? indexOneBased + ". " + result.name() : result.name());
+        name.setSingleLine(true);
+        name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        if (result.step() == Step.PROCESSING) {
+            name.setTypeface(null, Typeface.BOLD);
+        }
+        textCol.addView(name, matchWrap());
+
+        if (result.step() == Step.FAILED) {
+            TextView reason = label(13, colorError());
+            reason.setText(result.message() == 0 ? R.string.file_failed : result.message());
+            textCol.addView(reason, matchWrap());
+        }
+        row.addView(textCol, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+
+        TextView badge = label(13, switch (result.step()) {
+            case EXPORTED -> colorPrimary();
+            case PROCESSING -> colorPrimary();
+            case FAILED -> colorError();
+            default -> colorOnSurfaceVariant();
+        });
+        badge.setText(switch (result.step()) {
+            case EXPORTED -> (!active && !resumable) ? ".srt" : context.getString(R.string.file_state_done_short);
+            case PROCESSING -> context.getString(R.string.file_state_running_short);
+            case FAILED -> context.getString(R.string.file_state_failed_short);
+            case CANCELLED -> context.getString(R.string.file_state_cancelled_short);
+            case WAITING -> context.getString(resumable ? R.string.file_state_resume_short : R.string.file_state_waiting_short);
+        });
+        if (result.step() == Step.PROCESSING) badge.setTypeface(null, Typeface.BOLD);
+        LayoutParams badgeParams = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        badgeParams.leftMargin = dp(context, 12);
+        row.addView(badge, badgeParams);
+
+        return row;
     }
 
     private LinearLayout configRow(int iconRes, int titleRes, TextView valueView, Runnable onClick) {
@@ -900,22 +1074,6 @@ final class FileSubtitlePage extends LinearLayout {
     private String selectionTitle() {
         int count = selectedFiles.size();
         return getResources().getQuantityString(R.plurals.file_count, count, count);
-    }
-
-    private String resultText(Result result) {
-        Context context = getContext();
-        return context.getString(R.string.label_and_value, result.name(), resultDetail(result));
-    }
-
-    private String resultDetail(Result result) {
-        Context context = getContext();
-        return switch (result.step()) {
-            case WAITING -> context.getString(R.string.file_queued);
-            case PROCESSING -> context.getString(R.string.file_running);
-            case EXPORTED -> context.getString(R.string.file_saved, result.output());
-            case FAILED -> context.getString(result.message() == 0 ? R.string.file_failed : result.message());
-            case CANCELLED -> context.getString(R.string.file_cancelled);
-        };
     }
 
     private MaterialCardView containerCard(int radiusDp) {

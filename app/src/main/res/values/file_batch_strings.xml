@@ -35,6 +35,8 @@
     <string name="file_view_all_count">View all %1$d files</string>
     <string name="file_view_all_results_count">View all %1$d results</string>
     <string name="file_view_all_results_with_failed">View all %1$d files (%2$d failed)</string>
+    <string name="file_chip_all">All %1$d</string>
+    <string name="file_filter_empty">No files in this filter</string>
     <string name="file_input_short">Input</string>
     <string name="file_output_short">Save</string>
     <string name="file_model_short">Model</string>

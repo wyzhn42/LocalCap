@@ -126,7 +126,7 @@ public final class MainActivity extends AppCompatActivity {
                 }, this::pickDiagnosticsDestination);
         setContentView(screen.view());
         if (savedInstanceState != null) {
-            screen.navigateTo(savedInstanceState.getInt("selected_tab", R.id.nav_captions));
+            screen.restoreTab(savedInstanceState.getInt("selected_tab", R.id.nav_captions));
         }
         if (savedInstanceState == null) {
             openFilesFromNotification(getIntent());

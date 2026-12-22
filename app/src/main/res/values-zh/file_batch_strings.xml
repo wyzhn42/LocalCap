@@ -35,6 +35,8 @@
     <string name="file_view_all_count">查看全部 %1$d 个文件</string>
     <string name="file_view_all_results_count">查看全部 %1$d 项结果</string>
     <string name="file_view_all_results_with_failed">查看全部 %1$d 个文件（含 %2$d 项失败）</string>
+    <string name="file_chip_all">全部 %1$d</string>
+    <string name="file_filter_empty">当前筛选下没有文件</string>
     <string name="file_input_short">输入</string>
     <string name="file_output_short">保存</string>
     <string name="file_model_short">模型</string>

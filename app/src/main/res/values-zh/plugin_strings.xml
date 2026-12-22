@@ -2,7 +2,7 @@
 <resources>
     <string name="tab_plugins">插件</string>
     <string name="plugin_heading">模型与插件</string>
-    <string name="plugin_hint">下载插件后，点击「导入插件 ZIP 文件」。</string>
+    <string name="plugin_hint">下载插件后，点击「导入插件」。</string>
     <string name="plugin_empty">请安装一个语音识别模型。</string>
     <string name="plugin_metadata">模型文件约 %1$d MiB\n%2$s</string>
     <string name="plugin_bundled">安装包内置</string>

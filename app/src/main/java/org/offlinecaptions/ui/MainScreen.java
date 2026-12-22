@@ -103,6 +103,8 @@ public final class MainScreen {
     private boolean hasSelectedModel;
     private BottomSheetDialog sheet;
     private int currentSheet;
+    private int activeTab = -1;
+    private boolean suppressingNavListener;
 
     public MainScreen(Context context, SharedPreferences settings, Runnable onAction,
                       Runnable onImport, Runnable onDownload, Runnable onUpdate,
@@ -315,10 +317,12 @@ public final class MainScreen {
         refreshSettingsSummaries();
 
         navigation.setOnItemSelectedListener(item -> {
-            showPage(item.getItemId());
+            if (!suppressingNavListener) {
+                showPage(item.getItemId(), true);
+            }
             return true;
         });
-        showPage(R.id.nav_captions);
+        showPage(R.id.nav_captions, false);
     }
 
     public View view() {
@@ -329,22 +333,29 @@ public final class MainScreen {
         return navigation.getSelectedItemId();
     }
 
-    public void navigateTo(int tab) {
+    public void restoreTab(int tab) {
         navigateTo(tab, false);
+    }
+
+    public void navigateTo(int tab) {
+        navigateTo(tab, true);
     }
 
     private void navigateTo(int tab, boolean animate) {
         int destination = tab == R.id.nav_files || tab == R.id.nav_plugins || tab == R.id.nav_settings
                 ? tab : R.id.nav_captions;
-        navigation.setSelectedItemId(destination);
+        suppressingNavListener = true;
+        try {
+            navigation.setSelectedItemId(destination);
+        } finally {
+            suppressingNavListener = false;
+        }
         showPage(destination, animate);
     }
 
-    private void showPage(int tab) {
-        showPage(tab, false);
-    }
-
     private void showPage(int tab, boolean animate) {
+        int previous = activeTab;
+        activeTab = tab;
         resetPageTransition(captionsPage);
         resetPageTransition(filesPage);
         resetPageTransition(pluginsScroll);
@@ -353,16 +364,32 @@ public final class MainScreen {
         filesPage.setVisibility(tab == R.id.nav_files ? View.VISIBLE : View.GONE);
         pluginsScroll.setVisibility(tab == R.id.nav_plugins ? View.VISIBLE : View.GONE);
         settingsPage.setVisibility(tab == R.id.nav_settings ? View.VISIBLE : View.GONE);
-        if (animate && tab == R.id.nav_plugins) {
-            pluginsScroll.setAlpha(0f);
-            pluginsScroll.setTranslationX(dp(context, 24));
-            pluginsScroll.animate()
+        if (animate && previous != -1 && previous != tab && UiMotion.animationsEnabled(context)) {
+            View target = pageView(tab);
+            float direction = tabOrder(tab) >= tabOrder(previous) ? 1f : -1f;
+            target.setAlpha(0f);
+            target.setTranslationX(direction * dp(context, 20));
+            target.animate()
                     .alpha(1f)
                     .translationX(0f)
                     .setDuration(200)
                     .setInterpolator(new FastOutSlowInInterpolator())
                     .start();
         }
+    }
+
+    private View pageView(int tab) {
+        if (tab == R.id.nav_files) return filesPage;
+        if (tab == R.id.nav_plugins) return pluginsScroll;
+        if (tab == R.id.nav_settings) return settingsPage;
+        return captionsPage;
+    }
+
+    private static int tabOrder(int tab) {
+        if (tab == R.id.nav_files) return 1;
+        if (tab == R.id.nav_plugins) return 2;
+        if (tab == R.id.nav_settings) return 3;
+        return 0;
     }
 
     private static void resetPageTransition(View page) {
