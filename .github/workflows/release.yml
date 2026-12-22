@@ -121,4 +121,5 @@ jobs:
           args=()
           for file in "${files[@]}"; do args+=("./$file"); done
           gh release create "$RELEASE_TAG" --verify-tag \
+            --title "LocalCap $RELEASE_TAG" \
             --notes-file "$RUNNER_TEMP/tonsentence-notes.md" "${args[@]}"

@@ -94,7 +94,7 @@
     "kind": "speech-recognition",
     "apiVersion": 1,
     "version": "1.0.0",
-    "name": "Qwen3-ASR (multilingual)",
+    "name": "Qwen3 ASR",
     "license": "docs/model-licenses/qwen-en.txt",
     "assets": [
       {
@@ -165,9 +165,8 @@
     "kind": "llm-post-process",
     "apiVersion": 1,
     "version": "1.0.0",
-    "name": "Qwen3 0.6B (AI Correction)",
+    "name": "Qwen3 0.6B",
     "license": "docs/model-licenses/qwen3-llm.txt",
-    "releaseDescription": "Offline GGUF Q4_K_M model for subtitle post-processing (~378 MB)",
     "assets": [
       {
         "path": "llm/Qwen3-0.6B-Q4_K_M.gguf",

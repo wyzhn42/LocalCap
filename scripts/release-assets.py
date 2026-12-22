@@ -18,15 +18,15 @@ CATALOG = ROOT / 'speech-recognition/src/main/assets/model-packs.json'
 TAG_PATTERN = r'v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)'
 REPO_PATTERN = r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+'
 EDITIONS = {
-    'Lite': 'No bundled model',
-    'Standard': 'Bundled default Nemotron English model',
-    'Large': 'Bundled Nemotron and Whisper models',
+    'Lite': 'No bundled models; import plugins manually',
+    'Standard': 'Includes default Nemotron English model',
+    'Large': 'Includes Nemotron and Whisper English models',
 }
 PLUGIN_DETAILS = {
-    'nemotron-en-v1': 'Default English streaming ASR with punctuation and casing',
-    'whisper-en-v1': 'Lightweight English ASR with Whisper rescoring',
-    'qwen-asr-v1': 'Multilingual ASR with automatic language detection',
-    'qwen3-llm-v1': 'Offline GGUF Q4_K_M model for subtitle post-processing (~378 MB)',
+    'nemotron-en-v1': 'Default English real-time recognition with punctuation and capitalization',
+    'whisper-en-v1': 'Lightweight English recognition with sentence-level Whisper refinement',
+    'qwen-asr-v1': 'Multilingual recognition with automatic language detection',
+    'qwen3-llm-v1': 'Optional AI model for fixing subtitle typos, punctuation, and wording',
 }
 
 

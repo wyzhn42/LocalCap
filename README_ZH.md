@@ -35,13 +35,14 @@ LocalCap 是一个通过 Vibe Coding 进行开发和维护的 Android 端离线�
 
 ### 模型插件
 
-从发布页下载模型插件 ZIP 文件，在应用的「插件」页点击「导入插件 ZIP 文件」。
+从发布页下载模型插件 ZIP 文件，在应用的「插件」页点击「导入插件」。
 
-| 模型插件 | 识别语言 |
+| 模型插件 | 用途 |
 | --- | --- |
-| Nemotron | 英语 |
-| Zipformer + Whisper | 英语 |
-| Qwen3-ASR | [多语言](docs/multilingual-asr.md) |
+| Nemotron | 英语实时识别 |
+| Zipformer + Whisper | 英语识别（Whisper 句尾校正） |
+| Qwen3 ASR | [多语言](docs/multilingual-asr.md)识别 |
+| Qwen3 0.6B | 离线字幕校正 |
 
 要向应用添加你自己的模型，请参考[插件开发文档](docs/plugin-development.md)。
 
