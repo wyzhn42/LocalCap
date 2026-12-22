@@ -22,9 +22,11 @@ public final class LocalLlmCorrector implements SubtitleCorrector, Closeable {
     private static final String MODEL_FILE = "llm/Qwen3-0.6B-Q4_K_M.gguf";
 
     private final LlamaModel model;
+    private final Options options;
 
-    private LocalLlmCorrector(LlamaModel model) {
+    private LocalLlmCorrector(LlamaModel model, Options options) {
         this.model = model;
+        this.options = options == null ? Options.PROOFREAD_ONLY : options;
     }
 
     public static boolean isRuntimeAvailable() {
@@ -32,6 +34,10 @@ public final class LocalLlmCorrector implements SubtitleCorrector, Closeable {
     }
 
     public static LocalLlmCorrector open(Path verifiedAssets) throws IOException {
+        return open(verifiedAssets, Options.PROOFREAD_ONLY);
+    }
+
+    public static LocalLlmCorrector open(Path verifiedAssets, Options options) throws IOException {
         Path modelPath = verifiedAssets.resolve(MODEL_FILE);
         if (!Files.isRegularFile(modelPath)) {
             throw new IOException("Missing local LLM asset: " + modelPath);
@@ -44,7 +50,7 @@ public final class LocalLlmCorrector implements SubtitleCorrector, Closeable {
                     .setThreads(threads)
                     .setReasoningBudget(0)
                     .disableLog();
-            return new LocalLlmCorrector(new LlamaModel(modelParams));
+            return new LocalLlmCorrector(new LlamaModel(modelParams), options);
         } catch (UnsatisfiedLinkError | RuntimeException failure) {
             throw new IOException("Unable to initialize local GGUF runtime: " + failure.getMessage(), failure);
         }
@@ -55,18 +61,17 @@ public final class LocalLlmCorrector implements SubtitleCorrector, Closeable {
         if (cues.isEmpty()) {
             return List.of();
         }
-        StringBuilder user = new StringBuilder();
-        if (priorContext != null && !priorContext.isBlank()) {
-            user.append("Context:\n").append(priorContext.trim()).append("\n\n");
+        String user = SubtitleCorrector.batchUserPrompt(cues, priorContext, options);
+        String reply = generate(chatMlPrompt(user, options), Math.min(1280, cues.size() * 64));
+        List<String> parsed = parseNumberedLines(reply, cues);
+        if (!options.translates() || !options.bilingual()) {
+            return parsed;
         }
-        user.append("Correct ASR typos, punctuation, and entity consistency. Return exactly ")
-            .append(cues.size())
-            .append(" numbered lines (1..").append(cues.size()).append("), keeping meaning and order:\n");
+        List<String> combined = new ArrayList<>(cues.size());
         for (int i = 0; i < cues.size(); i++) {
-            user.append(i + 1).append("| ").append(cues.get(i).text().replace('\n', ' ')).append('\n');
+            combined.add(SubtitleCorrector.applyBilingual(cues.get(i).text(), parsed.get(i), options));
         }
-        String reply = generate(chatMlPrompt(user.toString()), Math.min(1024, cues.size() * 48));
-        return parseNumberedLines(reply, cues);
+        return combined;
     }
 
     @Override
@@ -74,14 +79,12 @@ public final class LocalLlmCorrector implements SubtitleCorrector, Closeable {
         if (utterance == null || utterance.isBlank()) {
             return utterance;
         }
-        StringBuilder user = new StringBuilder();
-        if (recentContext != null && !recentContext.isBlank()) {
-            user.append("Previous:\n").append(recentContext.trim()).append("\n\n");
+        String user = SubtitleCorrector.liveUserPrompt(utterance, recentContext, options);
+        String reply = cleanReply(generate(chatMlPrompt(user, options), options.translates() ? 192 : 128));
+        if (reply.isEmpty()) {
+            return utterance;
         }
-        user.append("Fix ASR typos and punctuation only. Output only the corrected subtitle line:\n")
-            .append(utterance.trim());
-        String reply = cleanReply(generate(chatMlPrompt(user.toString()), 128));
-        return reply.isEmpty() ? utterance : reply;
+        return SubtitleCorrector.applyBilingual(utterance, reply, options);
     }
 
     @Override
@@ -105,9 +108,9 @@ public final class LocalLlmCorrector implements SubtitleCorrector, Closeable {
         }
     }
 
-    private static String chatMlPrompt(String userMessage) {
-        // /no_think disables Qwen3 thinking mode so correction stays concise and fast.
-        return "<|im_start|>system\nYou are a subtitle proofreader. Fix speech recognition errors, punctuation, and proper noun consistency without translating or adding explanations. /no_think<|im_end|>\n"
+    private static String chatMlPrompt(String userMessage, Options options) {
+        // /no_think disables Qwen3 thinking mode so correction and translation stay concise and fast.
+        return "<|im_start|>system\n" + SubtitleCorrector.systemPrompt(options) + " /no_think<|im_end|>\n"
                 + "<|im_start|>user\n" + userMessage + "<|im_end|>\n"
                 + "<|im_start|>assistant\n<think>\n\n</think>\n\n";
     }

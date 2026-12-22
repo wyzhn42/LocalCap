@@ -81,6 +81,19 @@ final class SettingsPage extends LinearLayout {
                     }
                     onSettingsChanged.run();
                 });
+        addDivider(liveCard);
+        addPickerRow(liveCard, R.string.translate_target_label, R.string.translate_target_detail,
+                org.offlinecaptions.ai.SubtitleLanguages.label(context,
+                        settings.getString(CaptionSettings.AI_LIVE_TARGET_LANG, "")),
+                valueView -> showTargetLangDialog(context, CaptionSettings.AI_LIVE_TARGET_LANG,
+                        valueView, onSettingsChanged));
+        addDivider(liveCard);
+        addPickerRow(liveCard, R.string.translate_mode_label, 0,
+                org.offlinecaptions.ai.SubtitleLanguages.modeLabel(context,
+                        settings.getString(CaptionSettings.AI_LIVE_DISPLAY_MODE,
+                                org.offlinecaptions.ai.SubtitleLanguages.MODE_SPLIT)),
+                valueView -> showDisplayModeDialog(context, CaptionSettings.AI_LIVE_DISPLAY_MODE,
+                        true, valueView, onSettingsChanged));
 
         // 3. Video subtitle generation
         fileSection = sectionHeading(context, R.string.settings_video_subtitles);
@@ -106,6 +119,19 @@ final class SettingsPage extends LinearLayout {
                     settings.edit().putBoolean(CaptionSettings.AI_FILE_CORRECTION, checked).apply();
                     onSettingsChanged.run();
                 });
+        addDivider(fileCard);
+        addPickerRow(fileCard, R.string.translate_target_label, R.string.translate_target_detail,
+                org.offlinecaptions.ai.SubtitleLanguages.label(context,
+                        settings.getString(CaptionSettings.AI_FILE_TARGET_LANG, "")),
+                valueView -> showTargetLangDialog(context, CaptionSettings.AI_FILE_TARGET_LANG,
+                        valueView, onSettingsChanged));
+        addDivider(fileCard);
+        addPickerRow(fileCard, R.string.translate_mode_label, 0,
+                org.offlinecaptions.ai.SubtitleLanguages.modeLabel(context,
+                        settings.getString(CaptionSettings.AI_FILE_DISPLAY_MODE,
+                                org.offlinecaptions.ai.SubtitleLanguages.MODE_BILINGUAL)),
+                valueView -> showDisplayModeDialog(context, CaptionSettings.AI_FILE_DISPLAY_MODE,
+                        false, valueView, onSettingsChanged));
 
         // 4. LLM correction engine
         llmSection = sectionHeading(context, R.string.settings_llm_config);
@@ -171,8 +197,7 @@ final class SettingsPage extends LinearLayout {
     }
 
     private void refreshLlmAvailability() {
-        boolean local = "local".equals(settings.getString(CaptionSettings.AI_CORRECTION_MODE, "online"));
-        liveLlmSwitch.setEnabled(!local);
+        liveLlmSwitch.setEnabled(true);
     }
 
     private LinearLayout groupedCard(Context context, int topMarginDp) {
@@ -341,6 +366,49 @@ final class SettingsPage extends LinearLayout {
                     if (!next.equals(AppCompatDelegate.getApplicationLocales())) {
                         AppCompatDelegate.setApplicationLocales(next);
                     }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void showTargetLangDialog(Context context, String prefKey, TextView valueView,
+                                      Runnable onSettingsChanged) {
+        String current = settings.getString(prefKey, "");
+        int checked = org.offlinecaptions.ai.SubtitleLanguages.indexOf(current);
+        String[] labels = org.offlinecaptions.ai.SubtitleLanguages.labels(context);
+        new MaterialAlertDialogBuilder(context)
+                .setTitle(R.string.translate_target_label)
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    dialog.dismiss();
+                    String code = org.offlinecaptions.ai.SubtitleLanguages.CODES[which];
+                    settings.edit().putString(prefKey, code).apply();
+                    valueView.setText(labels[which]);
+                    onSettingsChanged.run();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void showDisplayModeDialog(Context context, String prefKey, boolean isLive,
+                                       TextView valueView, Runnable onSettingsChanged) {
+        String[] values = isLive
+                ? org.offlinecaptions.ai.SubtitleLanguages.liveModeValues()
+                : org.offlinecaptions.ai.SubtitleLanguages.fileModeValues();
+        String[] labels = isLive
+                ? org.offlinecaptions.ai.SubtitleLanguages.liveModeLabels(context)
+                : org.offlinecaptions.ai.SubtitleLanguages.fileModeLabels(context);
+        String fallback = isLive
+                ? org.offlinecaptions.ai.SubtitleLanguages.MODE_SPLIT
+                : org.offlinecaptions.ai.SubtitleLanguages.MODE_BILINGUAL;
+        String current = settings.getString(prefKey, fallback);
+        int checked = org.offlinecaptions.ai.SubtitleLanguages.modeIndex(values, current);
+        new MaterialAlertDialogBuilder(context)
+                .setTitle(R.string.translate_mode_label)
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    dialog.dismiss();
+                    settings.edit().putString(prefKey, values[which]).apply();
+                    valueView.setText(labels[which]);
+                    onSettingsChanged.run();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();

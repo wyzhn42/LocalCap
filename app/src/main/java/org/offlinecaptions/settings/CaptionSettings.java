@@ -17,6 +17,12 @@ public final class CaptionSettings {
     public static final String AI_API_EXTRA_BODY = "ai_api_extra_body";
     public static final String AI_LIVE_CORRECTION = "ai_live_correction";
     public static final String AI_FILE_CORRECTION = "ai_file_correction";
+    public static final String AI_LIVE_TARGET_LANG = "ai_live_target_lang";
+    public static final String AI_LIVE_BILINGUAL = "ai_live_bilingual";
+    public static final String AI_LIVE_DISPLAY_MODE = "ai_live_display_mode";
+    public static final String AI_FILE_TARGET_LANG = "ai_file_target_lang";
+    public static final String AI_FILE_BILINGUAL = "ai_file_bilingual";
+    public static final String AI_FILE_DISPLAY_MODE = "ai_file_display_mode";
     public static final String LAST_UPDATE_CHECK_MS = "last_update_check_ms";
 
     public enum IntSetting {

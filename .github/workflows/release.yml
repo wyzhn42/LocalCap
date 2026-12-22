@@ -5,10 +5,13 @@ on:
   push:
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+a[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+b[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+rc[0-9]+'
   workflow_dispatch:
     inputs:
       release_tag:
-        description: Existing release tag (vMAJOR.MINOR.PATCH)
+        description: Existing release tag (vMAJOR.MINOR.PATCH or vMAJOR.MINOR.PATCHbN)
         required: true
         type: string
 
@@ -31,8 +34,8 @@ jobs:
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
-          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-            echo "Expected a release tag in vMAJOR.MINOR.PATCH format" >&2
+          if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(a[1-9][0-9]*|b[1-9][0-9]*|rc[1-9][0-9]*)?$ ]]; then
+            echo "Expected a release tag in vMAJOR.MINOR.PATCH or pre-release format (e.g. v1.1.0b1)" >&2
             exit 1
           fi
           if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]]; then
@@ -120,6 +123,11 @@ jobs:
           mapfile -t files < "$RUNNER_TEMP/tonsentence-assets.txt"
           args=()
           for file in "${files[@]}"; do args+=("./$file"); done
+          prerelease_args=()
+          if [[ "$RELEASE_TAG" =~ (a|b|rc)[1-9][0-9]*$ ]]; then
+            prerelease_args+=(--prerelease)
+          fi
           gh release create "$RELEASE_TAG" --verify-tag \
             --title "LocalCap $RELEASE_TAG" \
+            "${prerelease_args[@]}" \
             --notes-file "$RUNNER_TEMP/tonsentence-notes.md" "${args[@]}"
