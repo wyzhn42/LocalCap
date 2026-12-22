@@ -235,8 +235,20 @@ public final class MainActivity extends AppCompatActivity {
         screen.renderModels(models.library().options(), selected, canChangeModel, modelSheetMessage,
                 modelState.busy(), modelState.error());
         screen.renderCaption(message, action, canRunLive, fileState.active(), selected, modelFeedback);
-        screen.renderFiles(filePaths, inputName, outputName, fileState, canGenerateFiles(selected), running,
-                scanMessage, selected, modelFeedback);
+        boolean useJobPaths = fileState.active() || fileState.resumable();
+        String shownSource = useJobPaths && !fileState.sourceName().isEmpty() ? fileState.sourceName() : inputName;
+        String shownDestination = useJobPaths && !fileState.destinationName().isEmpty() ? fileState.destinationName() : outputName;
+        List<String> shownFiles = filePaths;
+        if (useJobPaths && shownFiles.isEmpty() && !fileState.results().isEmpty()) {
+            shownFiles = fileState.results().stream().map(FileSubtitleService.Result::name).collect(Collectors.toList());
+        }
+        ModelPack shownModel = selected;
+        if (useJobPaths && fileState.modelId() != null && !fileState.modelId().isEmpty()) {
+            ModelPack jobModel = models.library().available(fileState.modelId());
+            if (jobModel != null) shownModel = jobModel;
+        }
+        screen.renderFiles(shownFiles, shownSource, shownDestination, fileState, canGenerateFiles(selected), running,
+                scanMessage, shownModel, modelFeedback);
         renderRecognitionStatus();
     }
 
@@ -250,10 +262,10 @@ public final class MainActivity extends AppCompatActivity {
                 if (statusSampler != sampler) return;
                 String memory = Formatter.formatShortFileSize(this, sample.memoryBytes());
                 String value = Double.isNaN(sample.cpuShare())
-                        ? getString(R.string.usage_memory_value, memory)
-                        : getString(R.string.usage_memory_cpu_value, memory,
+                        ? getString(R.string.home_usage_memory_only, memory)
+                        : getString(R.string.home_usage_memory_cpu, memory,
                                 NumberFormat.getPercentInstance().format(sample.cpuShare()));
-                screen.renderResourceUsage(value);
+                screen.renderResourceUsage(value, sample.cpuShare());
                 renderRecognitionStatus();
             });
         }, 0, 3, TimeUnit.SECONDS);
@@ -270,7 +282,7 @@ public final class MainActivity extends AppCompatActivity {
             return;
         }
         if (active.stream().anyMatch(w -> SherpaSpeechRecognizer.CPU_TUNING_FALLBACK.equals(w.executionDevice()))) {
-            screen.renderAcceleration(getText(R.string.acceleration_state_off),
+            screen.renderAcceleration(getText(R.string.acceleration_state_cpu),
                     getText(R.string.acceleration_detail_nemotron_fallback));
             return;
         }
@@ -437,7 +449,7 @@ public final class MainActivity extends AppCompatActivity {
         ModelPack model = selectedModel();
         if (!canGenerateFiles(model)) return;
         if (FileSubtitleService.state().resumable()) FileSubtitleService.resume(this);
-        else FileSubtitleService.start(this, selectedFiles, inputFolder, outputFolder, model,
+        else FileSubtitleService.start(this, selectedFiles, inputFolder, inputName, outputFolder, outputName, model,
                 preferences.getBoolean(CaptionSettings.PAUSE_BASED_EXPORT, false));
     }
 
