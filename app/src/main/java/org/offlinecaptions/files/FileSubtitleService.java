@@ -66,15 +66,21 @@ public final class FileSubtitleService extends Service {
     }
     public record Result(String name, Step step, String output, int message) {}
     public record State(boolean active, boolean cancelling, boolean resumable, List<Result> results,
-                        int percent, long etaSeconds, int message) {
+                        int percent, long etaSeconds, int message,
+                        String sourceName, String destinationName, String modelId) {
+        State(boolean active, boolean cancelling, boolean resumable, List<Result> results,
+              int percent, long etaSeconds, int message) {
+            this(active, cancelling, resumable, results, percent, etaSeconds, message, "", "", "");
+        }
         State(boolean active, boolean cancelling, List<Result> results, int percent, int message) {
-            this(active, cancelling, false, results, percent, -1, message);
+            this(active, cancelling, false, results, percent, -1, message, "", "", "");
         }
     }
 
     private record Grant(Uri uri, int flags) {}
-    private record Request(List<Input> inputs, Uri directory, String modelId, List<Grant> grants,
-                           String id, List<Result> results, boolean persistent, boolean pauseBased) {}
+    private record Request(List<Input> inputs, Uri directory, String sourceName, String destinationName,
+                           String modelId, List<Grant> grants, String id, List<Result> results,
+                           boolean persistent, boolean pauseBased) {}
     private static final String JOURNAL = "file-export";
     private static final String ACTIVE = "active";
     private static boolean loaded;
@@ -137,17 +143,31 @@ public final class FileSubtitleService extends Service {
                 JSONObject permission = permissions.getJSONObject(i);
                 grants.add(new Grant(Uri.parse(permission.getString("uri")), permission.getInt("flags")));
             }
-            request = new Request(inputs, Uri.parse(json.getString("directory")), json.getString("model"),
+            Uri directory = Uri.parse(json.getString("directory"));
+            String modelId = json.getString("model");
+            String sourceName = json.optString("source_name", "");
+            String destinationName = json.optString("destination_name", "");
+            if (destinationName.isEmpty()) {
+                try {
+                    Uri root = android.provider.DocumentsContract.buildDocumentUriUsingTree(
+                            directory, android.provider.DocumentsContract.getTreeDocumentId(directory));
+                    destinationName = documentName(context, root, context.getString(R.string.file_folder_selected));
+                } catch (RuntimeException ignored) {
+                    destinationName = context.getString(R.string.file_folder_selected);
+                }
+            }
+            request = new Request(inputs, directory, sourceName, destinationName, modelId,
                     grants, id, results, true, json.optBoolean("pause_based", false));
-            update(new State(false, false, true, List.copyOf(results), -1, -1, R.string.file_resume_ready));
+            update(new State(false, false, true, List.copyOf(results), -1, -1, R.string.file_resume_ready,
+                    request.sourceName(), request.destinationName(), request.modelId()));
         } catch (IllegalArgumentException | JSONException error) {
             Log.w("TonSentenceFiles", "Invalid saved job", error);
             context.getSharedPreferences(JOURNAL, MODE_PRIVATE).edit().remove(ACTIVE).apply();
         }
     }
 
-    public static void start(Context context, List<Input> inputs, Uri inputFolder, Uri folder, ModelPack model,
-                             boolean pauseBased) {
+    public static void start(Context context, List<Input> inputs, Uri inputFolder, String sourceName,
+                             Uri folder, String destinationName, ModelPack model, boolean pauseBased) {
         restore(context);
         if (state.active() || request != null) return;
         List<Grant> grants = new ArrayList<>();
@@ -162,8 +182,10 @@ public final class FileSubtitleService extends Service {
         persistent &= holdGrant(resolver, folder, read | Intent.FLAG_GRANT_WRITE_URI_PERMISSION, grants);
         List<Result> pending = new ArrayList<>();
         for (Input input : inputs) pending.add(new Result(input.displayPath(), Step.WAITING, "", 0));
-        request = new Request(List.copyOf(inputs), folder, model.id(), grants, UUID.randomUUID().toString(),
-                pending, persistent, pauseBased);
+        String safeSource = sourceName == null ? "" : sourceName;
+        String safeDestination = destinationName == null ? "" : destinationName;
+        request = new Request(List.copyOf(inputs), folder, safeSource, safeDestination, model.id(), grants,
+                UUID.randomUUID().toString(), pending, persistent, pauseBased);
         if (persistent && !save(context, request)) {
             releaseGrants(resolver, request);
             request = null;
@@ -188,7 +210,8 @@ public final class FileSubtitleService extends Service {
     private static void launch(Context context) {
         Request job = request;
         List<Result> pending = List.copyOf(job.results());
-        update(new State(true, false, pending, -1, R.string.status_preparing));
+        update(new State(true, false, false, pending, -1, -1, R.string.status_preparing,
+                job.sourceName(), job.destinationName(), job.modelId()));
         try {
             context.startForegroundService(new Intent(context, FileSubtitleService.class));
         } catch (RuntimeException error) {
@@ -197,7 +220,9 @@ public final class FileSubtitleService extends Service {
                 cleanup(context, job);
                 request = null;
             }
-            update(new State(false, false, job.persistent(), pending, -1, -1, R.string.file_start_failed));
+            update(new State(false, false, job.persistent(), pending, -1, -1, R.string.file_start_failed,
+                    job.persistent() ? job.sourceName() : "", job.persistent() ? job.destinationName() : "",
+                    job.persistent() ? job.modelId() : ""));
         }
     }
 
@@ -205,6 +230,7 @@ public final class FileSubtitleService extends Service {
         if (!job.persistent()) return true;
         try {
             JSONObject json = new JSONObject().put("id", job.id()).put("directory", job.directory().toString())
+                    .put("source_name", job.sourceName()).put("destination_name", job.destinationName())
                     .put("model", job.modelId()).put("pause_based", job.pauseBased());
             JSONArray items = new JSONArray();
             synchronized (job.results()) {
@@ -461,7 +487,8 @@ public final class FileSubtitleService extends Service {
         main.post(() -> {
             if (request != job) return;
             update(new State(true, state.cancelling(), false, results(job), state.percent(), state.etaSeconds(),
-                    state.cancelling() ? (job.persistent() ? R.string.file_pausing : R.string.file_cancelling) : 0));
+                    state.cancelling() ? (job.persistent() ? R.string.file_pausing : R.string.file_cancelling) : 0,
+                    job.sourceName(), job.destinationName(), job.modelId()));
         });
     }
 
@@ -473,7 +500,8 @@ public final class FileSubtitleService extends Service {
         main.post(() -> {
             if (request != job || state.cancelling()) return;
             BatchProgress.Estimate info = progress.at(SystemClock.elapsedRealtime());
-            update(new State(true, false, false, results(job), info.percent(), info.remainingSeconds(), 0));
+            update(new State(true, false, false, results(job), info.percent(), info.remainingSeconds(), 0,
+                    job.sourceName(), job.destinationName(), job.modelId()));
             getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, notification());
         });
     }
@@ -492,6 +520,9 @@ public final class FileSubtitleService extends Service {
             }
         }
         List<Result> finished = results(job);
+        String source = job.sourceName();
+        String destination = job.destinationName();
+        String modelId = job.modelId();
         if (paused) save(this, job);
         else {
             cleanup(this, job);
@@ -500,7 +531,8 @@ public final class FileSubtitleService extends Service {
         worker = null;
         update(new State(false, false, paused, finished, -1, -1,
                 paused && message == 0 ? R.string.file_resume_ready
-                        : interrupted && !paused ? R.string.file_cancelled : message));
+                        : interrupted && !paused ? R.string.file_cancelled : message,
+                source, destination, modelId));
         releaseWakeLock();
         stopForeground(STOP_FOREGROUND_REMOVE);
         stopSelf();
@@ -509,7 +541,12 @@ public final class FileSubtitleService extends Service {
     private void cancelWorker() {
         if (worker != null && state.active() && !stopping) {
             stopping = true;
-            update(new State(true, true, state.results(), -1, supportsResume() ? R.string.file_pausing : R.string.file_cancelling));
+            Request job = request;
+            update(new State(true, true, false, state.results(), state.percent(), -1,
+                    supportsResume() ? R.string.file_pausing : R.string.file_cancelling,
+                    job != null ? job.sourceName() : state.sourceName(),
+                    job != null ? job.destinationName() : state.destinationName(),
+                    job != null ? job.modelId() : state.modelId()));
             worker.interrupt();
         }
     }
