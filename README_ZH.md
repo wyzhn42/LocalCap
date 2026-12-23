@@ -2,7 +2,7 @@
 
 # LocalCap
 
-**Android 离线实时字幕与 SRT 字幕生成**
+**Android 设备的离线实时字幕与字幕生成应用。**
 
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/wyzhn42/LocalCap?include_prereleases&color=6750A4)](https://github.com/wyzhn42/LocalCap/releases)
@@ -42,7 +42,7 @@ LocalCap 是一个通过 Vibe Coding 进行开发和维护的 Android 端离线�
 | Nemotron | 英语实时识别 |
 | Zipformer + Whisper | 英语识别（Whisper 句尾校正） |
 | Qwen3 ASR | [多语言](docs/multilingual-asr.md)识别 |
-| Qwen3 0.6B | 离线字幕校正 |
+| Qwen3 0.6B | 离线字幕校正与翻译 |
 
 要向应用添加你自己的模型，请参考[插件开发文档](docs/plugin-development.md)。
 

@@ -4,7 +4,7 @@
 
 **An Offline Captions & Subtitles App for Android Devices.**
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/wyzhn42/LocalCap?include_prereleases&color=6750A4)](https://github.com/wyzhn42/LocalCap/releases)
 [![Android](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)](https://github.com/wyzhn42/LocalCap/releases)
 
@@ -18,8 +18,8 @@
 
 LocalCap is an offline Android app for real-time live captions and video subtitle generation, developed and maintained through Vibe Coding. All audio and video recognition runs locally on your device.
 
-- **Live Captions**: Generates real-time subtitles for audio and video playing on your device and displays them in a floating overlay, with optional LLM proofreading and translation (translation only, merged bilingual, or dual pane). (On start, Android requests screen-sharing permission so the app can capture playback audio.)
-- **Transcribe files**: Select audio/video files or folders to transcribe speech locally and export SRT subtitle files in one tap, with optional LLM proofreading and translation (translation only or merged bilingual).
+- **Live Captions**: Generates real-time subtitles for audio and video playing on your device and displays them in a floating overlay, with optional online or local LLM proofreading and translation (translation only, merged bilingual, or dual pane). (On start, Android requests screen-sharing permission so the app can capture playback audio.)
+- **Transcribe files**: Select audio/video files or folders to transcribe speech locally and export SRT subtitle files in one tap, with optional online or local LLM proofreading and translation (translation only or merged bilingual).
 
 ## Download
 
@@ -42,7 +42,7 @@ Download model plugin ZIP files from the Releases page, then tap **Import ZIP** 
 | Nemotron | English real-time recognition |
 | Zipformer + Whisper | English recognition with Whisper refinement |
 | Qwen3 ASR | [Multilingual](docs/multilingual-asr.md) recognition |
-| Qwen3 0.6B | Offline subtitle correction |
+| Qwen3 0.6B | Offline subtitle correction and translation |
 
 To add your own model to the app, see the [Plugin Development Guide](docs/plugin-development.md).
 
