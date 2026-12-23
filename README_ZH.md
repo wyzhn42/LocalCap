@@ -2,7 +2,7 @@
 
 # LocalCap
 
-**Android 设备的离线实时字幕与字幕生成应用。**
+**面向 Android 设备的离线实时字幕与视频字幕识别应用。**
 
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/wyzhn42/LocalCap?include_prereleases&color=6750A4)](https://github.com/wyzhn42/LocalCap/releases)
