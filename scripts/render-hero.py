@@ -14,16 +14,17 @@ STRINGS = {
         "tab_plugins": "Plugins",
         "tab_settings": "Settings",
         "heading": "Live captions",
-        "status_off": "Captions off",
-        "start": "Start live captions",
+        "status_running": "Listening",
+        "action": "Stop live captions",
         "current_model": "Current model",
         "model_value": "Nemotron",
         "overlay": "Live caption settings",
         "overlay_value": "Style &amp; lines",
         "resources": "App resource usage",
-        "resources_value": "No data",
+        "mem_badge": "420 MiB",
+        "cpu_badge": "CPU 18%",
         "acceleration": "Hardware acceleration",
-        "acceleration_value": "Not applicable",
+        "acceleration_value": "NNAPI + CPU",
     },
     "zh": {
         "title": "LocalCap",
@@ -33,16 +34,17 @@ STRINGS = {
         "tab_plugins": "插件",
         "tab_settings": "设置",
         "heading": "实时字幕",
-        "status_off": "字幕已关闭",
-        "start": "开始实时字幕",
+        "status_running": "正在识别",
+        "action": "停止实时字幕",
         "current_model": "当前模型",
         "model_value": "Nemotron",
         "overlay": "实时字幕设置",
         "overlay_value": "外观与行高",
         "resources": "应用占用",
-        "resources_value": "暂无数据",
+        "mem_badge": "420 MiB",
+        "cpu_badge": "CPU 18%",
         "acceleration": "硬件加速",
-        "acceleration_value": "不适用",
+        "acceleration_value": "NNAPI + CPU",
     },
 }
 
@@ -188,16 +190,28 @@ HTML_TEMPLATE = """<!doctype html>
     width: 40px;
     height: 40px;
     border-radius: 20px;
-    background: #E6E0E9;
+    background: #EADDFF;
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
   }}
   .status-text {{
+    flex: 1;
     font-size: 19px;
-    font-weight: 500;
+    font-weight: 600;
     color: #1D1B20;
+  }}
+  .waveform {{
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 26px;
+  }}
+  .wave-bar {{
+    width: 4px;
+    border-radius: 2px;
+    background: #6750A4;
   }}
   .primary-btn {{
     height: 58px;
@@ -228,6 +242,10 @@ HTML_TEMPLATE = """<!doctype html>
     color: #49454F;
     font-weight: 500;
   }}
+  .nav-value.primary {{
+    color: #6750A4;
+    font-weight: 600;
+  }}
   .divider {{
     height: 1px;
     background: #CAC4D0;
@@ -243,15 +261,27 @@ HTML_TEMPLATE = """<!doctype html>
   .usage-top {{
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 12px;
+  }}
+  .usage-label {{
+    flex: 1;
+    font-size: 18px;
+    color: #1D1B20;
+    font-weight: 400;
+    margin-left: 4px;
   }}
   .metric-pill {{
     background: #E6E0E9;
     color: #49454F;
-    font-size: 14px;
+    font-size: 13px;
     font-weight: 600;
-    padding: 5px 12px;
+    padding: 5px 11px;
     border-radius: 12px;
+    font-variant-numeric: tabular-nums;
+  }}
+  .metric-pill.primary {{
+    background: #EADDFF;
+    color: #21005D;
   }}
   .cpu-track {{
     margin-left: 40px;
@@ -259,6 +289,12 @@ HTML_TEMPLATE = """<!doctype html>
     border-radius: 3px;
     background: #E6E0E9;
     overflow: hidden;
+  }}
+  .cpu-fill {{
+    width: 18%;
+    height: 100%;
+    border-radius: 3px;
+    background: #6750A4;
   }}
   svg {{ display: block; flex-shrink: 0; }}
 </style>
@@ -270,7 +306,7 @@ HTML_TEMPLATE = """<!doctype html>
   <div class="tablet">
     <div class="topbar">
       <div class="app-icon">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="#FFFFFF"><path d="M4 6h16v12H4z" fill="none"/><path d="M19 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm-8 7H9.5v-.5h-2v3h2V13H11v1a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1zm7 0h-1.5v-.5h-2v3h2V13H18v1a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1z"/></svg>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="#FFFFFF"><path d="M19 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm-8 7H9.5v-.5h-2v3h2V13H11v1a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1zm7 0h-1.5v-.5h-2v3h2V13H18v1a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1z"/></svg>
       </div>
       <div class="app-name">{title}</div>
     </div>
@@ -307,18 +343,25 @@ HTML_TEMPLATE = """<!doctype html>
         <div class="content">
           <div class="page-heading">{heading}</div>
 
-          <!-- Card 1: Status + Primary action -->
+          <!-- Card 1: Active status + waveform + Stop button -->
           <div class="group-card">
             <div class="status-body">
               <div class="status-row">
                 <div class="status-icon-wrap">
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="#49454F"><path d="M19 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm-8 7H9.5v-.5h-2v3h2V13H11v1a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1zm7 0h-1.5v-.5h-2v3h2V13H18v1a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1z"/></svg>
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="#6750A4"><path d="M19 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm-8 7H9.5v-.5h-2v3h2V13H11v1a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1zm7 0h-1.5v-.5h-2v3h2V13H18v1a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1z"/></svg>
                 </div>
-                <div class="status-text">{status_off}</div>
+                <div class="status-text">{status_running}</div>
+                <div class="waveform">
+                  <div class="wave-bar" style="height: 10px;"></div>
+                  <div class="wave-bar" style="height: 22px;"></div>
+                  <div class="wave-bar" style="height: 15px;"></div>
+                  <div class="wave-bar" style="height: 25px;"></div>
+                  <div class="wave-bar" style="height: 12px;"></div>
+                </div>
               </div>
               <div class="primary-btn">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="#FFFFFF"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm-2 14.5v-9l6 4.5-6 4.5z"/></svg>
-                <span>{start}</span>
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="#FFFFFF"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm3 13H9V9h6v6z"/></svg>
+                <span>{action}</span>
               </div>
             </div>
           </div>
@@ -345,16 +388,17 @@ HTML_TEMPLATE = """<!doctype html>
             <div class="usage-row">
               <div class="usage-top">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="#49454F"><path d="M15 9H9v6h6V9zm-2 4h-2v-2h2v2zm8-2V9h-2V7c0-1.1-.9-2-2-2h-2V3h-2v2h-2V3H9v2H7c-1.1 0-2 .9-2 2v2H3v2h2v2H3v2h2v2c0 1.1.9 2 2 2h2v2h2v-2h2v2h2v-2h2c1.1 0 2-.9 2-2v-2h2v-2h-2v-2h2zm-4 6H7V7h10v10z"/></svg>
-                <div class="nav-label">{resources}</div>
-                <div class="metric-pill">{resources_value}</div>
+                <div class="usage-label">{resources}</div>
+                <div class="metric-pill">{mem_badge}</div>
+                <div class="metric-pill primary">{cpu_badge}</div>
               </div>
-              <div class="cpu-track"></div>
+              <div class="cpu-track"><div class="cpu-fill"></div></div>
             </div>
             <div class="divider"></div>
             <div class="nav-row">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="#49454F"><path d="M7 2v11h3v9l7-12h-4l4-8z"/></svg>
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="#6750A4"><path d="M7 2v11h3v9l7-12h-4l4-8z"/></svg>
               <div class="nav-label">{acceleration}</div>
-              <div class="nav-value">{acceleration_value}</div>
+              <div class="nav-value primary">{acceleration_value}</div>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="#49454F"><path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
             </div>
           </div>
