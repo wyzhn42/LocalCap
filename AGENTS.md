@@ -31,6 +31,9 @@
 - 更新 `gradle.properties` 的版本名和递增版本码，验证目标提交。**用户未明确要求发版或修改版本时，禁止擅自修改 `gradle.properties` 中的版本号。**推送与版本名一致的 `vX.Y.Z` 标签，由 Actions 构建三个 APK 和模型目录中的独立插件 ZIP。APK 签名、所有资产通过校验后，仅上传 APK 与 ZIP；下载表格和 SHA-256 写入 Release 正文。普通分支可用于接续开发。发版后核对资产、链接、SHA-256 和原签名证书。
 - 写更新日志（`docs/release-notes/vX.Y.Z.md`）时，仅使用英文条目，且每行必须以 `- ` 开头（不加标题或空行，以兼容 `release-assets.py` 校验）。每条严格使用 `- Add/Fix/Improve <short phrase>`（不写实现细节）或 `- Improve Other minor issues`，不重要的内容不要列出来。例如：
   `- Add New app name and package ID` / `- Improve Plugin page layout` / `- Improve Other minor issues`。
+  - **pre-release** 的更新日志相对于上一个 `pre-release`（或最近的正式版）编写。
+  - **正式 release** 的更新日志必须相对于上一个**正式 release**（非 `prerelease`）汇总编写。
+  - **发布正式 release 时**，在确认新 release 发布且资产校验通过后，删除之前的所有 `pre-release` Release 记录、对应的 Git tag 以及 `docs/release-notes/` 中对应的 pre-release 日志文件（并同步确认 `README.md` / `README_ZH.md` badge 已移除 `?include_prereleases`）。
 - 界面排版与控件层级遵循 [UI 设计规范](docs/ui-design-spec.md)（Material 3 分组卡片、`15sp` 主标签 + `13sp` 次级说明双层字阶、设置页直接展开不折叠）。
 - 签名材料使用现有仓库 Actions Secrets。保持私钥和密码在仓库以外。打包脚本、体积限制和重跑步骤见 [发版说明](docs/github-release.md)。
 - 所有 commit message 与 PR 标题/正文均使用英文。

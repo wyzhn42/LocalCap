@@ -41,7 +41,7 @@ gh repo clone wyzhn42/LocalCap
 cd LocalCap
 ```
 
-1. 在 `docs/release-notes/vX.Y.Z.md` 写本版的更新条目，每行一条 `- ` 列表，不加标题或空行。发布正文固定为「更新日志 → 下载表格 → SHA-256」，无需手动拼接下载链接。确认版本、更新条目、测试及工作流已经提交，并把提交推到当前仓库。
+1. 在 `docs/release-notes/vX.Y.Z.md` 写本版的更新条目，每行一条 `- ` 列表，不加标题或空行（`pre-release` 相对于上一个 `pre-release` 或最近的正式版写，正式 `release` 相对于上一个正式 `release` 汇总写）。发布正文固定为「更新日志 → 下载表格 → SHA-256」，无需手动拼接下载链接。确认版本、更新条目、测试及工作流已经提交，并把提交推到当前仓库。
 2. 从发版提交读取 `appVersionName`，确认相应标签尚未使用，再创建并推送。
 
    ```sh
@@ -50,7 +50,7 @@ cd LocalCap
    git push origin "refs/tags/v$release_version"
    ```
 
-3. 到 Actions 查看构建，到 Releases 核对 Lite、Standard、Large APK、插件 ZIP 及发布正文里的下载表格和 SHA-256 校验值。失败时先确认该标签是否已经有 Release 或草稿，检查日志后再重跑。工作流的创建操作会拒绝覆盖已有 Release。插件 ZIP 的清单取自模型目录；新增插件必须先登记到应用的同一目录，并随包含该目录的 APK 一起发布。插件页会显示该条目（包括未安装状态），发布流程会自动生成 ZIP 和下载行。也可在目录条目中提供 `releaseDescription` 说明用途。
+3. 到 Actions 查看构建，到 Releases 核对 Lite、Standard、Large APK、插件 ZIP 及发布正文里的下载表格和 SHA-256 校验值。失败时先确认该标签是否已经有 Release 或草稿，检查日志后再重跑。工作流的创建操作会拒绝覆盖已有 Release。发布正式 `release` 并核对通过后，删除之前的所有 `pre-release` Release 记录、对应 Git tag 以及 `docs/release-notes/` 下的对应日志。插件 ZIP 的清单取自模型目录；新增插件必须先登记到应用的同一目录，并随包含该目录的 APK 一起发布。插件页会显示该条目（包括未安装状态），发布流程会自动生成 ZIP 和下载行。也可在目录条目中提供 `releaseDescription` 说明用途。
 
 如果已有标签的发布失败，而修复只涉及工作流调用方式，先把工作流修复推到默认分支，再从该分支启动同一个 Actions 工作流。它会检出原标签并自动测试、签名和发布。
 
