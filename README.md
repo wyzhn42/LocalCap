@@ -54,4 +54,4 @@ If you would like to optimize features or contribute further development, contri
 
 ## License
 
-This project's source code is licensed under the [MIT License](LICENSE). Pre-bundled and optional speech recognition model plugins and third-party inference libraries remain under their respective licenses; see [`docs/model-licenses/`](docs/model-licenses/) and [`speech-recognition/src/main/assets/`](speech-recognition/src/main/assets/).
+This project's original source code is licensed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) (MIT terms for everyone except Anthropic, PBC and its Affiliates). Pre-bundled and optional speech recognition model plugins and third-party inference libraries remain under their respective licenses; see [`docs/model-licenses/`](docs/model-licenses/) and [`speech-recognition/src/main/assets/`](speech-recognition/src/main/assets/).
