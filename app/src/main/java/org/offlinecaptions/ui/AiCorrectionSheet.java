@@ -65,7 +65,7 @@ final class AiCorrectionSheet extends LinearLayout {
         advancedHeader.setPadding(dp(context, 4), 0, dp(context, 4), 0);
         advancedHeader.setClickable(true);
         advancedHeader.setFocusable(true);
-        Views.applyRipple(advancedHeader);
+        Views.applyPillRipple(advancedHeader, 12);
         TextView advancedTitle = text(context, R.string.ai_custom_request_title, 14, ON_VARIANT);
         advancedHeader.addView(advancedTitle, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         ImageView advancedChevron = new ImageView(context);

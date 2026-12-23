@@ -388,9 +388,10 @@ final class PluginsPage extends LinearLayout {
         header.setOrientation(HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setMinimumHeight(dp(context, 48));
+        header.setPadding(dp(context, 8), 0, dp(context, 8), 0);
         header.setClickable(true);
         header.setFocusable(true);
-        Views.applyRipple(header);
+        Views.applyPillRipple(header, 12);
         TextView title = text(context, "whisper".equals(engine)
                 ? R.string.plugin_inference_options_nnapi
                 : R.string.plugin_inference_options, 14, ON_SURFACE);

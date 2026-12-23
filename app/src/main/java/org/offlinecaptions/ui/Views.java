@@ -65,6 +65,24 @@ public final class Views {
         }
     }
 
+    /** Applies a corner-masked Material 3 ripple matching a 20dp rounded card edge. */
+    static void applyCardRowRipple(View view, int topRadiusDp, int bottomRadiusDp) {
+        if (view == null) return;
+        Context context = view.getContext();
+        int highlight = color(context, androidx.appcompat.R.attr.colorControlHighlight);
+        float tr = dp(context, topRadiusDp);
+        float br = dp(context, bottomRadiusDp);
+        GradientDrawable mask = new GradientDrawable();
+        mask.setColor(Color.WHITE);
+        mask.setCornerRadii(new float[] { tr, tr, tr, tr, br, br, br, br });
+        view.setBackground(new RippleDrawable(ColorStateList.valueOf(highlight), null, mask));
+    }
+
+    /** Applies a soft rounded pill ripple for standalone inner headers/rows. */
+    static void applyPillRipple(View view, int radiusDp) {
+        applyCardRowRipple(view, radiusDp, radiusDp);
+    }
+
     /** Applies a rounded tonal background with Material 3 ripple feedback (for chips/pills). */
     static void applyRoundedRipple(View view, int bgColor, int radiusDp) {
         if (view == null) return;

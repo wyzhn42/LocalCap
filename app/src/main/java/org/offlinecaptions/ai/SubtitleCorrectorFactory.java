@@ -24,7 +24,7 @@ public final class SubtitleCorrectorFactory {
         String mode = resolveDisplayMode(prefs, false);
         boolean bilingual = !SubtitleLanguages.MODE_TARGET.equals(mode);
         SubtitleCorrector.Options options = new SubtitleCorrector.Options(
-                prefs.getBoolean(CaptionSettings.AI_FILE_CORRECTION, false),
+                isFileCorrectionEnabled(prefs),
                 target,
                 bilingual);
         if (!options.active()) {
@@ -47,6 +47,22 @@ public final class SubtitleCorrectorFactory {
             return null;
         }
         return openConfigured(context, prefs, new ModelLibrary(context.getApplicationContext()), options);
+    }
+
+    public static boolean isFileCorrectionEnabled(SharedPreferences prefs) {
+        return prefs.getBoolean(CaptionSettings.AI_FILE_CORRECTION, CaptionSettings.DEFAULT_AI_FILE_CORRECTION);
+    }
+
+    public static boolean isFileLlmConfigured(Context context, SharedPreferences prefs) {
+        return isFileLlmConfigured(new ModelLibrary(context.getApplicationContext()), prefs);
+    }
+
+    public static boolean isFileLlmConfigured(ModelLibrary library, SharedPreferences prefs) {
+        if ("local".equals(prefs.getString(CaptionSettings.AI_CORRECTION_MODE, "online"))) {
+            return library.available(LocalLlmCorrector.QWEN3_LLM_ID) != null;
+        }
+        String url = prefs.getString(CaptionSettings.AI_API_BASE_URL, "");
+        return url != null && !url.isBlank();
     }
 
     public static boolean isLiveTranslateEnabled(SharedPreferences prefs) {

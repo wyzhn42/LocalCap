@@ -117,7 +117,8 @@ public final class MainActivity extends AppCompatActivity {
                 () -> openReleasePage(PROJECT_PAGE + "/releases"), () -> checkForUpdates(true),
                 () -> openReleasePage(PROJECT_PAGE), () -> openReleasePage(PROJECT_PAGE + "/issues"),
                 this::chooseModel, this::downloadPlugin, new MainScreen.FileActions(this::pickFiles, this::pickInputFolder,
-                        this::pickOutputFolder, this::generateFiles, () -> FileSubtitleService.cancel(this), this::stopCaptions,
+                        this::pickSubtitleFiles, this::pickOutputFolder, this::generateFiles,
+                        () -> FileSubtitleService.cancel(this), this::stopCaptions,
                         () -> FileSubtitleService.discard(this)),
                 BuildConfig.VERSION_NAME, edition(), HardwareAcceleration.supported(),
                 HardwareAcceleration.enabled(this), enabled -> {
@@ -311,9 +312,22 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private boolean canGenerateFiles(ModelPack model) {
-        return !models.state().busy() && !CaptionService.isRunning() && !FileSubtitleService.state().active()
-                && (FileSubtitleService.state().resumable()
-                || (model != null && inputScan == null && !selectedFiles.isEmpty() && outputFolder != null));
+        if (models.state().busy() || CaptionService.isRunning() || FileSubtitleService.state().active()) {
+            return false;
+        }
+        if (FileSubtitleService.state().resumable()) {
+            return true;
+        }
+        if (inputScan != null || selectedFiles.isEmpty() || outputFolder == null) {
+            return false;
+        }
+        if (FileSubtitleService.allSubtitles(selectedFiles)) {
+            boolean active = org.offlinecaptions.ai.SubtitleCorrectorFactory.isFileTranslateEnabled(preferences)
+                    || org.offlinecaptions.ai.SubtitleCorrectorFactory.isFileCorrectionEnabled(preferences);
+            return active && org.offlinecaptions.ai.SubtitleCorrectorFactory.isFileLlmConfigured(
+                    models.library(), preferences);
+        }
+        return model != null;
     }
 
     private ModelPack selectedModel() {
@@ -388,6 +402,15 @@ public final class MainActivity extends AppCompatActivity {
         openFilePicker(picker, REQUEST_FILES);
     }
 
+    private void pickSubtitleFiles() {
+        Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                .putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/x-subrip", "text/plain", "text/*"})
+                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        openFilePicker(picker, REQUEST_FILES);
+    }
+
     private void pickOutputFolder() {
         Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
@@ -424,8 +447,9 @@ public final class MainActivity extends AppCompatActivity {
         ModelPack model = selectedModel();
         if (!canGenerateFiles(model)) return;
         if (FileSubtitleService.state().resumable()) FileSubtitleService.resume(this);
-        else FileSubtitleService.start(this, selectedFiles, inputFolder, inputName, outputFolder, outputName, model,
-                preferences.getBoolean(CaptionSettings.PAUSE_BASED_EXPORT, false));
+        else FileSubtitleService.start(this, selectedFiles, inputFolder, inputName, outputFolder, outputName,
+                FileSubtitleService.allSubtitles(selectedFiles) ? null : model,
+                preferences.getBoolean(CaptionSettings.PAUSE_BASED_EXPORT, CaptionSettings.DEFAULT_PAUSE_BASED_EXPORT));
     }
 
     private void receiveFiles(Intent data) {

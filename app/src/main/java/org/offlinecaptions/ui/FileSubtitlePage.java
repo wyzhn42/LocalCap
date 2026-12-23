@@ -62,6 +62,7 @@ final class FileSubtitlePage extends LinearLayout {
     private final TextView sourceValue;
     private final LinearLayout folderRow;
     private final TextView folderValue;
+    private final View modelDivider;
     private final LinearLayout modelRow;
     private final TextView modelValueView;
     private final StatusCard options;
@@ -212,18 +213,22 @@ final class FileSubtitlePage extends LinearLayout {
         sourceValue = label(13, colorOnSurfaceVariant());
         sourceRow = configRow(R.drawable.ic_tab_files, R.string.file_source, sourceValue, this::showSourcePicker);
         sourceRow.setId(R.id.file_input_folder);
+        Views.applyCardRowRipple(sourceRow, 20, 0);
         configBody.addView(sourceRow, matchWrap());
         configBody.addView(divider(16));
 
         folderValue = label(13, colorOnSurfaceVariant());
         folderRow = configRow(R.drawable.ic_action_folder, R.string.file_folder, folderValue, actions.pickOutputFolder());
         folderRow.setId(R.id.file_destination);
+        Views.applyCardRowRipple(folderRow, 0, 0);
         configBody.addView(folderRow, matchWrap());
-        configBody.addView(divider(16));
+        modelDivider = divider(16);
+        configBody.addView(modelDivider);
 
         modelValueView = label(13, colorOnSurfaceVariant());
         modelRow = configRow(R.drawable.ic_tab_plugins, R.string.current_model, modelValueView, onModel);
         modelRow.setId(R.id.file_model);
+        Views.applyCardRowRipple(modelRow, 0, 20);
         configBody.addView(modelRow, matchWrap());
 
         configCard.addView(configBody);
@@ -290,7 +295,7 @@ final class FileSubtitlePage extends LinearLayout {
         selectionMore.setPadding(dp(context, 16), dp(context, 10), dp(context, 16), dp(context, 10));
         selectionMore.setClickable(true);
         selectionMore.setFocusable(true);
-        Views.applyRipple(selectionMore);
+        Views.applyCardRowRipple(selectionMore, 0, 20);
         selectionMore.setOnClickListener(view -> showSelection());
         LinearLayout selWrap = new LinearLayout(context);
         selWrap.setOrientation(VERTICAL);
@@ -315,7 +320,7 @@ final class FileSubtitlePage extends LinearLayout {
         resultsMore.setPadding(dp(context, 16), dp(context, 10), dp(context, 16), dp(context, 10));
         resultsMore.setClickable(true);
         resultsMore.setFocusable(true);
-        Views.applyRipple(resultsMore);
+        Views.applyCardRowRipple(resultsMore, 0, 20);
         resultsMore.setOnClickListener(view -> showAllResults());
         LinearLayout resWrap = new LinearLayout(context);
         resWrap.setOrientation(VERTICAL);
@@ -359,10 +364,12 @@ final class FileSubtitlePage extends LinearLayout {
         new MaterialAlertDialogBuilder(context).setTitle(R.string.file_source)
                 .setItems(new CharSequence[] {
                         context.getText(R.string.file_pick),
-                        context.getText(R.string.file_input_folder)
+                        context.getText(R.string.file_input_folder),
+                        context.getText(R.string.file_pick_srt)
                 }, (dialog, which) -> {
                     if (which == 0) actions.pickFiles().run();
-                    else actions.pickInputFolder().run();
+                    else if (which == 1) actions.pickInputFolder().run();
+                    else actions.pickSubtitles().run();
                 }).show();
     }
 
@@ -571,6 +578,12 @@ final class FileSubtitlePage extends LinearLayout {
         sourceValue.setText(sourceDisplay);
         folderValue.setText(destDisplay);
         modelValueView.setText(modelValue);
+        boolean srtOnly = !active && !resumable && !files.isEmpty()
+                && files.stream().allMatch(FileSubtitleService::isSubtitleFile);
+        modelDivider.setVisibility(srtOnly ? View.GONE : View.VISIBLE);
+        modelRow.setVisibility(srtOnly ? View.GONE : View.VISIBLE);
+        Views.applyCardRowRipple(folderRow, 0, srtOnly ? 20 : 0);
+
         boolean editable = !active && !resumable;
         sourceRow.setEnabled(editable);
         folderRow.setEnabled(editable);
@@ -613,8 +626,14 @@ final class FileSubtitlePage extends LinearLayout {
                 || (resumable && batch.message() == R.string.file_resume_ready)
                 || (active && batch.cancelling() && (batch.message() == R.string.file_pausing
                 || batch.message() == R.string.file_cancelling));
-        message.setVisibility(hideRedundantMessage ? View.GONE : View.VISIBLE);
-        if (!hideRedundantMessage) message.setText(batch.message());
+        boolean showSrtHint = srtOnly && !canGenerate && !destination.isEmpty() && !liveRunning;
+        if (showSrtHint) {
+            message.setVisibility(View.VISIBLE);
+            message.setText(R.string.file_srt_needs_llm);
+        } else {
+            message.setVisibility(hideRedundantMessage ? View.GONE : View.VISIBLE);
+            if (!hideRedundantMessage) message.setText(batch.message());
+        }
 
         liveNotice.setVisibility(liveRunning && !active ? View.VISIBLE : View.GONE);
         stopLive.setVisibility(liveNotice.getVisibility());
@@ -663,7 +682,8 @@ final class FileSubtitlePage extends LinearLayout {
         // 8. Sticky footer buttons
         generate.setVisibility(active ? View.GONE : View.VISIBLE);
         generate.setEnabled(canGenerate);
-        generate.setText(resumable ? R.string.file_resume : R.string.file_generate);
+        generate.setText(resumable ? R.string.file_resume
+                : srtOnly ? R.string.file_translate_action : R.string.file_generate);
 
         cancel.setVisibility(active ? View.VISIBLE : View.GONE);
         cancel.setText(batch.cancelling() ? R.string.file_pausing
@@ -887,7 +907,6 @@ final class FileSubtitlePage extends LinearLayout {
         row.setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12));
         row.setClickable(true);
         row.setFocusable(true);
-        Views.applyRipple(row);
         row.setOnClickListener(view -> onClick.run());
 
         ImageView icon = new ImageView(context);
@@ -959,7 +978,7 @@ final class FileSubtitlePage extends LinearLayout {
         header.setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12));
         header.setFocusable(true);
         header.setClickable(true);
-        Views.applyRipple(header);
+        Views.applyCardRowRipple(header, 20, 20);
         header.setContentDescription(context.getString(R.string.file_faq_show));
 
         TextView title = label(15, colorOnSurface());
@@ -978,6 +997,7 @@ final class FileSubtitlePage extends LinearLayout {
             UiMotion.beginExpand(container);
             boolean expanding = answers.getVisibility() != View.VISIBLE;
             answers.setVisibility(expanding ? View.VISIBLE : View.GONE);
+            Views.applyCardRowRipple(header, 20, expanding ? 0 : 20);
             chevron.animate().rotation(expanding ? 270f : 90f).setDuration(180).start();
             header.setContentDescription(context.getString(
                     expanding ? R.string.file_faq_hide : R.string.file_faq_show));
@@ -1020,10 +1040,10 @@ final class FileSubtitlePage extends LinearLayout {
         row.setOrientation(HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(context, 48));
-        row.setPadding(0, dp(context, 8), 0, dp(context, 8));
+        row.setPadding(dp(context, 6), dp(context, 8), dp(context, 6), dp(context, 8));
         row.setClickable(true);
         row.setFocusable(true);
-        Views.applyRipple(row);
+        Views.applyPillRipple(row, 10);
 
         TextView key = label(13, colorOnSurfaceVariant());
         key.setText(keyRes);
@@ -1150,16 +1170,25 @@ final class FileSubtitlePage extends LinearLayout {
         addView(view, params);
     }
 
-    /** Minimal Material 3 segmented progress bar showing each file's status in a single horizontal track. */
+    /** Material 3 segmented progress bar with smooth traveling shimmer while processing. */
     private static final class SegmentedProgressBar extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint shimmerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Matrix shimmerMatrix = new android.graphics.Matrix();
         private final RectF rect = new RectF();
+        private android.graphics.LinearGradient shimmerShader;
+        private int lastShimmerColor;
         private List<Result> items = Collections.emptyList();
         private int overallPercent = -1;
+        private float animatedPercent = -1f;
         private int activeColor;
         private int doneColor;
         private int errorColor;
         private int trackColor;
+        private android.animation.ValueAnimator shimmerAnimator;
+        private android.animation.ValueAnimator fillAnimator;
+        private float shimmerPhase;
+        private boolean hasActive;
 
         SegmentedProgressBar(Context context) {
             super(context);
@@ -1168,12 +1197,130 @@ final class FileSubtitlePage extends LinearLayout {
         void setSegments(List<Result> items, int overallPercent, int activeColor, int doneColor,
                          int errorColor, int trackColor) {
             this.items = items == null ? Collections.emptyList() : items;
+            int prevTarget = this.overallPercent;
             this.overallPercent = overallPercent;
             this.activeColor = activeColor;
             this.doneColor = doneColor;
             this.errorColor = errorColor;
             this.trackColor = trackColor;
+
+            boolean nowActive = false;
+            for (Result r : this.items) {
+                if (r.step() == Step.PROCESSING) {
+                    nowActive = true;
+                    break;
+                }
+            }
+            this.hasActive = nowActive;
+
+            if (overallPercent < 0) {
+                cancelFillAnimator();
+                animatedPercent = -1f;
+            } else if (animatedPercent < 0f || !UiMotion.animationsEnabled(getContext())
+                    || Math.abs(overallPercent - animatedPercent) > 35f) {
+                cancelFillAnimator();
+                animatedPercent = overallPercent;
+            } else if (prevTarget != overallPercent) {
+                cancelFillAnimator();
+                fillAnimator = android.animation.ValueAnimator.ofFloat(animatedPercent, overallPercent);
+                fillAnimator.setDuration(380L);
+                fillAnimator.setInterpolator(UiMotion.EMPHASIZED_DECELERATE);
+                fillAnimator.addUpdateListener(anim -> {
+                    animatedPercent = (float) anim.getAnimatedValue();
+                    invalidate();
+                });
+                fillAnimator.start();
+            }
+
+            updateShimmerState();
             invalidate();
+        }
+
+        private void updateShimmerState() {
+            if (hasActive && isAttachedToWindow() && getWindowVisibility() == VISIBLE
+                    && getVisibility() == VISIBLE && UiMotion.animationsEnabled(getContext())) {
+                startShimmer();
+            } else {
+                stopShimmer();
+            }
+        }
+
+        private void startShimmer() {
+            if (shimmerAnimator != null) return;
+            shimmerAnimator = android.animation.ValueAnimator.ofFloat(0f, 1f);
+            shimmerAnimator.setDuration(1450L);
+            shimmerAnimator.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+            shimmerAnimator.setInterpolator(new android.view.animation.LinearInterpolator());
+            shimmerAnimator.addUpdateListener(anim -> {
+                shimmerPhase = (float) anim.getAnimatedValue();
+                invalidate();
+            });
+            shimmerAnimator.start();
+        }
+
+        private void stopShimmer() {
+            if (shimmerAnimator != null) {
+                shimmerAnimator.cancel();
+                shimmerAnimator = null;
+                shimmerPhase = 0f;
+            }
+        }
+
+        private void cancelFillAnimator() {
+            if (fillAnimator != null) {
+                fillAnimator.cancel();
+                fillAnimator = null;
+            }
+        }
+
+        private void ensureShimmerShader(float span) {
+            int highlight = Color.argb(120, 255, 255, 255);
+            if (shimmerShader == null || lastShimmerColor != highlight) {
+                lastShimmerColor = highlight;
+                shimmerShader = new android.graphics.LinearGradient(
+                        0f, 0f, Math.max(1f, span), 0f,
+                        new int[] { Color.TRANSPARENT, highlight, Color.TRANSPARENT },
+                        new float[] { 0f, 0.5f, 1f },
+                        android.graphics.Shader.TileMode.CLAMP);
+                shimmerPaint.setShader(shimmerShader);
+            }
+        }
+
+        private void drawShimmerClipped(Canvas canvas, float left, float top, float right, float bottom, float radius) {
+            if (!hasActive || shimmerAnimator == null || right - left <= 2f) return;
+            float segW = right - left;
+            float bandW = Math.max(dp(getContext(), 28), segW * 0.55f);
+            ensureShimmerShader(bandW);
+            float tx = left - bandW + (segW + bandW * 2f) * shimmerPhase;
+            shimmerMatrix.setTranslate(tx, 0f);
+            shimmerShader.setLocalMatrix(shimmerMatrix);
+            rect.set(left, top, right, bottom);
+            canvas.drawRoundRect(rect, radius, radius, shimmerPaint);
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            updateShimmerState();
+        }
+
+        @Override
+        protected void onWindowVisibilityChanged(int visibility) {
+            super.onWindowVisibilityChanged(visibility);
+            updateShimmerState();
+        }
+
+        @Override
+        protected void onVisibilityChanged(View changedView, int visibility) {
+            super.onVisibilityChanged(changedView, visibility);
+            updateShimmerState();
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            stopShimmer();
+            cancelFillAnimator();
+            super.onDetachedFromWindow();
         }
 
         @Override
@@ -1183,6 +1330,7 @@ final class FileSubtitlePage extends LinearLayout {
             float h = getHeight();
             float radius = h / 2f;
             int count = items.size();
+            float shownPercent = animatedPercent >= 0f ? animatedPercent : overallPercent;
 
             // For large batches (>12 videos), draw a smooth continuous proportional stacked bar.
             if (count == 0 || count > 12) {
@@ -1214,11 +1362,13 @@ final class FileSubtitlePage extends LinearLayout {
                         x += sw;
                     }
                     if (active > 0) {
-                        float sw = Math.max(h, w * (active / (float) count));
+                        float sw = Math.max(h * 2.5f, w * (active / (float) count));
+                        float activeRight = Math.min(w, x + sw);
                         paint.setColor(activeColor);
-                        paint.setAlpha(155);
-                        canvas.drawRect(x, 0, Math.min(w, x + sw), h, paint);
+                        paint.setAlpha(180);
+                        canvas.drawRect(x, 0, activeRight, h, paint);
                         paint.setAlpha(255);
+                        drawShimmerClipped(canvas, x, 0f, activeRight, h, radius);
                     }
                 }
                 canvas.restoreToCount(save);
@@ -1251,16 +1401,17 @@ final class FileSubtitlePage extends LinearLayout {
                     case PROCESSING -> {
                         paint.setColor(trackColor);
                         canvas.drawRoundRect(rect, radius, radius, paint);
-                        // Estimate in-file fill subtly from overallPercent if known.
                         float fill = 0.45f;
-                        if (overallPercent >= 0) {
+                        if (shownPercent >= 0f) {
                             float completedWeight = countExportedOrFailed();
-                            float expected = (overallPercent / 100f) * count - completedWeight;
-                            fill = Math.max(0.18f, Math.min(0.95f, expected));
+                            float expected = (shownPercent / 100f) * count - completedWeight;
+                            fill = Math.max(0.18f, Math.min(0.96f, expected));
                         }
+                        float fillRight = left + Math.max(h, segW * fill);
                         paint.setColor(activeColor);
-                        rect.set(left, 0, left + Math.max(h, segW * fill), h);
+                        rect.set(left, 0, fillRight, h);
                         canvas.drawRoundRect(rect, radius, radius, paint);
+                        drawShimmerClipped(canvas, left, 0f, fillRight, h, radius);
                     }
                     default -> {
                         paint.setColor(trackColor);
@@ -1276,13 +1427,6 @@ final class FileSubtitlePage extends LinearLayout {
                 if (r.step() == Step.EXPORTED || r.step() == Step.FAILED) n++;
             }
             return n;
-        }
-
-        private boolean hasFailed() {
-            for (Result r : items) {
-                if (r.step() == Step.FAILED) return true;
-            }
-            return false;
         }
     }
 }
