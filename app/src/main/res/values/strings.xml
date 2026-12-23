@@ -99,9 +99,16 @@
     <string name="settings_diagnostics">Diagnostics</string>
     <string name="ai_correction_title">Language model correction</string>
     <string name="ai_correction_off">Off</string>
-    <string name="ai_correction_mode">Engine mode</string>
+    <string name="ai_correction_mode">Runtime mode</string>
     <string name="ai_mode_online">Online API</string>
-    <string name="ai_mode_local">Local Qwen3 0.6B plugin</string>
+    <string name="ai_mode_local">Local model</string>
+    <string name="ai_engine_select">Model engine</string>
+    <string name="ai_engine_online_openai">OpenAI-compatible API</string>
+    <string name="ai_engine_local_qwen3">Qwen3 0.6B</string>
+    <string name="ai_api_config_label">API configuration</string>
+    <string name="ai_api_config_unset">Not configured</string>
+    <string name="ai_local_plugin_ready">Installed and ready</string>
+    <string name="ai_local_plugin_missing">Not installed — tap to open Plugins</string>
     <string name="ai_api_url">API endpoint or domain</string>
     <string name="ai_api_url_hint">e.g. api.openai.com or full URL</string>
     <string name="ai_api_key">API Key (stored locally)</string>
@@ -122,8 +129,8 @@
     <string name="settings_video_subtitles">Video subtitle generation</string>
     <string name="settings_llm_config">Language model</string>
     <string name="settings_translation">Translation</string>
-    <string name="settings_overlay_style">Overlay style &amp; lines</string>
-    <string name="settings_llm_engine">Engine &amp; API setup</string>
+    <string name="settings_overlay_style">Overlay appearance</string>
+    <string name="settings_llm_engine">API configuration</string>
     <string name="live_settings_entry">Live caption settings</string>
     <string name="file_settings_entry">Subtitle generation settings</string>
     <string name="live_settings_summary" translatable="false">%1$dsp, %2$d%%, AI %3$s</string>
@@ -199,4 +206,14 @@
     <string name="lang_fr">French</string>
     <string name="lang_de">German</string>
     <string name="lang_es">Spanish</string>
+    <string name="translate_target_custom">Custom…</string>
+    <string name="translate_target_custom_current">Custom (%1$s)</string>
+    <string name="translate_target_custom_title">Custom target language</string>
+    <string name="translate_target_custom_hint">e.g. Cantonese, Russian, Brazilian Portuguese</string>
+    <string name="translate_target_custom_empty">Enter a target language</string>
+    <string name="translate_mode_preview_target_desc">Shows only the translated subtitle</string>
+    <string name="translate_mode_preview_bilingual_desc">Stacks source and translation in one block</string>
+    <string name="translate_mode_preview_split_desc">Shows smaller source text above a divider in live captions</string>
+    <string name="translate_preview_src_en" translatable="false">The weather is nice today. Let’s go for a walk.</string>
+    <string name="translate_preview_dst_zh" translatable="false">今天天气真不错，我们出去走走吧。</string>
 </resources>

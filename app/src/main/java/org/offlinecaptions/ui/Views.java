@@ -42,9 +42,80 @@ public final class Views {
         return background;
     }
 
+    public static GradientDrawable roundedTop(Context context, int color, int radiusDp) {
+        float r = dp(context, radiusDp);
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(color);
+        background.setCornerRadii(new float[] { r, r, r, r, 0f, 0f, 0f, 0f });
+        return background;
+    }
+
     public static RippleDrawable buttonBackground(Context context, int color, int ripple, int radius) {
         return new RippleDrawable(ColorStateList.valueOf(ripple),
                 rounded(context, color, radius), null);
+    }
+
+    /** Applies the active theme's bounded Material 3 ripple for interactive list/card rows. */
+    static void applyRipple(View view) {
+        if (view == null) return;
+        TypedValue out = new TypedValue();
+        if (view.getContext().getTheme().resolveAttribute(
+                android.R.attr.selectableItemBackground, out, true)) {
+            view.setBackgroundResource(out.resourceId);
+        }
+    }
+
+    /** Applies a rounded tonal background with Material 3 ripple feedback (for chips/pills). */
+    static void applyRoundedRipple(View view, int bgColor, int radiusDp) {
+        if (view == null) return;
+        Context context = view.getContext();
+        int highlight = color(context, androidx.appcompat.R.attr.colorControlHighlight);
+        view.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(highlight),
+                rounded(context, bgColor, radiusDp),
+                rounded(context, Color.WHITE, radiusDp)));
+    }
+
+    /** Builds a standard Material 3 modal bottom sheet header with 32x4dp drag handle and title. */
+    static LinearLayout createSheetRoot(Context context, CharSequence titleText) {
+        LinearLayout root = new LinearLayout(context);
+        root.setOrientation(LinearLayout.VERTICAL);
+
+        View handle = new View(context);
+        handle.setBackground(rounded(context,
+                color(context, com.google.android.material.R.attr.colorOutlineVariant), 2));
+        LinearLayout.LayoutParams handleLp = new LinearLayout.LayoutParams(dp(context, 32), dp(context, 4));
+        handleLp.gravity = Gravity.CENTER_HORIZONTAL;
+        handleLp.topMargin = dp(context, 14);
+        handleLp.bottomMargin = dp(context, 10);
+        root.addView(handle, handleLp);
+
+        if (titleText != null && titleText.length() > 0) {
+            TextView title = text(context, 0, 20, ON_SURFACE);
+            title.setText(titleText);
+            title.setTypeface(null, Typeface.BOLD);
+            title.setPadding(dp(context, 24), dp(context, 2), dp(context, 24), dp(context, 12));
+            ViewCompat.setAccessibilityHeading(title, true);
+            root.addView(title, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        return root;
+    }
+
+    /** Ensures every modal BottomSheetDialog has 28dp top corners, max width, and expanded state. */
+    static void configureBottomSheet(com.google.android.material.bottomsheet.BottomSheetDialog dialog,
+                                     Context context) {
+        dialog.getBehavior().setMaxWidth(dp(context, 640));
+        dialog.getBehavior().setSkipCollapsed(true);
+        dialog.getBehavior().setState(com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED);
+        dialog.setOnShowListener(ignored -> {
+            View sheetFrame = dialog.findViewById(com.google.android.material.R.id.design_bottom_sheet);
+            if (sheetFrame != null) {
+                sheetFrame.setBackground(roundedTop(context,
+                        color(context, com.google.android.material.R.attr.colorSurfaceContainerLow), 28));
+                sheetFrame.setClipToOutline(true);
+            }
+        });
     }
 
     static int color(Context context, int attr) {

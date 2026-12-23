@@ -138,8 +138,12 @@ final class StatusCard extends MaterialCardView {
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int pl = getPaddingLeft();
+            int pr = getPaddingRight();
+            int pt = getPaddingTop();
+            int pb = getPaddingBottom();
             int maxWidth = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED
-                    ? Integer.MAX_VALUE : MeasureSpec.getSize(widthMeasureSpec);
+                    ? Integer.MAX_VALUE : Math.max(0, MeasureSpec.getSize(widthMeasureSpec) - pl - pr);
             int x = 0;
             int y = 0;
             int rowHeight = 0;
@@ -161,14 +165,18 @@ final class StatusCard extends MaterialCardView {
                 measuredWidth = Math.max(measuredWidth, x - hGap);
                 rowHeight = Math.max(rowHeight, ch);
             }
-            int totalHeight = y + rowHeight;
-            setMeasuredDimension(resolveSize(measuredWidth, widthMeasureSpec),
+            int totalWidth = measuredWidth + pl + pr;
+            int totalHeight = y + rowHeight + pt + pb;
+            setMeasuredDimension(resolveSize(totalWidth, widthMeasureSpec),
                     resolveSize(totalHeight, heightMeasureSpec));
         }
 
         @Override
         protected void onLayout(boolean changed, int l, int t, int r, int b) {
-            int maxWidth = r - l;
+            int pl = getPaddingLeft();
+            int pr = getPaddingRight();
+            int pt = getPaddingTop();
+            int maxWidth = Math.max(0, r - l - pl - pr);
             int x = 0;
             int y = 0;
             int rowHeight = 0;
@@ -182,7 +190,7 @@ final class StatusCard extends MaterialCardView {
                     x = 0;
                     rowHeight = 0;
                 }
-                child.layout(x, y, x + cw, y + ch);
+                child.layout(pl + x, pt + y, pl + x + cw, pt + y + ch);
                 x += cw + hGap;
                 rowHeight = Math.max(rowHeight, ch);
             }

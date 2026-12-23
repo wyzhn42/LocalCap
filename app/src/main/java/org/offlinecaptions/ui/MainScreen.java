@@ -293,7 +293,7 @@ public final class MainScreen {
         add(captionsContainer, runtimeCard, 12);
 
         inferenceSettings = column(context, 24);
-        add(inferenceSettings, heading(context, R.string.dashboard_acceleration), 0);
+        inferenceSettings.setPadding(dp(context, 24), dp(context, 4), dp(context, 24), dp(context, 24));
 
         MaterialCardView accelInfoCard = groupedCard(context);
         LinearLayout accelInfoBody = new LinearLayout(context);
@@ -311,7 +311,7 @@ public final class MainScreen {
         accelInfoBody.addView(accelDetailRow(context, R.string.accel_row_support, accelSheetSupport), matchWrap());
 
         accelInfoCard.addView(accelInfoBody);
-        add(inferenceSettings, accelInfoCard, 16);
+        add(inferenceSettings, accelInfoCard, 4);
 
         accelerationExplanation = text(context, 0, 14, ON_VARIANT);
         add(inferenceSettings, accelerationExplanation, 14);
@@ -339,7 +339,7 @@ public final class MainScreen {
         llmTestSheet = new LlmTestSheet(context, settings);
         OverlayStyleSheet overlayContent = new OverlayStyleSheet(context, settings, this::refreshSettingsSummaries);
         settingsContent = new SettingsPage(context, settings, version, edition, overlayContent,
-                fileSubtitles::setPauseBased, this::refreshSettingsSummaries,
+                fileSubtitles::setPauseBased, this::refreshSettingsSummaries, this::openModels,
                 () -> openSheet(SHEET_LLM_TEST), onExportDiagnostics, onUpdate, onSource, onFeedback);
         settingsPage = page(pages, settingsContent);
         refreshSettingsSummaries();
@@ -538,10 +538,12 @@ public final class MainScreen {
         BottomSheetDialog dialog = new BottomSheetDialog(context);
         sheet = dialog;
         currentSheet = panel;
-        dialog.setContentView(scrollContent(content, false));
-        dialog.getBehavior().setMaxWidth(dp(context, 640));
-        dialog.getBehavior().setSkipCollapsed(true);
-        dialog.getBehavior().setState(BottomSheetBehavior.STATE_EXPANDED);
+        LinearLayout sheetRoot = Views.createSheetRoot(context, context.getString(
+                panel == SHEET_LLM_TEST ? R.string.ai_test_title : R.string.dashboard_acceleration));
+        sheetRoot.addView(scrollContent(content, false), new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        dialog.setContentView(sheetRoot);
+        Views.configureBottomSheet(dialog, context);
         dialog.setOnDismissListener(ignored -> {
             if (panel == SHEET_LLM_TEST) {
                 llmTestSheet.releaseSession();
@@ -804,7 +806,7 @@ public final class MainScreen {
         pill.setTextColor(fgColor);
         pill.setFontFeatureSettings("tnum");
         pill.setPadding(dp(context, 8), dp(context, 3), dp(context, 8), dp(context, 3));
-        pill.setBackground(Views.rounded(context, bgColor, 6));
+        pill.setBackground(Views.rounded(context, bgColor, 8));
         return pill;
     }
 
@@ -817,6 +819,7 @@ public final class MainScreen {
         row.setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12));
         row.setClickable(true);
         row.setFocusable(true);
+        Views.applyRipple(row);
         row.setOnClickListener(view -> onClick.run());
 
         row.addView(rowIcon(context, iconRes), rowIconParams(context));

@@ -44,6 +44,14 @@ public final class SubtitleLanguages {
         return result;
     }
 
+    public static boolean isPreset(String code) {
+        if (code == null || code.isBlank()) return false;
+        for (int i = 1; i < CODES.length; i++) {
+            if (CODES[i].equals(code)) return true;
+        }
+        return false;
+    }
+
     public static int indexOf(String code) {
         if (code == null || code.isBlank()) return 0;
         for (int i = 0; i < CODES.length; i++) {
@@ -53,7 +61,14 @@ public final class SubtitleLanguages {
     }
 
     public static String label(Context context, String code) {
-        return context.getString(LABEL_RES[indexOf(code)]);
+        if (code == null || code.isBlank()) {
+            return context.getString(LABEL_RES[0]);
+        }
+        int idx = indexOf(code);
+        if (idx > 0) {
+            return context.getString(LABEL_RES[idx]);
+        }
+        return code.trim();
     }
 
     public static String[] liveModeValues() {

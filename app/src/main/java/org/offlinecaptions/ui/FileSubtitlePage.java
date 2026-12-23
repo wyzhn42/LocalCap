@@ -290,6 +290,7 @@ final class FileSubtitlePage extends LinearLayout {
         selectionMore.setPadding(dp(context, 16), dp(context, 10), dp(context, 16), dp(context, 10));
         selectionMore.setClickable(true);
         selectionMore.setFocusable(true);
+        Views.applyRipple(selectionMore);
         selectionMore.setOnClickListener(view -> showSelection());
         LinearLayout selWrap = new LinearLayout(context);
         selWrap.setOrientation(VERTICAL);
@@ -314,6 +315,7 @@ final class FileSubtitlePage extends LinearLayout {
         resultsMore.setPadding(dp(context, 16), dp(context, 10), dp(context, 16), dp(context, 10));
         resultsMore.setClickable(true);
         resultsMore.setFocusable(true);
+        Views.applyRipple(resultsMore);
         resultsMore.setOnClickListener(view -> showAllResults());
         LinearLayout resWrap = new LinearLayout(context);
         resWrap.setOrientation(VERTICAL);
@@ -402,6 +404,7 @@ final class FileSubtitlePage extends LinearLayout {
         int maxH = Math.round(context.getResources().getDisplayMetrics().heightPixels * 0.65f);
         root.addView(scroll, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxH));
         sheet.setContentView(root);
+        Views.configureBottomSheet(sheet, context);
         sheet.show();
     }
 
@@ -481,7 +484,7 @@ final class FileSubtitlePage extends LinearLayout {
                 int bg = selected ? (tag == 2 ? error : primary) : surfaceHigh;
                 int fg = selected ? (tag == 2 ? onError : onPrimary)
                         : (tag == 2 ? error : onSurfaceVar);
-                c.setBackground(Views.rounded(context, bg, 16));
+                Views.applyRoundedRipple(c, bg, 16);
                 c.setTextColor(fg);
                 c.setTypeface(null, selected ? Typeface.BOLD : Typeface.NORMAL);
             }
@@ -518,31 +521,12 @@ final class FileSubtitlePage extends LinearLayout {
         refreshChipStyles.run();
         populate.run();
         sheet.setContentView(root);
+        Views.configureBottomSheet(sheet, context);
         sheet.show();
     }
 
     private LinearLayout createSheetRoot(Context context, CharSequence title) {
-        LinearLayout root = new LinearLayout(context);
-        root.setOrientation(VERTICAL);
-        root.setBackgroundColor(MaterialColors.getColor(context,
-                com.google.android.material.R.attr.colorSurfaceContainerLow, Color.WHITE));
-
-        View handle = new View(context);
-        handle.setBackground(Views.rounded(context, MaterialColors.getColor(context,
-                com.google.android.material.R.attr.colorOutlineVariant, Color.GRAY), 4));
-        LayoutParams handleLp = new LayoutParams(dp(context, 36), dp(context, 4));
-        handleLp.gravity = Gravity.CENTER_HORIZONTAL;
-        handleLp.topMargin = dp(context, 10);
-        handleLp.bottomMargin = dp(context, 8);
-        root.addView(handle, handleLp);
-
-        TextView heading = label(18, colorOnSurface());
-        heading.setText(title);
-        heading.setTypeface(null, Typeface.BOLD);
-        heading.setPadding(dp(context, 20), dp(context, 4), dp(context, 20), dp(context, 12));
-        ViewCompat.setAccessibilityHeading(heading, true);
-        root.addView(heading, matchWrap());
-        return root;
+        return Views.createSheetRoot(context, title);
     }
 
     void setPauseBased(boolean enabled) {
@@ -903,6 +887,7 @@ final class FileSubtitlePage extends LinearLayout {
         row.setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12));
         row.setClickable(true);
         row.setFocusable(true);
+        Views.applyRipple(row);
         row.setOnClickListener(view -> onClick.run());
 
         ImageView icon = new ImageView(context);
@@ -974,6 +959,7 @@ final class FileSubtitlePage extends LinearLayout {
         header.setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12));
         header.setFocusable(true);
         header.setClickable(true);
+        Views.applyRipple(header);
         header.setContentDescription(context.getString(R.string.file_faq_show));
 
         TextView title = label(15, colorOnSurface());
@@ -989,6 +975,7 @@ final class FileSubtitlePage extends LinearLayout {
         header.addView(chevron, new LayoutParams(dp(context, 22), dp(context, 22)));
 
         header.setOnClickListener(view -> {
+            UiMotion.beginExpand(container);
             boolean expanding = answers.getVisibility() != View.VISIBLE;
             answers.setVisibility(expanding ? View.VISIBLE : View.GONE);
             chevron.animate().rotation(expanding ? 270f : 90f).setDuration(180).start();
@@ -1023,7 +1010,7 @@ final class FileSubtitlePage extends LinearLayout {
         chip.setFontFeatureSettings("tnum");
         chip.setPadding(dp(context, 8), dp(context, 3), dp(context, 8), dp(context, 3));
         chip.setBackground(Views.rounded(context,
-                MaterialColors.getColor(context, bgAttr, Color.LTGRAY), 6));
+                MaterialColors.getColor(context, bgAttr, Color.LTGRAY), 8));
         return chip;
     }
 
@@ -1032,10 +1019,11 @@ final class FileSubtitlePage extends LinearLayout {
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(context, 44));
+        row.setMinimumHeight(dp(context, 48));
         row.setPadding(0, dp(context, 8), 0, dp(context, 8));
         row.setClickable(true);
         row.setFocusable(true);
+        Views.applyRipple(row);
 
         TextView key = label(13, colorOnSurfaceVariant());
         key.setText(keyRes);
