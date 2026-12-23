@@ -195,10 +195,8 @@
     <string name="file_translate_action">Translate SRT</string>
     <string name="translate_switch_detail">Target language: %1$s</string>
     <string name="translate_target_label">Target language</string>
-    <string name="translate_target_detail">Uses the configured language model with context</string>
     <string name="translate_off">Not set</string>
     <string name="translate_mode_label">Display mode</string>
-    <string name="translate_mode_detail">Dual pane applies to live overlay; file export uses merged bilingual</string>
     <string name="translate_mode_target">Translation only</string>
     <string name="translate_mode_bilingual">Merged bilingual</string>
     <string name="translate_mode_split">Dual pane</string>
@@ -215,9 +213,9 @@
     <string name="translate_target_custom_title">Custom target language</string>
     <string name="translate_target_custom_hint">e.g. Cantonese, Russian, Brazilian Portuguese</string>
     <string name="translate_target_custom_empty">Enter a target language</string>
-    <string name="translate_mode_preview_target_desc">Shows only the translated subtitle</string>
-    <string name="translate_mode_preview_bilingual_desc">Stacks source and translation in one block</string>
-    <string name="translate_mode_preview_split_desc">Shows smaller source text above a divider in live captions</string>
+    <string name="translate_mode_preview_target_desc">Shows translation only</string>
+    <string name="translate_mode_preview_bilingual_desc">Source and translation in one block</string>
+    <string name="translate_mode_preview_split_desc">Split panes in live overlay; merged bilingual in SRT export</string>
     <string name="translate_preview_src_en" translatable="false">The weather is nice today. Let’s go for a walk.</string>
     <string name="translate_preview_dst_zh" translatable="false">今天天气真不错，我们出去走走吧。</string>
 </resources>

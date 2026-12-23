@@ -182,10 +182,8 @@
     <string name="file_translate_action">翻译 SRT</string>
     <string name="translate_switch_detail">当前目标语言：%1$s</string>
     <string name="translate_target_label">翻译目标语言</string>
-    <string name="translate_target_detail">使用已配置的大语言模型结合上下文自动翻译</string>
     <string name="translate_off">未设置</string>
     <string name="translate_mode_label">译文显示方式</string>
-    <string name="translate_mode_detail">双窗对照仅用于实时浮窗，文件导出自动使用合并双语</string>
     <string name="translate_mode_target">仅译文</string>
     <string name="translate_mode_bilingual">合并双语</string>
     <string name="translate_mode_split">双窗对照</string>
@@ -202,7 +200,7 @@
     <string name="translate_target_custom_title">自定义目标语言</string>
     <string name="translate_target_custom_hint">例如：粤语、俄语、巴西葡萄牙语</string>
     <string name="translate_target_custom_empty">请输入目标语言</string>
-    <string name="translate_mode_preview_target_desc">仅显示翻译后的字幕内容</string>
-    <string name="translate_mode_preview_bilingual_desc">原文与译文合并显示在同一个字幕块内</string>
-    <string name="translate_mode_preview_split_desc">实时浮窗上方小字显示原文，分隔线下方显示译文</string>
+    <string name="translate_mode_preview_target_desc">仅显示译文</string>
+    <string name="translate_mode_preview_bilingual_desc">原文与译文合并在同一字幕块</string>
+    <string name="translate_mode_preview_split_desc">实时浮窗分上下两栏，导出 SRT 时合并双语</string>
 </resources>

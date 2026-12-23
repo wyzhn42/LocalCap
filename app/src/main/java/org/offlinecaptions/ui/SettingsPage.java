@@ -162,12 +162,12 @@ final class SettingsPage extends LinearLayout {
         // 4. Dedicated Translation section (custom target language + visual display mode preview)
         add(this, sectionHeading(context, R.string.settings_translation), 24);
         LinearLayout transCard = groupedCard(context, 8);
-        View targetRow = rowOf(addPickerRow(transCard, R.string.translate_target_label, R.string.translate_target_detail,
+        View targetRow = rowOf(addPickerRow(transCard, R.string.translate_target_label, 0,
                 SubtitleLanguages.label(context, SubtitleCorrectorFactory.resolveTargetLanguage(settings, false)),
                 valueView -> showGlobalTargetLangDialog(context, valueView, onSettingsChanged)));
         Views.applyCardRowRipple(targetRow, 20, 0);
         addDivider(transCard);
-        View modePreviewRow = rowOf(addPickerRow(transCard, R.string.translate_mode_label, R.string.translate_mode_detail,
+        View modePreviewRow = rowOf(addPickerRow(transCard, R.string.translate_mode_label, 0,
                 SubtitleLanguages.modeLabel(context, SubtitleCorrectorFactory.resolveDisplayMode(settings, true)),
                 valueView -> showGlobalDisplayModeSheet(context, valueView, onSettingsChanged)));
         Views.applyCardRowRipple(modePreviewRow, 0, 20);
