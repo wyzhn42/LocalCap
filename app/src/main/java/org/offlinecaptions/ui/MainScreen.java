@@ -95,6 +95,9 @@ public final class MainScreen {
     private final LinearProgressIndicator cpuBar;
     private final ImageView accelerationIcon;
     private final TextView accelerationValue;
+    private final TextView accelSheetStatus;
+    private final TextView accelSheetModel;
+    private final TextView accelSheetSupport;
     private final TextView accelerationExplanation;
     private final Runnable onPrimaryAction;
     private int lastHomeMode = -1;
@@ -284,11 +287,30 @@ public final class MainScreen {
         add(captionsContainer, runtimeCard, 12);
 
         inferenceSettings = column(context, 24);
-        add(inferenceSettings, heading(context, R.string.inference_settings), 0);
-        accelerationExplanation = text(context, 0, 16, ON_SURFACE);
-        add(inferenceSettings, accelerationExplanation, 12);
+        add(inferenceSettings, heading(context, R.string.dashboard_acceleration), 0);
+
+        MaterialCardView accelInfoCard = groupedCard(context);
+        LinearLayout accelInfoBody = new LinearLayout(context);
+        accelInfoBody.setOrientation(LinearLayout.VERTICAL);
+
+        accelSheetStatus = valueLabel(context);
+        accelInfoBody.addView(accelDetailRow(context, R.string.accel_row_status, accelSheetStatus), matchWrap());
+        accelInfoBody.addView(cardDivider(context));
+
+        accelSheetModel = valueLabel(context);
+        accelInfoBody.addView(accelDetailRow(context, R.string.accel_row_model, accelSheetModel), matchWrap());
+        accelInfoBody.addView(cardDivider(context));
+
+        accelSheetSupport = valueLabel(context);
+        accelInfoBody.addView(accelDetailRow(context, R.string.accel_row_support, accelSheetSupport), matchWrap());
+
+        accelInfoCard.addView(accelInfoBody);
+        add(inferenceSettings, accelInfoCard, 16);
+
+        accelerationExplanation = text(context, 0, 14, ON_VARIANT);
+        add(inferenceSettings, accelerationExplanation, 14);
         add(inferenceSettings, iconButton(context, R.string.inference_open_plugins, R.drawable.ic_tab_plugins,
-                true, this::openModels), 12);
+                true, this::openModels), 16);
 
         fileSubtitles = new FileSubtitlePage(context, fileActions, this::openModels,
                 this::openFileSettings);
@@ -622,25 +644,54 @@ public final class MainScreen {
     }
 
     public void renderAcceleration(CharSequence value, CharSequence explanation) {
+        renderAcceleration(value, explanation, "", "");
+    }
+
+    public void renderAcceleration(CharSequence value, CharSequence explanation,
+                                   CharSequence modelName, CharSequence supportText) {
         int primary = color(context, androidx.appcompat.R.attr.colorPrimary);
         int variant = color(context, ON_VARIANT);
+        CharSequence shownStatus;
+        boolean nnapiActive;
         if (!hasSelectedModel && TextUtils.isEmpty(activeModelValue)) {
-            accelerationValue.setText(R.string.home_waiting_model);
-            accelerationValue.setTextColor(variant);
-            accelerationValue.setTypeface(null, Typeface.NORMAL);
-            accelerationIcon.setColorFilter(variant);
+            shownStatus = context.getText(R.string.home_waiting_model);
+            nnapiActive = false;
         } else {
-            accelerationValue.setText(TextUtils.isEmpty(value)
-                    ? context.getText(R.string.dashboard_unavailable) : value);
-            boolean nnapiActive = TextUtils.equals(value, context.getText(R.string.acceleration_state_nnapi));
-            int tint = nnapiActive ? primary : variant;
-            accelerationValue.setTextColor(tint);
-            accelerationValue.setTypeface(null, nnapiActive ? Typeface.BOLD : Typeface.NORMAL);
-            accelerationIcon.setColorFilter(tint);
+            shownStatus = TextUtils.isEmpty(value)
+                    ? context.getText(R.string.dashboard_unavailable) : value;
+            nnapiActive = TextUtils.equals(value, context.getText(R.string.acceleration_state_nnapi));
         }
+        int tint = nnapiActive ? primary : variant;
+        accelerationValue.setText(shownStatus);
+        accelerationValue.setTextColor(tint);
+        accelerationValue.setTypeface(null, nnapiActive ? Typeface.BOLD : Typeface.NORMAL);
+        accelerationIcon.setColorFilter(tint);
+
+        accelSheetStatus.setText(shownStatus);
+        accelSheetStatus.setTextColor(nnapiActive ? primary : color(context, ON_SURFACE));
+        accelSheetStatus.setTypeface(null, nnapiActive ? Typeface.BOLD : Typeface.NORMAL);
+        accelSheetModel.setText(TextUtils.isEmpty(modelName)
+                ? context.getText(R.string.accel_model_none) : modelName);
+        accelSheetSupport.setText(TextUtils.isEmpty(supportText)
+                ? context.getText(R.string.dashboard_unavailable) : supportText);
         if (!TextUtils.equals(accelerationExplanation.getText(), explanation)) {
             accelerationExplanation.setText(explanation);
         }
+    }
+
+    private LinearLayout accelDetailRow(Context context, int labelRes, TextView valueView) {
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(context, 52));
+        row.setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12));
+        TextView label = text(context, labelRes, 15, ON_SURFACE);
+        row.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        LinearLayout.LayoutParams vp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        vp.setMarginStart(dp(context, 12));
+        row.addView(valueView, vp);
+        return row;
     }
 
     public void renderFiles(List<String> inputs, String source, String destination, FileSubtitleService.State batch,
