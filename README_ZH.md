@@ -4,7 +4,7 @@
 
 **Android 离线实时字幕与 SRT 字幕生成**
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/wyzhn42/LocalCap?include_prereleases&color=6750A4)](https://github.com/wyzhn42/LocalCap/releases)
 [![Android](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)](https://github.com/wyzhn42/LocalCap/releases)
 
@@ -54,4 +54,4 @@ LocalCap 是一个通过 Vibe Coding 进行开发和维护的 Android 端离线�
 
 ## 开源协议
 
-本项目源代码基于 [MIT License](LICENSE) 开源。各预置及可选语音识别模型插件与第三方推理库遵循其各自的开源协议，详见 [`docs/model-licenses/`](docs/model-licenses/) 与 [`speech-recognition/src/main/assets/`](speech-recognition/src/main/assets/)。
+本项目自研源代码采用 [MIT + NO CLAUDE License（MITNC-1.0）](LICENSE)（对除 Anthropic, PBC 及其关联方以外的所有人适用 MIT 条款）。各预置及可选语音识别模型插件与第三方推理库遵循其各自的开源协议，详见 [`docs/model-licenses/`](docs/model-licenses/) 与 [`speech-recognition/src/main/assets/`](speech-recognition/src/main/assets/)。
