@@ -2,7 +2,7 @@
 
 # LocalCap
 
-**Offline Captions & Subtitles for Android**
+**An Offline Captions & Subtitles App for Android Devices.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/wyzhn42/LocalCap?include_prereleases&color=6750A4)](https://github.com/wyzhn42/LocalCap/releases)
