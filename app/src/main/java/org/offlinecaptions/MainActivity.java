@@ -65,7 +65,7 @@ public final class MainActivity extends AppCompatActivity {
     private static final int REQUEST_FILE_NOTIFICATIONS = 9;
     private static final int REQUEST_DIAGNOSTICS_EXPORT = 10;
     private static final String PROJECT_PAGE = "https://github.com/wyzhn42/LocalCap";
-    private static final String RELEASE_PAGE = PROJECT_PAGE + "/releases/latest";
+    private static final String RELEASE_PAGE = PROJECT_PAGE + "/releases";
     private static final String ASKED_AUDIO = "asked_audio";
     private static final String ASKED_NOTIFICATIONS = "asked_notifications";
 
@@ -364,7 +364,9 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void downloadPlugin(ModelPack pack) {
-        openReleasePage(RELEASE_PAGE + "/download/LocalCap-model-" + Uri.encode(pack.id()) + ".zip");
+        String tag = "v" + BuildConfig.VERSION_NAME;
+        openReleasePage(PROJECT_PAGE + "/releases/download/" + Uri.encode(tag)
+                + "/LocalCap-model-" + Uri.encode(pack.id()) + ".zip");
     }
 
     private void openReleasePage(String url) {

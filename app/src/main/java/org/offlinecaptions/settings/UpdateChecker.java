@@ -18,6 +18,8 @@ import java.util.regex.Pattern;
 public final class UpdateChecker {
     private static final String LATEST_RELEASE_API =
             "https://api.github.com/repos/wyzhn42/LocalCap/releases/latest";
+    private static final String ALL_RELEASES_API =
+            "https://api.github.com/repos/wyzhn42/LocalCap/releases?per_page=1";
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "ts-update-check");
         t.setDaemon(true);
@@ -43,20 +45,15 @@ public final class UpdateChecker {
     }
 
     public static CheckResult checkBlocking(String currentVersion) {
-        HttpURLConnection conn = null;
         try {
-            conn = (HttpURLConnection) new URL(LATEST_RELEASE_API).openConnection();
-            conn.setRequestMethod("GET");
-            conn.setConnectTimeout(5000);
-            conn.setReadTimeout(6000);
-            conn.setRequestProperty("Accept", "application/vnd.github+json");
-            conn.setRequestProperty("User-Agent", "TS-Captions");
-            int code = conn.getResponseCode();
-            if (code < 200 || code >= 300) {
-                return new CheckResult(false, false, "", "", "", "HTTP " + code);
+            FetchResult res = fetchUrl(LATEST_RELEASE_API);
+            if (res.code() == HttpURLConnection.HTTP_NOT_FOUND) {
+                res = fetchUrl(ALL_RELEASES_API);
             }
-            String json = readStream(conn.getInputStream());
-            ReleaseInfo info = parseLatestReleaseJson(json);
+            if (res.code() < 200 || res.code() >= 300) {
+                return new CheckResult(false, false, "", "", "", "HTTP " + res.code());
+            }
+            ReleaseInfo info = parseLatestReleaseJson(res.body());
             if (info == null || info.tagName().isEmpty()) {
                 return new CheckResult(false, false, "", "", "", "Empty release metadata");
             }
@@ -66,6 +63,25 @@ public final class UpdateChecker {
             String msg = e.getMessage();
             return new CheckResult(false, false, "", "", "",
                     msg == null || msg.isBlank() ? e.getClass().getSimpleName() : msg);
+        }
+    }
+
+    private record FetchResult(int code, String body) {}
+
+    private static FetchResult fetchUrl(String url) throws IOException {
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL(url).openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(5000);
+            conn.setReadTimeout(6000);
+            conn.setRequestProperty("Accept", "application/vnd.github+json");
+            conn.setRequestProperty("User-Agent", "LocalCap");
+            int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) {
+                return new FetchResult(code, "");
+            }
+            return new FetchResult(code, readStream(conn.getInputStream()));
         } finally {
             if (conn != null) conn.disconnect();
         }
@@ -90,35 +106,52 @@ public final class UpdateChecker {
     }
 
     public static boolean isNewerVersion(String currentVersion, String remoteVersion) {
-        int[] cur = parseSemver(currentVersion);
-        int[] rem = parseSemver(remoteVersion);
-        int len = Math.max(cur.length, rem.length);
-        for (int i = 0; i < len; i++) {
-            int c = i < cur.length ? cur[i] : 0;
-            int r = i < rem.length ? rem[i] : 0;
-            if (r != c) return r > c;
-        }
-        return false;
+        Version cur = parseVersion(currentVersion);
+        Version rem = parseVersion(remoteVersion);
+        if (rem.major != cur.major) return rem.major > cur.major;
+        if (rem.minor != cur.minor) return rem.minor > cur.minor;
+        if (rem.patch != cur.patch) return rem.patch > cur.patch;
+        if (rem.stage != cur.stage) return rem.stage > cur.stage;
+        return rem.preNumber > cur.preNumber;
     }
 
-    private static int[] parseSemver(String raw) {
-        if (raw == null) return new int[0];
+    private record Version(int major, int minor, int patch, int stage, int preNumber) {}
+
+    private static final Pattern VERSION_PATTERN = Pattern.compile(
+            "^(\\d+)(?:\\.(\\d+))?(?:\\.(\\d+))?(?:[-.]?(a|alpha|b|beta|rc)(\\d+)?)?",
+            Pattern.CASE_INSENSITIVE);
+
+    private static Version parseVersion(String raw) {
+        if (raw == null) return new Version(0, 0, 0, 3, 0);
         String cleaned = raw.trim();
         if (cleaned.startsWith("v") || cleaned.startsWith("V")) {
             cleaned = cleaned.substring(1);
         }
-        int dash = cleaned.indexOf('-');
-        if (dash >= 0) cleaned = cleaned.substring(0, dash);
-        String[] parts = cleaned.split("\\.");
-        int[] out = new int[parts.length];
-        for (int i = 0; i < parts.length; i++) {
-            try {
-                out[i] = Integer.parseInt(parts[i].replaceAll("[^0-9]", ""));
-            } catch (NumberFormatException ignored) {
-                out[i] = 0;
-            }
+        Matcher m = VERSION_PATTERN.matcher(cleaned);
+        if (!m.find()) return new Version(0, 0, 0, 3, 0);
+        int major = parseIntOrZero(m.group(1));
+        int minor = parseIntOrZero(m.group(2));
+        int patch = parseIntOrZero(m.group(3));
+        String tag = m.group(4);
+        int stage;
+        int preNum = 0;
+        if (tag == null) {
+            stage = 3; // final release
+        } else {
+            String lower = tag.toLowerCase(java.util.Locale.US);
+            stage = lower.startsWith("a") ? 0 : lower.startsWith("b") ? 1 : 2;
+            preNum = parseIntOrZero(m.group(5));
         }
-        return out;
+        return new Version(major, minor, patch, stage, preNum);
+    }
+
+    private static int parseIntOrZero(String text) {
+        if (text == null || text.isEmpty()) return 0;
+        try {
+            return Integer.parseInt(text);
+        } catch (NumberFormatException ignored) {
+            return 0;
+        }
     }
 
     private static String unescapeJsonString(String raw) {

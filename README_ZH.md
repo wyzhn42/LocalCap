@@ -5,8 +5,8 @@
 **Android 离线实时字幕与 SRT 字幕生成**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/wyzhn42/LocalCap?color=6750A4)](https://github.com/wyzhn42/LocalCap/releases/latest)
-[![Android](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)](https://github.com/wyzhn42/LocalCap/releases/latest)
+[![Release](https://img.shields.io/github/v/release/wyzhn42/LocalCap?include_prereleases&color=6750A4)](https://github.com/wyzhn42/LocalCap/releases)
+[![Android](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)](https://github.com/wyzhn42/LocalCap/releases)
 
 [English](README.md) | **简体中文**
 
@@ -23,7 +23,7 @@ LocalCap 是一个通过 Vibe Coding 进行开发和维护的 Android 端离线�
 
 ## 下载
 
-从 [GitHub Releases](https://github.com/wyzhn42/LocalCap/releases/latest) 下载安装包。LocalCap 支持 Android 10 及更新版本。
+从 [GitHub Releases](https://github.com/wyzhn42/LocalCap/releases) 下载安装包。LocalCap 支持 Android 10 及更新版本。
 
 你可以根据需求选择应用版本。三个版本的区别只在于安装包中预置的模型插件，你可以通过手动下载导入插件以切换版本。
 
