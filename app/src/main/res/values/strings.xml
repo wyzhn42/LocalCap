@@ -114,7 +114,7 @@
     <string name="ai_live_correction">Use language model in live captions</string>
     <string name="ai_live_local_notice_title">Use the local model in live captions</string>
     <string name="ai_live_local_notice_message">The local model usually takes 0.3–0.5 seconds per reply and shares CPU and memory with speech recognition. An online API depends on your network speed. These factors may affect your experience.</string>
-    <string name="plugin_qwen_llm_limit">The local model is small, so its text correction is limited.</string>
+    <string name="plugin_qwen_llm_limit">Because the local model is small, correction and translation quality may be limited.</string>
     <string name="ai_live_correction_detail">Asynchronously refines completed sentences.</string>
     <string name="ai_file_correction">Use language model in video subtitles</string>
     <string name="ai_file_correction_detail">Refines punctuation, typos, and context consistency in batches during SRT export.</string>
