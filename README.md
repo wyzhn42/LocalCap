@@ -5,8 +5,8 @@
 **Offline Captions & Subtitles for Android**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/wyzhn42/LocalCap?color=6750A4)](https://github.com/wyzhn42/LocalCap/releases/latest)
-[![Android](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)](https://github.com/wyzhn42/LocalCap/releases/latest)
+[![Release](https://img.shields.io/github/v/release/wyzhn42/LocalCap?include_prereleases&color=6750A4)](https://github.com/wyzhn42/LocalCap/releases)
+[![Android](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)](https://github.com/wyzhn42/LocalCap/releases)
 
 **English** | [简体中文](README_ZH.md)
 
@@ -23,7 +23,7 @@ LocalCap is an offline Android app for real-time live captions and video subtitl
 
 ## Download
 
-Download the installer from [GitHub Releases](https://github.com/wyzhn42/LocalCap/releases/latest). LocalCap supports Android 10 and newer.
+Download the installer from [GitHub Releases](https://github.com/wyzhn42/LocalCap/releases). LocalCap supports Android 10 and newer.
 
 Choose the edition that fits your needs. The three editions differ only in which model plugins are pre-bundled in the APK; you can switch anytime by importing model plugin ZIPs manually.
 
