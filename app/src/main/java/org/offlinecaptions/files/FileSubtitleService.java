@@ -182,10 +182,21 @@ public final class FileSubtitleService extends Service {
         }
     }
 
+    public static boolean isSubtitleFile(String name) {
+        return name != null && name.toLowerCase(java.util.Locale.ROOT).endsWith(".srt");
+    }
+
+    public static boolean allSubtitles(List<Input> inputs) {
+        return inputs != null && !inputs.isEmpty()
+                && inputs.stream().allMatch(input -> isSubtitleFile(input.name()));
+    }
+
     public static void start(Context context, List<Input> inputs, Uri inputFolder, String sourceName,
                              Uri folder, String destinationName, ModelPack model, boolean pauseBased) {
         restore(context);
         if (state.active() || request != null) return;
+        boolean srtOnly = allSubtitles(inputs);
+        if (!srtOnly && model == null) return;
         List<Grant> grants = new ArrayList<>();
         ContentResolver resolver = context.getContentResolver();
         int read = Intent.FLAG_GRANT_READ_URI_PERMISSION;
@@ -200,7 +211,8 @@ public final class FileSubtitleService extends Service {
         for (Input input : inputs) pending.add(new Result(input.displayPath(), Step.WAITING, "", 0));
         String safeSource = sourceName == null ? "" : sourceName;
         String safeDestination = destinationName == null ? "" : destinationName;
-        request = new Request(List.copyOf(inputs), folder, safeSource, safeDestination, model.id(), grants,
+        String modelId = model == null ? "" : model.id();
+        request = new Request(List.copyOf(inputs), folder, safeSource, safeDestination, modelId, grants,
                 UUID.randomUUID().toString(), pending, persistent, pauseBased);
         if (persistent && !save(context, request)) {
             releaseGrants(resolver, request);
@@ -342,6 +354,10 @@ public final class FileSubtitleService extends Service {
     }
 
     private void runBatch(Request job) {
+        if (allSubtitles(job.inputs())) {
+            runSubtitleOnlyBatch(job);
+            return;
+        }
         int problem = R.string.model_failed;
         boolean nnapiEnabled = HardwareAcceleration.enabled(this);
         try (var slot = RecognitionSlot.acquire()) {
@@ -438,6 +454,87 @@ public final class FileSubtitleService extends Service {
             int message = problem;
             boolean interrupted = stopping || Thread.currentThread().isInterrupted();
             main.post(() -> done(job, message, interrupted));
+        }
+    }
+
+    private void runSubtitleOnlyBatch(Request job) {
+        int problem = R.string.file_folder_failed;
+        try {
+            ModelLibrary library = new ModelLibrary(this);
+            FileSubtitleExporter exporter = new FileSubtitleExporter(this, job.directory());
+            Path directory = jobDir(this, job);
+            Files.createDirectories(directory);
+            var prefs = CaptionSettings.preferences(this);
+            org.offlinecaptions.core.SubtitleCorrector corrector =
+                    org.offlinecaptions.ai.SubtitleCorrectorFactory.openForFile(this, library);
+            if (corrector == null) {
+                problem = R.string.file_srt_needs_llm;
+                return;
+            }
+            boolean translates = org.offlinecaptions.ai.SubtitleCorrectorFactory.isFileTranslateEnabled(prefs);
+            String mode = org.offlinecaptions.ai.SubtitleCorrectorFactory.resolveDisplayMode(prefs, false);
+            String suffix = translates
+                    ? (org.offlinecaptions.ai.SubtitleLanguages.MODE_TARGET.equals(mode)
+                    ? "translated" : "bilingual")
+                    : "corrected";
+            problem = 0;
+            try {
+                int size = job.inputs().size();
+                for (int index = 0; index < size && !stopping; index++) {
+                    if (job.results().get(index).step() == Step.EXPORTED) continue;
+                    Input input = job.inputs().get(index);
+                    final int fileIdx = index;
+                    setResult(job, index, new Result(input.displayPath(), Step.PROCESSING, "", 0));
+                    try {
+                        String raw = readUtf8(getContentResolver(), input.uri());
+                        String outputText = org.offlinecaptions.core.SrtBatchProcessor.correctSrt(
+                                raw, corrector, 16, (doneCues, totalCues) -> {
+                                    int pct = totalCues <= 0 ? 0
+                                            : Math.min(100, (int) Math.round(
+                                            ((fileIdx + doneCues / (double) totalCues) / size) * 100.0));
+                                    main.post(() -> {
+                                        if (request != job || state.cancelling()) return;
+                                        update(new State(true, false, false, results(job), pct, -1, 0,
+                                                job.sourceName(), job.destinationName(), job.modelId()));
+                                    });
+                                });
+                        String filename = exporter.writeSrt(new ExportCheckpoint(directory, index),
+                                input.name(), suffix, outputText);
+                        setResult(job, index, new Result(input.displayPath(), Step.EXPORTED, filename, 0));
+                        if (!save(this, job)) {
+                            Log.w("LocalCapFiles", "Could not commit completed SRT translation");
+                        }
+                    } catch (IOException | RuntimeException error) {
+                        if (stopping || Thread.currentThread().isInterrupted()) {
+                            throw new InterruptedException();
+                        }
+                        Log.w("LocalCapFiles", "SRT translation failed", error);
+                        setResult(job, index, new Result(input.displayPath(), Step.FAILED, "", R.string.file_export_failed));
+                    }
+                }
+            } finally {
+                if (corrector instanceof java.io.Closeable closeable) {
+                    try { closeable.close(); } catch (IOException ignored) {}
+                }
+            }
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        } catch (IOException | RuntimeException error) {
+            Log.w("LocalCapFiles", "Unable to run SRT translation batch", error);
+        } finally {
+            int message = problem;
+            boolean interrupted = stopping || Thread.currentThread().isInterrupted();
+            main.post(() -> done(job, message, interrupted));
+        }
+    }
+
+    private static String readUtf8(ContentResolver resolver, Uri uri) throws IOException {
+        try (var in = resolver.openInputStream(uri)) {
+            if (in == null) throw new IOException("Subtitle file unavailable");
+            var out = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            for (int n; (n = in.read(buf)) != -1; ) out.write(buf, 0, n);
+            return out.toString(java.nio.charset.StandardCharsets.UTF_8.name());
         }
     }
 

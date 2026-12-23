@@ -60,8 +60,9 @@ import java.util.List;
 import java.util.function.Consumer;
 
 public final class MainScreen {
-    public record FileActions(Runnable pickFiles, Runnable pickInputFolder, Runnable pickOutputFolder,
-                              Runnable generate, Runnable cancel, Runnable stopLive, Runnable discard) {}
+    public record FileActions(Runnable pickFiles, Runnable pickInputFolder, Runnable pickSubtitles,
+                              Runnable pickOutputFolder, Runnable generate, Runnable cancel,
+                              Runnable stopLive, Runnable discard) {}
 
     public static final int SHEET_MODEL = 1;
     public static final int SHEET_ABOUT = 3;
@@ -222,17 +223,31 @@ public final class MainScreen {
         LinearLayout modelRow = homeNavRow(context, R.drawable.ic_tab_plugins, R.string.current_model,
                 currentModelValue, true, this::openModels);
         modelRow.setId(R.id.current_model_card);
+        Views.applyCardRowRipple(modelRow, 20, 0);
         configBody.addView(modelRow, matchWrap());
         configBody.addView(cardDivider(context));
 
+        LinearLayout liveEntry = new LinearLayout(context);
+        liveEntry.setOrientation(LinearLayout.VERTICAL);
+        liveEntry.setClickable(true);
+        liveEntry.setFocusable(true);
+        Views.applyCardRowRipple(liveEntry, 0, 20);
+        liveEntry.setOnClickListener(view -> openLiveSettings());
+
         liveSettingsValue = valueLabel(context);
         liveSettingsValue.setText(R.string.home_live_settings_value);
-        configBody.addView(homeNavRow(context, R.drawable.ic_action_style, R.string.live_settings_entry,
-                liveSettingsValue, true, this::openLiveSettings), matchWrap());
+        LinearLayout liveRow = homeNavRow(context, R.drawable.ic_action_style, R.string.live_settings_entry,
+                liveSettingsValue, true, this::openLiveSettings);
+        liveRow.setClickable(false);
+        liveRow.setFocusable(false);
+        liveRow.setOnClickListener(null);
+        liveRow.setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 6));
+        liveEntry.addView(liveRow, matchWrap());
 
         liveBadgeRow = new StatusCard.BadgeFlowLayout(context, dp(context, 6), dp(context, 6));
         liveBadgeRow.setPadding(dp(context, 50), 0, dp(context, 16), dp(context, 14));
-        configBody.addView(liveBadgeRow, matchWrap());
+        liveEntry.addView(liveBadgeRow, matchWrap());
+        configBody.addView(liveEntry, matchWrap());
 
         configCard.addView(configBody);
         add(captionsContainer, configCard, 12);
@@ -287,6 +302,7 @@ public final class MainScreen {
         accelerationValue.setText(R.string.dashboard_unavailable);
         LinearLayout accelRow = homeNavRow(context, R.drawable.ic_dashboard_acceleration,
                 R.string.dashboard_acceleration, accelerationValue, true, () -> openSheet(SHEET_INFERENCE_SETTINGS));
+        Views.applyCardRowRipple(accelRow, 0, 20);
         accelerationIcon = (ImageView) accelRow.getChildAt(0);
         runtimeBody.addView(accelRow, matchWrap());
         runtimeCard.addView(runtimeBody);
@@ -320,7 +336,8 @@ public final class MainScreen {
 
         fileSubtitles = new FileSubtitlePage(context, fileActions, this::openModels,
                 this::openFileSettings);
-        boolean pauseBased = settings.getBoolean(CaptionSettings.PAUSE_BASED_EXPORT, false);
+        boolean pauseBased = settings.getBoolean(CaptionSettings.PAUSE_BASED_EXPORT,
+                CaptionSettings.DEFAULT_PAUSE_BASED_EXPORT);
         fileSubtitles.setPauseBased(pauseBased);
 
         filesPage = column(context, 0);
@@ -452,6 +469,9 @@ public final class MainScreen {
     }
 
     private void refreshSettingsSummaries() {
+        if (settingsContent != null) {
+            settingsContent.refreshOverlaySummary();
+        }
         String mode = settings.getString(CaptionSettings.AI_CORRECTION_MODE, "online");
         CharSequence modeText = AiCorrectionSheet.modeLabel(context, mode);
         boolean liveLlm = settings.getBoolean(CaptionSettings.AI_LIVE_CORRECTION, false);
@@ -471,8 +491,11 @@ public final class MainScreen {
 
         CharSequence track = SettingsPage.audioTrackLabel(context,
                 settings.getString(CaptionSettings.AUDIO_TRACK_PREFERENCE, "auto"));
-        boolean pauseBased = settings.getBoolean(CaptionSettings.PAUSE_BASED_EXPORT, false);
-        boolean fileLlm = settings.getBoolean(CaptionSettings.AI_FILE_CORRECTION, false);
+        boolean pauseBased = settings.getBoolean(CaptionSettings.PAUSE_BASED_EXPORT,
+                CaptionSettings.DEFAULT_PAUSE_BASED_EXPORT);
+        boolean fileLlmConfigured = org.offlinecaptions.ai.SubtitleCorrectorFactory.isFileLlmConfigured(context, settings);
+        boolean fileLlm = org.offlinecaptions.ai.SubtitleCorrectorFactory.isFileCorrectionEnabled(settings)
+                && fileLlmConfigured;
         boolean fileTrans = org.offlinecaptions.ai.SubtitleCorrectorFactory.isFileTranslateEnabled(settings);
         CharSequence fileTarget = org.offlinecaptions.ai.SubtitleLanguages.label(context,
                 org.offlinecaptions.ai.SubtitleCorrectorFactory.resolveTargetLanguage(settings, true));
@@ -819,7 +842,6 @@ public final class MainScreen {
         row.setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12));
         row.setClickable(true);
         row.setFocusable(true);
-        Views.applyRipple(row);
         row.setOnClickListener(view -> onClick.run());
 
         row.addView(rowIcon(context, iconRes), rowIconParams(context));

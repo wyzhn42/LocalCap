@@ -62,7 +62,7 @@ public final class LocalLlmCorrector implements SubtitleCorrector, Closeable {
             return List.of();
         }
         String user = SubtitleCorrector.batchUserPrompt(cues, priorContext, options);
-        String reply = generate(chatMlPrompt(user, options), Math.min(1280, cues.size() * 64));
+        String reply = cleanReply(generate(chatMlPrompt(user, options), Math.min(1280, cues.size() * 64)));
         List<String> parsed = parseNumberedLines(reply, cues);
         if (!options.translates() || !options.bilingual()) {
             return parsed;

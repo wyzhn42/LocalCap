@@ -55,6 +55,7 @@ final class SettingsPage extends LinearLayout {
     private final View llmSection;
     private final LinearLayout llmCard;
     private final MaterialSwitch liveLlmSwitch;
+    private final TextView overlayStyleValue;
     private final TextView liveTranslateDetail;
     private final TextView fileTranslateDetail;
     private final TextView llmModeValue;
@@ -81,16 +82,18 @@ final class SettingsPage extends LinearLayout {
         // 1. General
         add(this, sectionHeading(context, R.string.settings_general), 20);
         LinearLayout generalCard = groupedCard(context, 8);
-        addPickerRow(generalCard, R.string.language_label, 0,
-                currentLanguageLabel(context), valueView -> showLanguageDialog(context));
+        View langRow = rowOf(addPickerRow(generalCard, R.string.language_label, 0,
+                currentLanguageLabel(context), valueView -> showLanguageDialog(context)));
+        Views.applyCardRowRipple(langRow, 20, 20);
 
         // 2. Live captions (module toggles only; sliders live in rounded M3 bottom sheet)
         liveSection = sectionHeading(context, R.string.settings_live_captions);
         add(this, liveSection, 24);
         LinearLayout liveCard = groupedCard(context, 8);
-        addPickerRow(liveCard, R.string.settings_overlay_style, 0,
-                context.getString(R.string.home_live_settings_value),
+        overlayStyleValue = addPickerRow(liveCard, R.string.settings_overlay_style, 0,
+                overlaySummary(context),
                 valueView -> showEmbeddedSheet(context, R.string.settings_overlay_style, overlayContent));
+        Views.applyCardRowRipple(rowOf(overlayStyleValue), 20, 0);
         addDivider(liveCard);
         liveLlmSwitch = addSwitchRow(liveCard, R.string.ai_live_correction, R.string.ai_live_correction_detail,
                 settings.getBoolean(CaptionSettings.AI_LIVE_CORRECTION, false), checked -> {
@@ -104,6 +107,7 @@ final class SettingsPage extends LinearLayout {
                     }
                     onSettingsChanged.run();
                 });
+        Views.applyCardRowRipple((View) liveLlmSwitch.getParent(), 0, 0);
         addDivider(liveCard);
         liveTranslateDetail = addSwitchRowWithDetail(liveCard, R.string.translate_live_switch,
                 translateSummary(context, false),
@@ -113,31 +117,37 @@ final class SettingsPage extends LinearLayout {
                     refreshTranslationSummaries(context);
                     onSettingsChanged.run();
                 });
+        Views.applyCardRowRipple(rowOf(liveTranslateDetail), 0, 20);
 
-        // 3. Video subtitle generation (module toggles only)
+        // 3. Subtitle recognition (matches tab name; pause splitting and LLM correction default ON)
         fileSection = sectionHeading(context, R.string.settings_video_subtitles);
         add(this, fileSection, 24);
         LinearLayout fileCard = groupedCard(context, 8);
-        addPickerRow(fileCard, R.string.export_audio_track, R.string.export_audio_track_description,
+        View trackRow = rowOf(addPickerRow(fileCard, R.string.export_audio_track, R.string.export_audio_track_description,
                 audioTrackLabel(context, settings.getString(CaptionSettings.AUDIO_TRACK_PREFERENCE, "auto")),
-                valueView -> showAudioTrackDialog(context, valueView, onSettingsChanged));
+                valueView -> showAudioTrackDialog(context, valueView, onSettingsChanged)));
+        Views.applyCardRowRipple(trackRow, 20, 0);
         addDivider(fileCard);
-        boolean pauseBased = settings.getBoolean(CaptionSettings.PAUSE_BASED_EXPORT, false);
-        addSwitchRow(fileCard, R.string.export_pause_based, R.string.export_pause_description,
+        boolean pauseBased = settings.getBoolean(CaptionSettings.PAUSE_BASED_EXPORT,
+                CaptionSettings.DEFAULT_PAUSE_BASED_EXPORT);
+        MaterialSwitch pauseSwitch = addSwitchRow(fileCard, R.string.export_pause_based, R.string.export_pause_description,
                 pauseBased, checked -> {
                     settings.edit().putBoolean(CaptionSettings.PAUSE_BASED_EXPORT, checked).apply();
                     onPauseBasedChanged.accept(checked);
                     onSettingsChanged.run();
                 });
+        Views.applyCardRowRipple((View) pauseSwitch.getParent(), 0, 0);
         exportAppliesNext = text(context, R.string.export_applies_next, 13, ON_VARIANT);
+        exportAppliesNext.setPadding(dp(context, 16), 0, dp(context, 16), dp(context, 6));
         exportAppliesNext.setVisibility(View.GONE);
-        add(fileCard, exportAppliesNext, 6);
+        add(fileCard, exportAppliesNext, 0);
         addDivider(fileCard);
-        addSwitchRow(fileCard, R.string.ai_file_correction, R.string.ai_file_correction_detail,
-                settings.getBoolean(CaptionSettings.AI_FILE_CORRECTION, false), checked -> {
+        MaterialSwitch fileLlmSwitch = addSwitchRow(fileCard, R.string.ai_file_correction, R.string.ai_file_correction_detail,
+                SubtitleCorrectorFactory.isFileCorrectionEnabled(settings), checked -> {
                     settings.edit().putBoolean(CaptionSettings.AI_FILE_CORRECTION, checked).apply();
                     onSettingsChanged.run();
                 });
+        Views.applyCardRowRipple((View) fileLlmSwitch.getParent(), 0, 0);
         addDivider(fileCard);
         fileTranslateDetail = addSwitchRowWithDetail(fileCard, R.string.translate_file_switch,
                 translateSummary(context, true),
@@ -147,17 +157,20 @@ final class SettingsPage extends LinearLayout {
                     refreshTranslationSummaries(context);
                     onSettingsChanged.run();
                 });
+        Views.applyCardRowRipple(rowOf(fileTranslateDetail), 0, 20);
 
         // 4. Dedicated Translation section (custom target language + visual display mode preview)
         add(this, sectionHeading(context, R.string.settings_translation), 24);
         LinearLayout transCard = groupedCard(context, 8);
-        addPickerRow(transCard, R.string.translate_target_label, R.string.translate_target_detail,
+        View targetRow = rowOf(addPickerRow(transCard, R.string.translate_target_label, R.string.translate_target_detail,
                 SubtitleLanguages.label(context, SubtitleCorrectorFactory.resolveTargetLanguage(settings, false)),
-                valueView -> showGlobalTargetLangDialog(context, valueView, onSettingsChanged));
+                valueView -> showGlobalTargetLangDialog(context, valueView, onSettingsChanged)));
+        Views.applyCardRowRipple(targetRow, 20, 0);
         addDivider(transCard);
-        addPickerRow(transCard, R.string.translate_mode_label, R.string.translate_mode_detail,
+        View modePreviewRow = rowOf(addPickerRow(transCard, R.string.translate_mode_label, R.string.translate_mode_detail,
                 SubtitleLanguages.modeLabel(context, SubtitleCorrectorFactory.resolveDisplayMode(settings, true)),
-                valueView -> showGlobalDisplayModeSheet(context, valueView, onSettingsChanged));
+                valueView -> showGlobalDisplayModeSheet(context, valueView, onSettingsChanged)));
+        Views.applyCardRowRipple(modePreviewRow, 0, 20);
 
         // 5. Language model: separated Runtime Mode -> Model Engine -> Mode-specific Config
         llmSection = sectionHeading(context, R.string.settings_llm_config);
@@ -167,11 +180,13 @@ final class SettingsPage extends LinearLayout {
         llmModeValue = addPickerRow(llmCard, R.string.ai_correction_mode, 0,
                 AiCorrectionSheet.modeLabel(context, currentMode()),
                 valueView -> showRuntimeModeDialog(context, onSettingsChanged));
+        Views.applyCardRowRipple(rowOf(llmModeValue), 20, 0);
         addDivider(llmCard);
 
         llmEngineValue = addPickerRow(llmCard, R.string.ai_engine_select, 0,
                 AiCorrectionSheet.engineLabel(context, currentMode()),
                 valueView -> showEngineDialog(context, onSettingsChanged));
+        Views.applyCardRowRipple(rowOf(llmEngineValue), 0, 0);
         addDivider(llmCard);
 
         AiCorrectionSheet aiConfig = new AiCorrectionSheet(context, settings, () -> {
@@ -182,7 +197,8 @@ final class SettingsPage extends LinearLayout {
         llmOnlineConfigValue = addPickerRow(llmCard, R.string.ai_api_config_label, 0,
                 onlineConfigSummary(context),
                 valueView -> showEmbeddedSheet(context, R.string.ai_api_config_label, aiConfig));
-        llmOnlineConfigRow = (View) llmOnlineConfigValue.getParent().getParent();
+        llmOnlineConfigRow = rowOf(llmOnlineConfigValue);
+        Views.applyCardRowRipple(llmOnlineConfigRow, 0, 0);
 
         llmLocalStatusValue = addPickerRow(llmCard, R.string.ai_engine_local_qwen3, 0,
                 localStatusSummary(context),
@@ -191,42 +207,68 @@ final class SettingsPage extends LinearLayout {
                         onOpenPlugins.run();
                     }
                 });
-        llmLocalStatusRow = (View) llmLocalStatusValue.getParent().getParent();
+        llmLocalStatusRow = rowOf(llmLocalStatusValue);
+        Views.applyCardRowRipple(llmLocalStatusRow, 0, 0);
 
         refreshLlmSection(context);
         refreshLlmAvailability();
 
         addDivider(llmCard);
-        add(llmCard, iconButton(context, R.string.ai_test_chat_open,
-                R.drawable.ic_state_play, true, onTestLlm), 4);
+        LinearLayout llmBtnWrap = new LinearLayout(context);
+        llmBtnWrap.setOrientation(VERTICAL);
+        llmBtnWrap.setPadding(dp(context, 16), dp(context, 8), dp(context, 16), dp(context, 14));
+        llmBtnWrap.addView(iconButton(context, R.string.ai_test_chat_open,
+                R.drawable.ic_state_play, true, onTestLlm), new LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        add(llmCard, llmBtnWrap, 0);
 
         // 6. Diagnostics
         add(this, sectionHeading(context, R.string.settings_diagnostics), 24);
         LinearLayout diagCard = groupedCard(context, 8);
-        addSwitchRow(diagCard, R.string.diagnostics_record, R.string.diagnostics_detail,
+        MaterialSwitch diagSwitch = addSwitchRow(diagCard, R.string.diagnostics_record, R.string.diagnostics_detail,
                 InferenceDiagnostics.enabled(context), checked -> InferenceDiagnostics.setEnabled(context, checked));
+        Views.applyCardRowRipple((View) diagSwitch.getParent(), 20, 0);
         addDivider(diagCard);
-        add(diagCard, iconButton(context, R.string.diagnostics_export,
-                R.drawable.ic_action_external, true, onExportDiagnostics), 4);
+        LinearLayout diagBtnWrap = new LinearLayout(context);
+        diagBtnWrap.setOrientation(VERTICAL);
+        diagBtnWrap.setPadding(dp(context, 16), dp(context, 8), dp(context, 16), dp(context, 14));
+        diagBtnWrap.addView(iconButton(context, R.string.diagnostics_export,
+                R.drawable.ic_action_external, true, onExportDiagnostics), new LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        add(diagCard, diagBtnWrap, 0);
 
         // 7. About
         add(this, sectionHeading(context, R.string.about), 24);
         LinearLayout aboutCard = groupedCard(context, 8);
+        LinearLayout aboutHeader = new LinearLayout(context);
+        aboutHeader.setOrientation(VERTICAL);
+        aboutHeader.setPadding(dp(context, 16), dp(context, 16), dp(context, 16), dp(context, 8));
         TextView appName = text(context, R.string.app_title, 18, ON_SURFACE);
         appName.setTypeface(null, Typeface.BOLD);
-        add(aboutCard, appName, 0);
+        aboutHeader.addView(appName);
         TextView versionLabel = text(context, 0, 13, ON_VARIANT);
         versionLabel.setText(context.getString(R.string.about_version_info, version, context.getString(edition)));
-        add(aboutCard, versionLabel, 4);
+        LayoutParams verLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        verLp.topMargin = dp(context, 4);
+        aboutHeader.addView(versionLabel, verLp);
+        add(aboutCard, aboutHeader, 0);
         addDivider(aboutCard);
+        LinearLayout aboutBtns = new LinearLayout(context);
+        aboutBtns.setOrientation(VERTICAL);
+        aboutBtns.setPadding(dp(context, 16), dp(context, 8), dp(context, 16), dp(context, 16));
         MaterialButton update = iconButton(context, R.string.check_updates,
                 R.drawable.ic_action_external, true, onUpdate);
         update.setId(R.id.check_updates);
-        add(aboutCard, update, 0);
-        add(aboutCard, iconButton(context, R.string.about_source,
+        add(aboutBtns, update, 0);
+        add(aboutBtns, iconButton(context, R.string.about_source,
                 R.drawable.ic_action_external, false, onSource), 8);
-        add(aboutCard, iconButton(context, R.string.about_feedback,
+        add(aboutBtns, iconButton(context, R.string.about_feedback,
                 R.drawable.ic_action_external, false, onFeedback), 8);
+        add(aboutCard, aboutBtns, 0);
+    }
+
+    private static View rowOf(View inner) {
+        return (View) inner.getParent().getParent();
     }
 
     View liveSection() {
@@ -345,6 +387,16 @@ final class SettingsPage extends LinearLayout {
         fileTranslateDetail.setText(translateSummary(context, true));
     }
 
+    private String overlaySummary(Context context) {
+        return context.getString(R.string.settings_overlay_summary,
+                CaptionSettings.IntSetting.FONT_SIZE.read(settings),
+                CaptionSettings.IntSetting.LINES.read(settings));
+    }
+
+    void refreshOverlaySummary() {
+        overlayStyleValue.setText(overlaySummary(getContext()));
+    }
+
     private static void showEmbeddedSheet(Context context, int titleRes, View content) {
         if (content.getParent() instanceof ViewGroup parent) {
             parent.removeView(content);
@@ -380,8 +432,6 @@ final class SettingsPage extends LinearLayout {
         card.setRadius(dp(context, 20));
         LinearLayout body = new LinearLayout(context);
         body.setOrientation(VERTICAL);
-        int pad = dp(context, 16);
-        body.setPadding(pad, dp(context, 8), pad, dp(context, 8));
         card.addView(body);
         add(this, card, topMarginDp);
         return body;
@@ -390,11 +440,11 @@ final class SettingsPage extends LinearLayout {
     private static void addDivider(LinearLayout card) {
         Context context = card.getContext();
         MaterialDivider divider = new MaterialDivider(context);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        params.topMargin = dp(context, 8);
-        params.bottomMargin = dp(context, 8);
-        card.addView(divider, params);
+        divider.setDividerThickness(dp(context, 1));
+        divider.setDividerInsetStart(dp(context, 16));
+        divider.setDividerInsetEnd(dp(context, 16));
+        card.addView(divider, new LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     }
 
     private static MaterialSwitch addSwitchRow(LinearLayout card, int titleRes, int detailRes,
@@ -403,8 +453,8 @@ final class SettingsPage extends LinearLayout {
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(context, 52));
-        row.setPadding(dp(context, 4), dp(context, 4), dp(context, 4), dp(context, 4));
+        row.setMinimumHeight(dp(context, 56));
+        row.setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12));
         LinearLayout textCol = new LinearLayout(context);
         textCol.setOrientation(VERTICAL);
         TextView title = text(context, titleRes, 15, ON_SURFACE);
@@ -427,7 +477,6 @@ final class SettingsPage extends LinearLayout {
         row.addView(toggle);
         row.setClickable(true);
         row.setFocusable(true);
-        Views.applyRipple(row);
         row.setOnClickListener(v -> {
             if (toggle.isEnabled()) toggle.toggle();
         });
@@ -440,12 +489,12 @@ final class SettingsPage extends LinearLayout {
         Context context = card.getContext();
         LinearLayout wrapper = new LinearLayout(context);
         wrapper.setOrientation(VERTICAL);
-        wrapper.setPadding(dp(context, 4), dp(context, 4), dp(context, 4), dp(context, 4));
+        wrapper.setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12));
 
         LinearLayout header = new LinearLayout(context);
         header.setOrientation(HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setMinimumHeight(dp(context, 48));
+        header.setMinimumHeight(dp(context, 32));
 
         TextView title = text(context, titleRes, 15, ON_SURFACE);
         LayoutParams titleParams = new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
@@ -474,9 +523,10 @@ final class SettingsPage extends LinearLayout {
             detailParams.topMargin = dp(context, 2);
             wrapper.addView(detail, detailParams);
         }
+        wrapper.setMinimumHeight(dp(context, 56));
+        wrapper.setGravity(Gravity.CENTER_VERTICAL);
         wrapper.setClickable(true);
         wrapper.setFocusable(true);
-        Views.applyRipple(wrapper);
         wrapper.setOnClickListener(v -> onClick.accept(valueView));
         card.addView(wrapper, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return valueView;
@@ -561,8 +611,8 @@ final class SettingsPage extends LinearLayout {
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(context, 52));
-        row.setPadding(dp(context, 4), dp(context, 4), dp(context, 4), dp(context, 4));
+        row.setMinimumHeight(dp(context, 56));
+        row.setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12));
         LinearLayout textCol = new LinearLayout(context);
         textCol.setOrientation(VERTICAL);
         TextView title = text(context, titleRes, 15, ON_SURFACE);
@@ -584,7 +634,6 @@ final class SettingsPage extends LinearLayout {
         row.addView(toggle);
         row.setClickable(true);
         row.setFocusable(true);
-        Views.applyRipple(row);
         row.setOnClickListener(v -> {
             if (toggle.isEnabled()) toggle.toggle();
         });

@@ -57,4 +57,42 @@ public class SrtBatchProcessorTest {
         List<SubtitleCorrector.Cue> fallbackParsed = SrtBatchProcessor.parse(fallback);
         assertEquals("helo world", fallbackParsed.get(0).text());
     }
+
+    @Test
+    public void translatesBilingualMultiLineSrtWithBomAndProgress() {
+        String input = "\uFEFF" + """
+                1
+                00:00:01,000 --> 00:00:03,000
+                Hello world
+
+                2
+                00:00:03,500 --> 00:00:05,000
+                Nice to meet you
+                """;
+        SubtitleCorrector.Options opts = new SubtitleCorrector.Options(false, "Simplified Chinese", true);
+        SubtitleCorrector translator = new SubtitleCorrector() {
+            @Override
+            public List<String> correctBatch(List<Cue> cues, String priorContext) {
+                List<String> out = new ArrayList<>();
+                for (Cue cue : cues) {
+                    String zh = cue.text().equals("Hello world") ? "你好，世界" : "很高兴见到你";
+                    out.add(SubtitleCorrector.applyBilingual(cue.text(), zh, opts));
+                }
+                return out;
+            }
+
+            @Override
+            public String correctLive(String utterance, String recentContext) {
+                return utterance;
+            }
+        };
+        List<String> ticks = new ArrayList<>();
+        String output = SrtBatchProcessor.correctSrt(input, translator, 1,
+                (done, total) -> ticks.add(done + "/" + total));
+        assertEquals(List.of("0/2", "1/2", "2/2"), ticks);
+        List<SubtitleCorrector.Cue> parsed = SrtBatchProcessor.parse(output);
+        assertEquals(2, parsed.size());
+        assertEquals("Hello world\n你好，世界", parsed.get(0).text());
+        assertEquals("Nice to meet you\n很高兴见到你", parsed.get(1).text());
+    }
 }

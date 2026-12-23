@@ -163,6 +163,32 @@ final class FileSubtitleExporter {
         return displayName(resolver, document, inputName + ".srt");
     }
 
+    String writeSrt(ExportCheckpoint checkpoint, String inputName, String suffix, String content)
+            throws IOException {
+        if (checkpoint.target == null) {
+            int extension = inputName.lastIndexOf('.');
+            String base = extension > 0 ? inputName.substring(0, extension) : inputName;
+            base = base.replace('/', '_').replace('\\', '_');
+            String cleanSuffix = (suffix == null || suffix.isBlank()) ? "translated" : suffix.trim();
+            String name = base + "." + cleanSuffix + ".srt";
+            synchronized (this) {
+                for (int n = 2; usedNames.contains(name.toLowerCase(Locale.ROOT)); n++) {
+                    name = base + "." + cleanSuffix + " (" + n + ").srt";
+                }
+                Uri document = DocumentsContract.createDocument(resolver, directory, "application/x-subrip", name);
+                if (document == null) throw new IOException("Could not create an SRT document");
+                checkpoint.target = document;
+                checkpoint.save();
+                usedNames.add(name.toLowerCase(Locale.ROOT));
+            }
+        }
+        try (OutputStream output = resolver.openOutputStream(checkpoint.target, "wt")) {
+            if (output == null) throw new IOException("Could not write an SRT document");
+            output.write(content.getBytes(StandardCharsets.UTF_8));
+        }
+        return displayName(resolver, checkpoint.target, inputName);
+    }
+
     static String displayName(ContentResolver resolver, Uri uri, String fallback) {
         try (Cursor cursor = resolver.query(uri, new String[] {OpenableColumns.DISPLAY_NAME},
                 null, null, null)) {

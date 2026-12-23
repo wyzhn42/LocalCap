@@ -117,9 +117,10 @@ final class LlmTestSheet extends LinearLayout {
         proofreadSwitch.setMinHeight(dp(context, 48));
         proofreadSwitch.setContentDescription(context.getString(R.string.ai_test_proofread_mode));
         modeRow.addView(proofreadSwitch);
+        modeRow.setPadding(dp(context, 8), dp(context, 4), dp(context, 8), dp(context, 4));
         modeRow.setClickable(true);
         modeRow.setFocusable(true);
-        Views.applyRipple(modeRow);
+        Views.applyPillRipple(modeRow, 12);
         modeRow.setOnClickListener(v -> proofreadSwitch.toggle());
         add(this, modeRow, 12);
 

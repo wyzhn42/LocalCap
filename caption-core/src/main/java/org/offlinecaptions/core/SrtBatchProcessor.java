@@ -20,6 +20,11 @@ public final class SrtBatchProcessor {
     }
 
     public static String correctSrt(String srtContent, SubtitleCorrector corrector, int batchSize) {
+        return correctSrt(srtContent, corrector, batchSize, null);
+    }
+
+    public static String correctSrt(String srtContent, SubtitleCorrector corrector, int batchSize,
+                                    java.util.function.BiConsumer<Integer, Integer> onProgress) {
         if (srtContent == null || srtContent.isBlank() || corrector == null) {
             return srtContent;
         }
@@ -30,6 +35,9 @@ public final class SrtBatchProcessor {
         int step = Math.max(1, batchSize);
         List<String> correctedTexts = new ArrayList<>(cues.size());
         StringBuilder priorContext = new StringBuilder();
+        if (onProgress != null) {
+            onProgress.accept(0, cues.size());
+        }
         for (int start = 0; start < cues.size(); start += step) {
             int end = Math.min(cues.size(), start + step);
             List<Cue> batch = cues.subList(start, end);
@@ -52,12 +60,16 @@ public final class SrtBatchProcessor {
                 if (priorContext.length() > 0) priorContext.append('\n');
                 priorContext.append(correctedTexts.get(i).replace('\n', ' '));
             }
+            if (onProgress != null) {
+                onProgress.accept(end, cues.size());
+            }
         }
         return format(cues, correctedTexts);
     }
 
     public static List<Cue> parse(String srtContent) {
-        String normalized = srtContent.replace("\r\n", "\n").replace('\r', '\n');
+        String normalized = srtContent.startsWith("\uFEFF") ? srtContent.substring(1) : srtContent;
+        normalized = normalized.replace("\r\n", "\n").replace('\r', '\n');
         String[] blocks = normalized.split("\n{2,}");
         List<Cue> cues = new ArrayList<>();
         for (String block : blocks) {

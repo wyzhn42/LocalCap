@@ -21,6 +21,8 @@ public final class CaptionSettings {
     public static final String AI_FILE_CORRECTION = "ai_file_correction";
     public static final String AI_LIVE_TRANSLATE = "ai_live_translate";
     public static final String AI_FILE_TRANSLATE = "ai_file_translate";
+    public static final boolean DEFAULT_PAUSE_BASED_EXPORT = true;
+    public static final boolean DEFAULT_AI_FILE_CORRECTION = true;
     public static final String TRANSLATE_TARGET_LANG = "translate_target_lang";
     public static final String TRANSLATE_DISPLAY_MODE = "translate_display_mode";
     public static final String AI_LIVE_TARGET_LANG = "ai_live_target_lang";
