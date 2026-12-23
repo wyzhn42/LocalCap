@@ -3,6 +3,7 @@ package org.offlinecaptions.core;
 import org.offlinecaptions.core.CaptionUpdate.WaitingState;
 
 import java.io.IOException;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
@@ -38,17 +39,22 @@ public final class CaptionSession {
         short[] samples = new short[chunkSamples];
         long lastAudio = elapsedMillis.getAsLong();
         long captionChangedAt = 0;
-        final String[] finalTextRef = {""};
-        final String[] asyncRefinedRef = {""};
+        String finalText = "";
+        String lastRefined = "";
+        AtomicReference<String> asyncRefinedRef = new AtomicReference<>("");
         TwoPassCaptionDisplay display = twoPass ? new TwoPassCaptionDisplay() : null;
         CaptionUpdate lastUpdateSent = new CaptionUpdate("", WaitingState.WAITING_FOR_PLAYBACK);
         while (!Thread.currentThread().isInterrupted()) {
             int count = audio.read(samples);
+            String pendingRefined = asyncRefinedRef.getAndSet("");
+            if (!pendingRefined.isEmpty() && !pendingRefined.equals(finalText)) {
+                finalText = pendingRefined;
+                lastRefined = pendingRefined;
+                captionChangedAt = elapsedMillis.getAsLong();
+            }
             if (count == 0) {
-                if (!asyncRefinedRef[0].isEmpty() && !asyncRefinedRef[0].equals(finalTextRef[0])) {
-                    finalTextRef[0] = asyncRefinedRef[0];
-                    asyncRefinedRef[0] = "";
-                    CaptionUpdate refinedUpdate = new CaptionUpdate(finalTextRef[0], WaitingState.LISTENING);
+                if (!pendingRefined.isEmpty()) {
+                    CaptionUpdate refinedUpdate = new CaptionUpdate(finalText, WaitingState.LISTENING);
                     if (!refinedUpdate.equals(lastUpdateSent)) {
                         onCaption.accept(refinedUpdate);
                         lastUpdateSent = refinedUpdate;
@@ -59,8 +65,9 @@ public final class CaptionSession {
             }
             if (audio.hasDiscontinuity()) {
                 recognizer.reset();
-                finalTextRef[0] = "";
-                asyncRefinedRef[0] = "";
+                finalText = "";
+                lastRefined = "";
+                asyncRefinedRef.set("");
                 if (liveCorrector != null) liveCorrector.invalidatePending();
                 if (display != null) display.reset();
             }
@@ -77,38 +84,34 @@ public final class CaptionSession {
                 String completed = recognizer.completedText().trim();
                 long completedAt = elapsedMillis.getAsLong();
                 if (!completed.isEmpty() && (display == null
-                        || !display.isImmediateDowngrade(finalTextRef[0], completed, raw, completedAt))) {
+                        || !display.isImmediateDowngrade(finalText, completed, raw, completedAt))) {
                     // A failed/declined refinement returns the raw draft; keep displaying it in
                     // the same style. Only a corrected result is trusted verbatim.
-                    finalTextRef[0] = display != null && completed.equals(raw)
+                    finalText = display != null && completed.equals(raw)
                             ? TwoPassCaptionDisplay.readableDraft(completed) : completed;
-                    asyncRefinedRef[0] = "";
                     captionChangedAt = completedAt;
                     if (display != null) display.finalizeText(completed, raw, completedAt);
-                    if (liveCorrector != null && !finalTextRef[0].isEmpty()) {
-                        String committed = finalTextRef[0];
-                        liveCorrector.submit(committed, refined -> asyncRefinedRef[0] = refined);
+                    if (liveCorrector != null && !finalText.isEmpty()) {
+                        String committed = finalText;
+                        liveCorrector.submit(committed, asyncRefinedRef::set);
                     }
                 }
             } else {
                 partial = recognizer.partialText().trim();
-                if (!partial.isEmpty()) {
-                    asyncRefinedRef[0] = "";
-                }
             }
 
-            if (now - captionChangedAt >= IDLE_TIMEOUT_MS && !finalTextRef[0].isEmpty()) {
-                finalTextRef[0] = "";
-                asyncRefinedRef[0] = "";
+            if (now - captionChangedAt >= IDLE_TIMEOUT_MS && !finalText.isEmpty()) {
+                finalText = "";
+                lastRefined = "";
+                asyncRefinedRef.set("");
             }
-            String shownFinal = !asyncRefinedRef[0].isEmpty() ? asyncRefinedRef[0] : finalTextRef[0];
-            String caption = display == null ? (partial.isEmpty() ? shownFinal : partial)
-                    : display.present(shownFinal, partial, now);
+            String caption = composeCaption(display, finalText, lastRefined, partial, now, liveCorrector != null);
             WaitingState waitingState = WaitingState.LISTENING;
             if (now - lastAudio >= IDLE_TIMEOUT_MS) {
                 caption = "";
-                finalTextRef[0] = "";
-                asyncRefinedRef[0] = "";
+                finalText = "";
+                lastRefined = "";
+                asyncRefinedRef.set("");
                 if (liveCorrector != null) liveCorrector.invalidatePending();
                 if (display != null) display.reset();
                 waitingState = WaitingState.NO_AUDIO;
@@ -122,6 +125,25 @@ public final class CaptionSession {
                 lastUpdateSent = update;
             }
         }
+    }
+
+    private static String composeCaption(TwoPassCaptionDisplay display, String finalText,
+                                         String lastRefined, String partial, long now,
+                                         boolean liveAiActive) {
+        if (display != null) {
+            return display.present(finalText, partial, now);
+        }
+        if (partial.isEmpty()) {
+            return finalText;
+        }
+        if (liveAiActive && !lastRefined.isEmpty()) {
+            int newline = lastRefined.indexOf('\n');
+            if (newline > 0 && newline < lastRefined.length() - 1) {
+                return partial + "\n" + lastRefined.substring(newline + 1).trim();
+            }
+            return lastRefined;
+        }
+        return partial;
     }
 
     private static boolean hasSignal(short[] samples, int count) {
