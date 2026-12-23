@@ -90,6 +90,7 @@ public final class MainScreen {
     private final MaterialButton actionButton;
     private final TextView currentModelValue;
     private final TextView liveSettingsValue;
+    private final StatusCard.BadgeFlowLayout liveBadgeRow;
     private final TextView memoryBadge;
     private final TextView cpuBadge;
     private final LinearProgressIndicator cpuBar;
@@ -228,6 +229,11 @@ public final class MainScreen {
         liveSettingsValue.setText(R.string.home_live_settings_value);
         configBody.addView(homeNavRow(context, R.drawable.ic_action_style, R.string.live_settings_entry,
                 liveSettingsValue, true, this::openLiveSettings), matchWrap());
+
+        liveBadgeRow = new StatusCard.BadgeFlowLayout(context, dp(context, 6), dp(context, 6));
+        liveBadgeRow.setPadding(dp(context, 50), 0, dp(context, 16), dp(context, 14));
+        configBody.addView(liveBadgeRow, matchWrap());
+
         configCard.addView(configBody);
         add(captionsContainer, configCard, 12);
 
@@ -390,12 +396,16 @@ public final class MainScreen {
             View target = pageView(tab);
             float direction = tabOrder(tab) >= tabOrder(previous) ? 1f : -1f;
             target.setAlpha(0f);
-            target.setTranslationX(direction * dp(context, 20));
+            target.setScaleX(0.985f);
+            target.setScaleY(0.985f);
+            target.setTranslationX(direction * dp(context, 16));
             target.animate()
                     .alpha(1f)
+                    .scaleX(1f)
+                    .scaleY(1f)
                     .translationX(0f)
-                    .setDuration(200)
-                    .setInterpolator(new FastOutSlowInInterpolator())
+                    .setDuration(UiMotion.PAGE_ENTER_MS)
+                    .setInterpolator(UiMotion.EMPHASIZED_DECELERATE)
                     .start();
         }
     }
@@ -417,6 +427,8 @@ public final class MainScreen {
     private static void resetPageTransition(View page) {
         page.animate().cancel();
         page.setAlpha(1f);
+        page.setScaleX(1f);
+        page.setScaleY(1f);
         page.setTranslationX(0f);
     }
 
@@ -440,27 +452,61 @@ public final class MainScreen {
     }
 
     private void refreshSettingsSummaries() {
-        CaptionSettings.Appearance appearance = CaptionSettings.appearance(settings);
         String mode = settings.getString(CaptionSettings.AI_CORRECTION_MODE, "online");
+        CharSequence modeText = AiCorrectionSheet.modeLabel(context, mode);
         boolean liveLlm = settings.getBoolean(CaptionSettings.AI_LIVE_CORRECTION, false);
-        liveSettingsValue.setText(liveLlm
-                ? context.getString(R.string.badge_llm, AiCorrectionSheet.modeLabel(context, mode))
-                : context.getString(R.string.home_live_settings_value));
+        boolean liveTrans = org.offlinecaptions.ai.SubtitleCorrectorFactory.isLiveTranslateEnabled(settings);
+        CharSequence liveTarget = org.offlinecaptions.ai.SubtitleLanguages.label(context,
+                org.offlinecaptions.ai.SubtitleCorrectorFactory.resolveTargetLanguage(settings, false));
+
+        liveSettingsValue.setText(R.string.home_live_settings_value);
+        List<StatusCard.Badge> liveBadges = new java.util.ArrayList<>();
+        liveBadges.add(new StatusCard.Badge(
+                context.getString(R.string.badge_llm, liveLlm ? modeText : context.getString(R.string.state_off)),
+                liveLlm));
+        liveBadges.add(new StatusCard.Badge(
+                context.getString(R.string.badge_translate, liveTrans ? liveTarget : context.getString(R.string.state_off)),
+                liveTrans));
+        renderLiveBadges(liveBadges);
 
         CharSequence track = SettingsPage.audioTrackLabel(context,
                 settings.getString(CaptionSettings.AUDIO_TRACK_PREFERENCE, "auto"));
         boolean pauseBased = settings.getBoolean(CaptionSettings.PAUSE_BASED_EXPORT, false);
         boolean fileLlm = settings.getBoolean(CaptionSettings.AI_FILE_CORRECTION, false);
-        CharSequence fileLlmText = fileLlm
-                ? AiCorrectionSheet.modeLabel(context, mode)
-                : context.getString(R.string.state_off);
+        boolean fileTrans = org.offlinecaptions.ai.SubtitleCorrectorFactory.isFileTranslateEnabled(settings);
+        CharSequence fileTarget = org.offlinecaptions.ai.SubtitleLanguages.label(context,
+                org.offlinecaptions.ai.SubtitleCorrectorFactory.resolveTargetLanguage(settings, true));
+        CharSequence fileLlmText = fileLlm ? modeText : context.getString(R.string.state_off);
         List<StatusCard.Badge> fileBadges = new java.util.ArrayList<>();
         fileBadges.add(new StatusCard.Badge(context.getString(R.string.badge_track, track), false));
         if (pauseBased) {
             fileBadges.add(new StatusCard.Badge(context.getString(R.string.badge_pause_split), true));
         }
         fileBadges.add(new StatusCard.Badge(context.getString(R.string.badge_llm, fileLlmText), fileLlm));
+        fileBadges.add(new StatusCard.Badge(
+                context.getString(R.string.badge_translate, fileTrans ? fileTarget : context.getString(R.string.state_off)),
+                fileTrans));
         fileSubtitles.setSettingsBadges(fileBadges);
+    }
+
+    private void renderLiveBadges(List<StatusCard.Badge> badges) {
+        UiMotion.beginTransition(liveBadgeRow);
+        liveBadgeRow.removeAllViews();
+        int neutralBg = color(context, com.google.android.material.R.attr.colorSurfaceVariant);
+        int neutralFg = color(context, ON_VARIANT);
+        int activeBg = color(context, com.google.android.material.R.attr.colorSecondaryContainer);
+        int activeFg = color(context, com.google.android.material.R.attr.colorOnSecondaryContainer);
+        for (StatusCard.Badge item : badges) {
+            TextView pill = new TextView(context);
+            pill.setText(item.text());
+            pill.setTextSize(12);
+            pill.setTypeface(null, Typeface.BOLD);
+            pill.setTextColor(item.active() ? activeFg : neutralFg);
+            pill.setPadding(dp(context, 10), dp(context, 4), dp(context, 10), dp(context, 4));
+            pill.setBackground(Views.rounded(context, item.active() ? activeBg : neutralBg, 8));
+            liveBadgeRow.addView(pill, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
     }
 
     public int currentSheet() {

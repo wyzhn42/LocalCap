@@ -16,18 +16,16 @@
 
 </div>
 
-LocalCap is an offline Android app for real-time live captions and video subtitle generation, developed and maintained through Vibe Coding. All audio and video recognition runs locally on your device.
+LocalCap is an offline Android app for live captions and SRT subtitle export, built with Vibe Coding. Recognition runs locally on device.
 
-- **Live Captions**: Generates real-time subtitles for audio and video playing on your device and displays them in a floating overlay, with optional online or local LLM proofreading and translation (translation only, merged bilingual, or dual pane). (On start, Android requests screen-sharing permission so the app can capture playback audio.)
-- **Transcribe files**: Select audio/video files or folders to transcribe speech locally and export SRT subtitle files in one tap, with optional online or local LLM proofreading and translation (translation only or merged bilingual).
+- **Live Captions**: Floating overlay captions for playback audio, with optional correction and translation. (Requests screen-sharing permission to capture audio.)
+- **Transcribe files**: Export SRT subtitles from local media files or folders, with optional correction and translation.
 
 ## Download
 
-Download the installer from [GitHub Releases](https://github.com/wyzhn42/LocalCap/releases). LocalCap supports Android 10 and newer.
+Get the installer from [GitHub Releases](https://github.com/wyzhn42/LocalCap/releases) (Android 10+). Editions differ only in pre-bundled plugins:
 
-Choose the edition that fits your needs. The three editions differ only in which model plugins are pre-bundled in the APK; you can switch anytime by importing model plugin ZIPs manually.
-
-| Edition | Pre-bundled Model Plugins |
+| Edition | Pre-bundled Plugins |
 | --- | --- |
 | Lite | None |
 | Standard | Nemotron |
@@ -35,23 +33,17 @@ Choose the edition that fits your needs. The three editions differ only in which
 
 ### Model Plugins
 
-Download model plugin ZIP files from the Releases page, then tap **Import ZIP** on the **Plugins** tab in the app.
+Download plugin ZIPs from Releases, then tap **Import ZIP** in the **Plugins** tab.
 
-| Model Plugin | Purpose |
+| Plugin | Purpose |
 | --- | --- |
 | Nemotron | English real-time recognition |
-| Zipformer + Whisper | English recognition with Whisper refinement |
+| Zipformer + Whisper | English recognition |
 | Qwen3 ASR | [Multilingual](docs/multilingual-asr.md) recognition |
-| Qwen3 0.6B | Offline subtitle correction and translation |
+| Qwen3 0.6B | Offline correction & translation |
 
-To add your own model to the app, see the [Plugin Development Guide](docs/plugin-development.md).
-
-## Maintenance
-
-As noted above, this application is developed and maintained with generative AI (Vibe Coding). If you have concerns about that approach, please do not use this project.
-
-If you would like to optimize features or contribute further development, contributions are welcome.
+See the [Plugin Development Guide](docs/plugin-development.md) to add custom models.
 
 ## License
 
-This project's original source code is licensed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) (MIT terms for everyone except Anthropic, PBC and its Affiliates). Pre-bundled and optional speech recognition model plugins and third-party inference libraries remain under their respective licenses; see [`docs/model-licenses/`](docs/model-licenses/) and [`speech-recognition/src/main/assets/`](speech-recognition/src/main/assets/).
+Original source code is licensed under [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE). Models and third-party libraries follow their own licenses in [`docs/model-licenses/`](docs/model-licenses/) and [`speech-recognition/src/main/assets/`](speech-recognition/src/main/assets/).

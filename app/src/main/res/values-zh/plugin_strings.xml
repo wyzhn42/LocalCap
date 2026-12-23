@@ -21,7 +21,7 @@
     <string name="plugin_qwen_detail">Qwen 会自动识别普通话、英语、日语等语言，在每段语音结束后显示字幕。这个模型需要较多内存。</string>
     <string name="plugin_qwen_live_warning">延迟较高，不推荐用于实时字幕。</string>
     <string name="plugin_qwen_llm_detail">Qwen3 0.6B 轻量语言模型（Q4_K_M），用于文件字幕的断句优化、错字校对与专有名词统一。</string>
-    <string name="plugin_llm_ready">已在「设置 → LLM 校正配置」中可供选用</string>
+    <string name="plugin_llm_ready">已在「设置 → 大语言模型」中可供选用</string>
     <string name="plugin_asr_detail">在设备上识别语音。</string>
     <string name="plugin_download_zip">下载插件 ZIP</string>
     <string name="model_import_success">已导入插件：%1$s</string>

@@ -42,6 +42,9 @@ final class SettingsPage extends LinearLayout {
     private final View fileSection;
     private final View llmSection;
     private final MaterialSwitch liveLlmSwitch;
+    private final TextView liveTranslateDetail;
+    private final TextView fileTranslateDetail;
+    private final TextView llmEngineValue;
     private final TextView exportAppliesNext;
     private final SharedPreferences settings;
 
@@ -63,11 +66,13 @@ final class SettingsPage extends LinearLayout {
         addPickerRow(generalCard, R.string.language_label, 0,
                 currentLanguageLabel(context), valueView -> showLanguageDialog(context));
 
-        // 2. Live captions
+        // 2. Live captions (module toggles only; heavy sliders live in bottom sheet)
         liveSection = sectionHeading(context, R.string.settings_live_captions);
         add(this, liveSection, 24);
         LinearLayout liveCard = groupedCard(context, 8);
-        liveCard.addView(overlayContent);
+        addPickerRow(liveCard, R.string.settings_overlay_style, 0,
+                context.getString(R.string.home_live_settings_value),
+                valueView -> showEmbeddedSheet(context, R.string.settings_overlay_style, overlayContent));
         addDivider(liveCard);
         liveLlmSwitch = addSwitchRow(liveCard, R.string.ai_live_correction, R.string.ai_live_correction_detail,
                 settings.getBoolean(CaptionSettings.AI_LIVE_CORRECTION, false), checked -> {
@@ -82,20 +87,16 @@ final class SettingsPage extends LinearLayout {
                     onSettingsChanged.run();
                 });
         addDivider(liveCard);
-        addPickerRow(liveCard, R.string.translate_target_label, R.string.translate_target_detail,
-                org.offlinecaptions.ai.SubtitleLanguages.label(context,
-                        settings.getString(CaptionSettings.AI_LIVE_TARGET_LANG, "")),
-                valueView -> showTargetLangDialog(context, CaptionSettings.AI_LIVE_TARGET_LANG,
-                        valueView, onSettingsChanged));
-        addDivider(liveCard);
-        addPickerRow(liveCard, R.string.translate_mode_label, 0,
-                org.offlinecaptions.ai.SubtitleLanguages.modeLabel(context,
-                        settings.getString(CaptionSettings.AI_LIVE_DISPLAY_MODE,
-                                org.offlinecaptions.ai.SubtitleLanguages.MODE_SPLIT)),
-                valueView -> showDisplayModeDialog(context, CaptionSettings.AI_LIVE_DISPLAY_MODE,
-                        true, valueView, onSettingsChanged));
+        liveTranslateDetail = addSwitchRowWithDetail(liveCard, R.string.translate_live_switch,
+                translateSummary(context, false),
+                org.offlinecaptions.ai.SubtitleCorrectorFactory.isLiveTranslateEnabled(settings),
+                checked -> {
+                    settings.edit().putBoolean(CaptionSettings.AI_LIVE_TRANSLATE, checked).apply();
+                    refreshTranslationSummaries(context);
+                    onSettingsChanged.run();
+                });
 
-        // 3. Video subtitle generation
+        // 3. Video subtitle generation (module toggles only)
         fileSection = sectionHeading(context, R.string.settings_video_subtitles);
         add(this, fileSection, 24);
         LinearLayout fileCard = groupedCard(context, 8);
@@ -120,34 +121,46 @@ final class SettingsPage extends LinearLayout {
                     onSettingsChanged.run();
                 });
         addDivider(fileCard);
-        addPickerRow(fileCard, R.string.translate_target_label, R.string.translate_target_detail,
-                org.offlinecaptions.ai.SubtitleLanguages.label(context,
-                        settings.getString(CaptionSettings.AI_FILE_TARGET_LANG, "")),
-                valueView -> showTargetLangDialog(context, CaptionSettings.AI_FILE_TARGET_LANG,
-                        valueView, onSettingsChanged));
-        addDivider(fileCard);
-        addPickerRow(fileCard, R.string.translate_mode_label, 0,
-                org.offlinecaptions.ai.SubtitleLanguages.modeLabel(context,
-                        settings.getString(CaptionSettings.AI_FILE_DISPLAY_MODE,
-                                org.offlinecaptions.ai.SubtitleLanguages.MODE_BILINGUAL)),
-                valueView -> showDisplayModeDialog(context, CaptionSettings.AI_FILE_DISPLAY_MODE,
-                        false, valueView, onSettingsChanged));
+        fileTranslateDetail = addSwitchRowWithDetail(fileCard, R.string.translate_file_switch,
+                translateSummary(context, true),
+                org.offlinecaptions.ai.SubtitleCorrectorFactory.isFileTranslateEnabled(settings),
+                checked -> {
+                    settings.edit().putBoolean(CaptionSettings.AI_FILE_TRANSLATE, checked).apply();
+                    refreshTranslationSummaries(context);
+                    onSettingsChanged.run();
+                });
 
-        // 4. LLM correction engine
+        // 4. Dedicated Translation section
+        add(this, sectionHeading(context, R.string.settings_translation), 24);
+        LinearLayout transCard = groupedCard(context, 8);
+        addPickerRow(transCard, R.string.translate_target_label, R.string.translate_target_detail,
+                org.offlinecaptions.ai.SubtitleLanguages.label(context,
+                        org.offlinecaptions.ai.SubtitleCorrectorFactory.resolveTargetLanguage(settings, false)),
+                valueView -> showGlobalTargetLangDialog(context, valueView, onSettingsChanged));
+        addDivider(transCard);
+        addPickerRow(transCard, R.string.translate_mode_label, R.string.translate_mode_detail,
+                org.offlinecaptions.ai.SubtitleLanguages.modeLabel(context,
+                        org.offlinecaptions.ai.SubtitleCorrectorFactory.resolveDisplayMode(settings, true)),
+                valueView -> showGlobalDisplayModeDialog(context, valueView, onSettingsChanged));
+
+        // 5. Language model engine (summary row opens compact bottom sheet)
         llmSection = sectionHeading(context, R.string.settings_llm_config);
         add(this, llmSection, 24);
         LinearLayout llmCard = groupedCard(context, 8);
         AiCorrectionSheet aiConfig = new AiCorrectionSheet(context, settings, () -> {
             refreshLlmAvailability();
+            refreshLlmSummary(context);
             onSettingsChanged.run();
         });
-        llmCard.addView(aiConfig);
+        llmEngineValue = addPickerRow(llmCard, R.string.settings_llm_engine, 0,
+                currentLlmSummary(context),
+                valueView -> showEmbeddedSheet(context, R.string.settings_llm_config, aiConfig));
         refreshLlmAvailability();
         addDivider(llmCard);
         add(llmCard, iconButton(context, R.string.ai_test_chat_open,
                 R.drawable.ic_state_play, true, onTestLlm), 4);
 
-        // 5. Diagnostics
+        // 6. Diagnostics
         add(this, sectionHeading(context, R.string.settings_diagnostics), 24);
         LinearLayout diagCard = groupedCard(context, 8);
         addSwitchRow(diagCard, R.string.diagnostics_record, R.string.diagnostics_detail,
@@ -156,7 +169,7 @@ final class SettingsPage extends LinearLayout {
         add(diagCard, iconButton(context, R.string.diagnostics_export,
                 R.drawable.ic_action_external, true, onExportDiagnostics), 4);
 
-        // 6. About
+        // 7. About
         add(this, sectionHeading(context, R.string.about), 24);
         LinearLayout aboutCard = groupedCard(context, 8);
         TextView appName = text(context, R.string.app_title, 18, ON_SURFACE);
@@ -198,6 +211,69 @@ final class SettingsPage extends LinearLayout {
 
     private void refreshLlmAvailability() {
         liveLlmSwitch.setEnabled(true);
+    }
+
+    private String currentLlmSummary(Context context) {
+        String mode = settings.getString(CaptionSettings.AI_CORRECTION_MODE, "online");
+        return AiCorrectionSheet.modeLabel(context, mode).toString();
+    }
+
+    private void refreshLlmSummary(Context context) {
+        llmEngineValue.setText(currentLlmSummary(context));
+    }
+
+    private String translateSummary(Context context, boolean isFile) {
+        CharSequence target = org.offlinecaptions.ai.SubtitleLanguages.label(context,
+                org.offlinecaptions.ai.SubtitleCorrectorFactory.resolveTargetLanguage(settings, isFile));
+        return context.getString(R.string.translate_switch_detail, target);
+    }
+
+    private void refreshTranslationSummaries(Context context) {
+        liveTranslateDetail.setText(translateSummary(context, false));
+        fileTranslateDetail.setText(translateSummary(context, true));
+    }
+
+    private static void showEmbeddedSheet(Context context, int titleRes, View content) {
+        if (content.getParent() instanceof ViewGroup parent) {
+            parent.removeView(content);
+        }
+        com.google.android.material.bottomsheet.BottomSheetDialog dialog =
+                new com.google.android.material.bottomsheet.BottomSheetDialog(context);
+        LinearLayout root = new LinearLayout(context);
+        root.setOrientation(VERTICAL);
+        root.setBackgroundColor(color(context, com.google.android.material.R.attr.colorSurfaceContainerLow));
+
+        View handle = new View(context);
+        handle.setBackground(Views.rounded(context,
+                color(context, com.google.android.material.R.attr.colorOutlineVariant), 4));
+        LayoutParams handleLp = new LayoutParams(dp(context, 36), dp(context, 4));
+        handleLp.gravity = Gravity.CENTER_HORIZONTAL;
+        handleLp.topMargin = dp(context, 10);
+        handleLp.bottomMargin = dp(context, 6);
+        root.addView(handle, handleLp);
+
+        TextView title = text(context, titleRes, 18, ON_SURFACE);
+        title.setTypeface(null, Typeface.BOLD);
+        title.setPadding(dp(context, 20), dp(context, 4), dp(context, 20), dp(context, 8));
+        root.addView(title);
+
+        androidx.core.widget.NestedScrollView scroll = new androidx.core.widget.NestedScrollView(context);
+        LinearLayout pad = new LinearLayout(context);
+        pad.setOrientation(VERTICAL);
+        pad.setPadding(dp(context, 16), dp(context, 4), dp(context, 16), dp(context, 24));
+        pad.addView(content, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        scroll.addView(pad);
+        root.addView(scroll, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        dialog.setContentView(root);
+        dialog.setOnDismissListener(d -> {
+            if (content.getParent() instanceof ViewGroup parent) {
+                parent.removeView(content);
+            }
+        });
+        dialog.show();
     }
 
     private LinearLayout groupedCard(Context context, int topMarginDp) {
@@ -255,8 +331,8 @@ final class SettingsPage extends LinearLayout {
         return toggle;
     }
 
-    private static void addPickerRow(LinearLayout card, int titleRes, int detailRes,
-                                     CharSequence initialValue, Consumer<TextView> onClick) {
+    private static TextView addPickerRow(LinearLayout card, int titleRes, int detailRes,
+                                         CharSequence initialValue, Consumer<TextView> onClick) {
         Context context = card.getContext();
         LinearLayout wrapper = new LinearLayout(context);
         wrapper.setOrientation(VERTICAL);
@@ -296,6 +372,7 @@ final class SettingsPage extends LinearLayout {
         wrapper.setFocusable(true);
         wrapper.setOnClickListener(v -> onClick.accept(valueView));
         card.addView(wrapper, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return valueView;
     }
 
     static CharSequence audioTrackLabel(Context context, String pref) {
@@ -371,42 +448,72 @@ final class SettingsPage extends LinearLayout {
                 .show();
     }
 
-    private void showTargetLangDialog(Context context, String prefKey, TextView valueView,
-                                      Runnable onSettingsChanged) {
-        String current = settings.getString(prefKey, "");
-        int checked = org.offlinecaptions.ai.SubtitleLanguages.indexOf(current);
-        String[] labels = org.offlinecaptions.ai.SubtitleLanguages.labels(context);
+    private static TextView addSwitchRowWithDetail(LinearLayout card, int titleRes, CharSequence detailText,
+                                                   boolean initial, Consumer<Boolean> onChanged) {
+        Context context = card.getContext();
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout textCol = new LinearLayout(context);
+        textCol.setOrientation(VERTICAL);
+        TextView title = text(context, titleRes, 15, ON_SURFACE);
+        textCol.addView(title);
+        TextView detail = text(context, 0, 13, ON_VARIANT);
+        detail.setText(detailText);
+        LayoutParams detailParams = new LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        detailParams.topMargin = dp(context, 2);
+        textCol.addView(detail, detailParams);
+        LayoutParams colParams = new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        colParams.setMarginEnd(dp(context, 12));
+        row.addView(textCol, colParams);
+        MaterialSwitch toggle = new MaterialSwitch(context);
+        toggle.setMinHeight(dp(context, 48));
+        toggle.setContentDescription(context.getString(titleRes));
+        toggle.setChecked(initial);
+        toggle.setOnCheckedChangeListener((buttonView, checked) -> onChanged.accept(checked));
+        row.addView(toggle);
+        card.addView(row, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return detail;
+    }
+
+    private void showGlobalTargetLangDialog(Context context, TextView valueView, Runnable onSettingsChanged) {
+        String current = org.offlinecaptions.ai.SubtitleCorrectorFactory.resolveTargetLanguage(settings, false);
+        String[] allCodes = org.offlinecaptions.ai.SubtitleLanguages.CODES;
+        String[] allLabels = org.offlinecaptions.ai.SubtitleLanguages.labels(context);
+        // Skip index 0 ("Not set") in global target picker; modules toggle translation on/off separately.
+        String[] codes = java.util.Arrays.copyOfRange(allCodes, 1, allCodes.length);
+        String[] labels = java.util.Arrays.copyOfRange(allLabels, 1, allLabels.length);
+        int checked = 0;
+        for (int i = 0; i < codes.length; i++) {
+            if (codes[i].equals(current)) {
+                checked = i;
+                break;
+            }
+        }
         new MaterialAlertDialogBuilder(context)
                 .setTitle(R.string.translate_target_label)
                 .setSingleChoiceItems(labels, checked, (dialog, which) -> {
                     dialog.dismiss();
-                    String code = org.offlinecaptions.ai.SubtitleLanguages.CODES[which];
-                    settings.edit().putString(prefKey, code).apply();
+                    settings.edit().putString(CaptionSettings.TRANSLATE_TARGET_LANG, codes[which]).apply();
                     valueView.setText(labels[which]);
+                    refreshTranslationSummaries(context);
                     onSettingsChanged.run();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
     }
 
-    private void showDisplayModeDialog(Context context, String prefKey, boolean isLive,
-                                       TextView valueView, Runnable onSettingsChanged) {
-        String[] values = isLive
-                ? org.offlinecaptions.ai.SubtitleLanguages.liveModeValues()
-                : org.offlinecaptions.ai.SubtitleLanguages.fileModeValues();
-        String[] labels = isLive
-                ? org.offlinecaptions.ai.SubtitleLanguages.liveModeLabels(context)
-                : org.offlinecaptions.ai.SubtitleLanguages.fileModeLabels(context);
-        String fallback = isLive
-                ? org.offlinecaptions.ai.SubtitleLanguages.MODE_SPLIT
-                : org.offlinecaptions.ai.SubtitleLanguages.MODE_BILINGUAL;
-        String current = settings.getString(prefKey, fallback);
+    private void showGlobalDisplayModeDialog(Context context, TextView valueView, Runnable onSettingsChanged) {
+        String[] values = org.offlinecaptions.ai.SubtitleLanguages.liveModeValues();
+        String[] labels = org.offlinecaptions.ai.SubtitleLanguages.liveModeLabels(context);
+        String current = org.offlinecaptions.ai.SubtitleCorrectorFactory.resolveDisplayMode(settings, true);
         int checked = org.offlinecaptions.ai.SubtitleLanguages.modeIndex(values, current);
         new MaterialAlertDialogBuilder(context)
                 .setTitle(R.string.translate_mode_label)
                 .setSingleChoiceItems(labels, checked, (dialog, which) -> {
                     dialog.dismiss();
-                    settings.edit().putString(prefKey, values[which]).apply();
+                    settings.edit().putString(CaptionSettings.TRANSLATE_DISPLAY_MODE, values[which]).apply();
                     valueView.setText(labels[which]);
                     onSettingsChanged.run();
                 })
