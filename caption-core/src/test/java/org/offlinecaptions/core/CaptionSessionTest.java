@@ -158,6 +158,80 @@ public class CaptionSessionTest {
                 new Frame(220, true, false, "next")));
     }
 
+    @Test
+    public void liveTranslationSurvivesContinuousAudioAndNextPartial() throws Exception {
+        java.util.concurrent.CountDownLatch submitted = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.CountDownLatch release = new java.util.concurrent.CountDownLatch(1);
+        SubtitleCorrector slowTranslator = new SubtitleCorrector() {
+            @Override
+            public List<String> correctBatch(List<Cue> cues, String priorContext) {
+                return cues.stream().map(Cue::text).toList();
+            }
+
+            @Override
+            public String correctLive(String utterance, String recentContext) {
+                submitted.countDown();
+                try {
+                    release.await(2, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+                return utterance + "\n你好世界";
+            }
+        };
+        try (AsyncLiveCorrector async = new AsyncLiveCorrector(slowTranslator)) {
+            PcmSource stream = new PcmSource() {
+                int step;
+                @Override
+                public int read(short[] samples) throws EOFException {
+                    step++;
+                    if (step == 1) {
+                        samples[0] = 100;
+                        return 1;
+                    }
+                    if (step == 2) {
+                        try {
+                            submitted.await(2, java.util.concurrent.TimeUnit.SECONDS);
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                        }
+                        samples[0] = 100;
+                        return 1;
+                    }
+                    if (step == 3) {
+                        release.countDown();
+                        try {
+                            Thread.sleep(60);
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                        }
+                        samples[0] = 100;
+                        return 1;
+                    }
+                    throw new EOFException();
+                }
+                @Override public boolean hasDiscontinuity() { return false; }
+                @Override public void close() {}
+            };
+            int[] call = {0};
+            SpeechRecognizer recognizer = new SpeechRecognizer() {
+                @Override public void beginLive() {}
+                @Override public boolean accept(short[] samples, int count) { return ++call[0] == 1; }
+                @Override public String completedText() { return "Hello world"; }
+                @Override public String partialText() { return call[0] >= 2 ? "Next line" : ""; }
+                @Override public void reset() {}
+                @Override public void close() {}
+            };
+            CaptionSession session = new CaptionSession(1600, () -> 200L, false, async);
+            List<CaptionUpdate> updates = new ArrayList<>();
+            assertThrows(EOFException.class, () -> session.run(stream, recognizer, updates::add));
+            assertEquals(List.of(
+                    new CaptionUpdate("Hello world", LISTENING),
+                    new CaptionUpdate("Next line", LISTENING),
+                    new CaptionUpdate("Next line\n你好世界", LISTENING)), updates);
+        }
+    }
+
     private static List<CaptionUpdate> process(Frame... frames) {
         return process(false, frames);
     }

@@ -78,7 +78,7 @@ public final class CaptionWorker implements Runnable {
             int queueMillis = segmentDecode ? TWO_PASS_QUEUE_MS : STREAMING_QUEUE_MS;
             try (AndroidPlaybackSource audio = AndroidPlaybackSource.open(
                     context, projection, SAMPLE_RATE, CHUNK_SAMPLES, queueMillis);
-                 var liveAi = openLiveCorrector()) {
+                 var liveAi = openLiveCorrector(trace)) {
                 trace.ready(recognizer.executionDevice());
                 HardwareAcceleration.recordLastBackend(context, pack.engine(),
                         HardwareAcceleration.effectiveDevice(recognizer.executionDevice(), attempt.active()));
@@ -127,9 +127,16 @@ public final class CaptionWorker implements Runnable {
                 tuningCache, trace::stage, trace::whisperFallback);
     }
 
-    private org.offlinecaptions.core.AsyncLiveCorrector openLiveCorrector() {
+    private org.offlinecaptions.core.AsyncLiveCorrector openLiveCorrector(InferenceDiagnostics.Run trace) {
         var corrector = org.offlinecaptions.ai.SubtitleCorrectorFactory.openForLive(context);
-        return corrector == null ? null : new org.offlinecaptions.core.AsyncLiveCorrector(corrector);
+        trace.stage("live_ai=" + (corrector == null ? "off" : corrector.getClass().getSimpleName()));
+        if (corrector == null) {
+            return null;
+        }
+        return new org.offlinecaptions.core.AsyncLiveCorrector(corrector, error -> {
+            Log.w(TAG, "Live AI correction/translation failed: " + error.getMessage(), error);
+            trace.stage("live_ai_error=" + error.getClass().getSimpleName());
+        });
     }
 
     private void reportFailure(Failure failure, Throwable error) {
