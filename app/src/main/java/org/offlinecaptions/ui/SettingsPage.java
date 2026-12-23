@@ -95,7 +95,7 @@ final class SettingsPage extends LinearLayout {
                 valueView -> showEmbeddedSheet(context, R.string.settings_overlay_style, overlayContent));
         Views.applyCardRowRipple(rowOf(overlayStyleValue), 20, 0);
         addDivider(liveCard);
-        liveLlmSwitch = addSwitchRow(liveCard, R.string.ai_live_correction, R.string.ai_live_correction_detail,
+        liveLlmSwitch = addSwitchRow(liveCard, R.string.ai_live_correction, 0,
                 settings.getBoolean(CaptionSettings.AI_LIVE_CORRECTION, false), checked -> {
                     settings.edit().putBoolean(CaptionSettings.AI_LIVE_CORRECTION, checked).apply();
                     if (checked && isLocalMode()) {
@@ -119,11 +119,11 @@ final class SettingsPage extends LinearLayout {
                 });
         Views.applyCardRowRipple(rowOf(liveTranslateDetail), 0, 20);
 
-        // 3. Subtitle recognition (matches tab name; pause splitting and LLM correction default ON)
+        // 3. File subtitles (matches tab name; pause splitting and LLM correction default ON)
         fileSection = sectionHeading(context, R.string.settings_video_subtitles);
         add(this, fileSection, 24);
         LinearLayout fileCard = groupedCard(context, 8);
-        View trackRow = rowOf(addPickerRow(fileCard, R.string.export_audio_track, R.string.export_audio_track_description,
+        View trackRow = rowOf(addPickerRow(fileCard, R.string.export_audio_track, 0,
                 audioTrackLabel(context, settings.getString(CaptionSettings.AUDIO_TRACK_PREFERENCE, "auto")),
                 valueView -> showAudioTrackDialog(context, valueView, onSettingsChanged)));
         Views.applyCardRowRipple(trackRow, 20, 0);
@@ -546,7 +546,7 @@ final class SettingsPage extends LinearLayout {
     private void showAudioTrackDialog(Context context, TextView valueView, Runnable onChanged) {
         String[] values = {"auto", "first", "en", "zh", "ja", "ko"};
         CharSequence[] labels = {
-                context.getString(R.string.export_track_auto),
+                context.getString(R.string.export_track_auto_option),
                 context.getString(R.string.export_track_first),
                 context.getString(R.string.export_track_en),
                 context.getString(R.string.export_track_zh),
@@ -566,7 +566,7 @@ final class SettingsPage extends LinearLayout {
                 .setSingleChoiceItems(labels, checked, (dialog, which) -> {
                     dialog.dismiss();
                     settings.edit().putString(CaptionSettings.AUDIO_TRACK_PREFERENCE, values[which]).apply();
-                    valueView.setText(labels[which]);
+                    valueView.setText(audioTrackLabel(context, values[which]));
                     onChanged.run();
                 })
                 .setNegativeButton(android.R.string.cancel, null)

@@ -257,15 +257,18 @@ final class PluginsPage extends LinearLayout {
             add(contents, metaRow, 4);
 
             // Concise description
-            TextView detail = text(context, switch (pack.engine()) {
+            int detailRes = switch (pack.engine()) {
                 case "nemotron" -> R.string.plugin_nemotron_detail;
                 case "whisper" -> R.string.plugin_whisper_detail;
                 case "qwen" -> R.string.plugin_qwen_detail;
                 case "llama-cpp" -> R.string.plugin_qwen_llm_detail;
-                default -> R.string.plugin_asr_detail;
-            }, 13, ON_VARIANT);
-            detail.setLineSpacing(dp(context, 2), 1.0f);
-            add(contents, detail, 6);
+                default -> 0;
+            };
+            if (detailRes != 0) {
+                TextView detail = text(context, detailRes, 13, ON_VARIANT);
+                detail.setLineSpacing(dp(context, 2), 1.0f);
+                add(contents, detail, 6);
+            }
 
             if ("qwen".equals(pack.engine())) {
                 add(contents, callout(context, R.string.plugin_qwen_live_warning), 8);
