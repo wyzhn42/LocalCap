@@ -171,9 +171,8 @@ public final class CaptionOverlay {
     private void renderCaption() {
         boolean hasCaption = !fullText.isEmpty();
         Locale activeLocale = context.getResources().getConfiguration().getLocales().get(0);
-        String displayMode = org.offlinecaptions.settings.CaptionSettings.preferences(context)
-                .getString(org.offlinecaptions.settings.CaptionSettings.AI_LIVE_DISPLAY_MODE,
-                        org.offlinecaptions.ai.SubtitleLanguages.MODE_SPLIT);
+        String displayMode = org.offlinecaptions.ai.SubtitleCorrectorFactory.resolveDisplayMode(
+                org.offlinecaptions.settings.CaptionSettings.preferences(context), true);
         int newline = hasCaption ? fullText.indexOf('\n') : -1;
         boolean splitDual = hasCaption && newline > 0 && newline < fullText.length() - 1
                 && org.offlinecaptions.ai.SubtitleLanguages.MODE_SPLIT.equals(displayMode);

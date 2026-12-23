@@ -42,6 +42,7 @@ final class StatusCard extends MaterialCardView {
         setRadius(dp(context, 20));
         setFocusable(true);
         setOnClickListener(view -> onClick.run());
+        UiMotion.attachPressFeedback(this);
 
         LinearLayout row = new LinearLayout(context);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -88,6 +89,7 @@ final class StatusCard extends MaterialCardView {
 
     void setBadges(List<Badge> badges) {
         Context context = getContext();
+        UiMotion.beginTransition(badgeRow);
         badgeRow.removeAllViews();
         boolean hasBadges = badges != null && !badges.isEmpty();
         titleView.setTextSize(hasBadges ? 14 : 17);
@@ -124,7 +126,7 @@ final class StatusCard extends MaterialCardView {
     }
 
     /** Lightweight wrapping horizontal layout for pill badges. */
-    private static final class BadgeFlowLayout extends ViewGroup {
+    static final class BadgeFlowLayout extends ViewGroup {
         private final int hGap;
         private final int vGap;
 

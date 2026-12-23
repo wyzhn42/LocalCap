@@ -19,8 +19,9 @@ public final class SubtitleCorrectorFactory {
 
     public static SubtitleCorrector openForFile(Context context, ModelLibrary library) {
         SharedPreferences prefs = CaptionSettings.preferences(context);
-        String target = prefs.getString(CaptionSettings.AI_FILE_TARGET_LANG, "");
-        String mode = prefs.getString(CaptionSettings.AI_FILE_DISPLAY_MODE, SubtitleLanguages.MODE_BILINGUAL);
+        boolean enabled = isFileTranslateEnabled(prefs);
+        String target = enabled ? resolveTargetLanguage(prefs, true) : "";
+        String mode = resolveDisplayMode(prefs, false);
         boolean bilingual = !SubtitleLanguages.MODE_TARGET.equals(mode);
         SubtitleCorrector.Options options = new SubtitleCorrector.Options(
                 prefs.getBoolean(CaptionSettings.AI_FILE_CORRECTION, false),
@@ -34,8 +35,9 @@ public final class SubtitleCorrectorFactory {
 
     public static SubtitleCorrector openForLive(Context context) {
         SharedPreferences prefs = CaptionSettings.preferences(context);
-        String target = prefs.getString(CaptionSettings.AI_LIVE_TARGET_LANG, "");
-        String mode = prefs.getString(CaptionSettings.AI_LIVE_DISPLAY_MODE, SubtitleLanguages.MODE_SPLIT);
+        boolean enabled = isLiveTranslateEnabled(prefs);
+        String target = enabled ? resolveTargetLanguage(prefs, false) : "";
+        String mode = resolveDisplayMode(prefs, true);
         boolean bilingual = !SubtitleLanguages.MODE_TARGET.equals(mode);
         SubtitleCorrector.Options options = new SubtitleCorrector.Options(
                 prefs.getBoolean(CaptionSettings.AI_LIVE_CORRECTION, false),
@@ -45,6 +47,42 @@ public final class SubtitleCorrectorFactory {
             return null;
         }
         return openConfigured(context, prefs, new ModelLibrary(context.getApplicationContext()), options);
+    }
+
+    public static boolean isLiveTranslateEnabled(SharedPreferences prefs) {
+        if (prefs.contains(CaptionSettings.AI_LIVE_TRANSLATE)) {
+            return prefs.getBoolean(CaptionSettings.AI_LIVE_TRANSLATE, false);
+        }
+        return !prefs.getString(CaptionSettings.AI_LIVE_TARGET_LANG, "").isBlank();
+    }
+
+    public static boolean isFileTranslateEnabled(SharedPreferences prefs) {
+        if (prefs.contains(CaptionSettings.AI_FILE_TRANSLATE)) {
+            return prefs.getBoolean(CaptionSettings.AI_FILE_TRANSLATE, false);
+        }
+        return !prefs.getString(CaptionSettings.AI_FILE_TARGET_LANG, "").isBlank();
+    }
+
+    public static String resolveTargetLanguage(SharedPreferences prefs, boolean isFile) {
+        String global = prefs.getString(CaptionSettings.TRANSLATE_TARGET_LANG, "");
+        if (!global.isBlank()) return global;
+        String legacy = prefs.getString(isFile
+                ? CaptionSettings.AI_FILE_TARGET_LANG : CaptionSettings.AI_LIVE_TARGET_LANG, "");
+        if (!legacy.isBlank()) return legacy;
+        return "Simplified Chinese";
+    }
+
+    public static String resolveDisplayMode(SharedPreferences prefs, boolean isLive) {
+        String global = prefs.getString(CaptionSettings.TRANSLATE_DISPLAY_MODE, "");
+        if (!global.isBlank()) {
+            if (!isLive && SubtitleLanguages.MODE_SPLIT.equals(global)) {
+                return SubtitleLanguages.MODE_BILINGUAL;
+            }
+            return global;
+        }
+        return isLive
+                ? prefs.getString(CaptionSettings.AI_LIVE_DISPLAY_MODE, SubtitleLanguages.MODE_SPLIT)
+                : prefs.getString(CaptionSettings.AI_FILE_DISPLAY_MODE, SubtitleLanguages.MODE_BILINGUAL);
     }
 
     private static SubtitleCorrector openConfigured(Context context, SharedPreferences prefs,
