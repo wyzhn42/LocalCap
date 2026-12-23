@@ -326,8 +326,8 @@ public final class MainActivity extends AppCompatActivity {
             }
         }
         int label = switch (reason) {
-            case REQUESTED -> R.string.accel_status_pending;
             case IDLE -> R.string.accel_status_idle;
+            case REQUESTED -> R.string.acceleration_state_enabled;
             default -> switch (reason.state) {
                 case ENABLED -> R.string.acceleration_state_enabled;
                 case OFF -> R.string.acceleration_state_off;
