@@ -33,3 +33,6 @@
   `- Add New app name and package ID` / `- Improve Plugin page layout` / `- Improve Other minor issues`。
 - 界面排版与控件层级遵循 [UI 设计规范](docs/ui-design-spec.md)（Material 3 分组卡片、`15sp` 主标签 + `13sp` 次级说明双层字阶、设置页直接展开不折叠）。
 - 签名材料使用现有仓库 Actions Secrets。保持私钥和密码在仓库以外。打包脚本、体积限制和重跑步骤见 [发版说明](docs/github-release.md)。
+- 所有 commit message 与 PR 标题/正文均使用英文。
+- 检查更新（`UpdateChecker`）与 README release badge 均优先以非 `prerelease` 的正式版本为准，仅在仓库中尚无正式 `release` 时回退到 `pre-release`（如发布首个正式版时，从 `README.md` 与 `README_ZH.md` badge URL 移除 `?include_prereleases`）。
+
