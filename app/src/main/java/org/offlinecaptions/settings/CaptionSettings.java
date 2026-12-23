@@ -10,6 +10,8 @@ public final class CaptionSettings {
     public static final String SHOW_STOP = "overlay_show_stop";
     public static final String AUDIO_TRACK_PREFERENCE = "file_audio_track_preference";
     public static final String AI_CORRECTION_MODE = "ai_correction_mode";
+    public static final String AI_LOCAL_ENGINE = "ai_local_engine";
+    public static final String AI_ONLINE_ENGINE = "ai_online_engine";
     public static final String AI_API_BASE_URL = "ai_api_base_url";
     public static final String AI_API_KEY = "ai_api_key";
     public static final String AI_API_MODEL = "ai_api_model";

@@ -101,7 +101,7 @@ final class PluginsPage extends LinearLayout {
 
         // Transient status / import progress card (animates smoothly with UiMotion)
         statusCard = new MaterialCardView(context);
-        statusCard.setRadius(dp(context, 18));
+        statusCard.setRadius(dp(context, 20));
         statusCard.setStrokeWidth(0);
         statusCard.setCardElevation(0);
         statusCard.setCardBackgroundColor(color(context,
@@ -207,9 +207,7 @@ final class PluginsPage extends LinearLayout {
                 card.setCardBackgroundColor(color(context,
                         com.google.android.material.R.attr.colorSurfaceContainer));
             } else {
-                card.setStrokeWidth(dp(context, 1));
-                card.setStrokeColor(color(context,
-                        com.google.android.material.R.attr.colorOutlineVariant));
+                card.setStrokeWidth(0);
                 card.setCardBackgroundColor(color(context,
                         com.google.android.material.R.attr.colorSurfaceContainerLow));
             }
@@ -389,9 +387,10 @@ final class PluginsPage extends LinearLayout {
         LinearLayout header = new LinearLayout(context);
         header.setOrientation(HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setMinimumHeight(dp(context, 44));
+        header.setMinimumHeight(dp(context, 48));
         header.setClickable(true);
         header.setFocusable(true);
+        Views.applyRipple(header);
         TextView title = text(context, "whisper".equals(engine)
                 ? R.string.plugin_inference_options_nnapi
                 : R.string.plugin_inference_options, 14, ON_SURFACE);

@@ -6,7 +6,6 @@ import static org.offlinecaptions.ui.Views.add;
 import static org.offlinecaptions.ui.Views.button;
 import static org.offlinecaptions.ui.Views.color;
 import static org.offlinecaptions.ui.Views.dp;
-import static org.offlinecaptions.ui.Views.heading;
 import static org.offlinecaptions.ui.Views.iconButton;
 import static org.offlinecaptions.ui.Views.text;
 
@@ -80,15 +79,13 @@ final class LlmTestSheet extends LinearLayout {
         this.settings = settings;
         setOrientation(VERTICAL);
         int padding = dp(context, 24);
-        setPadding(padding, padding, padding, padding);
-
-        add(this, heading(context, R.string.ai_test_title), 0);
+        setPadding(padding, dp(context, 4), padding, padding);
 
         MaterialCardView targetCard = new MaterialCardView(context);
         targetCard.setCardBackgroundColor(color(context, com.google.android.material.R.attr.colorSurfaceContainer));
         targetCard.setStrokeWidth(0);
         targetCard.setCardElevation(0);
-        targetCard.setRadius(dp(context, 16));
+        targetCard.setRadius(dp(context, 20));
         LinearLayout targetBody = new LinearLayout(context);
         targetBody.setOrientation(VERTICAL);
         int targetPad = dp(context, 14);
@@ -120,6 +117,10 @@ final class LlmTestSheet extends LinearLayout {
         proofreadSwitch.setMinHeight(dp(context, 48));
         proofreadSwitch.setContentDescription(context.getString(R.string.ai_test_proofread_mode));
         modeRow.addView(proofreadSwitch);
+        modeRow.setClickable(true);
+        modeRow.setFocusable(true);
+        Views.applyRipple(modeRow);
+        modeRow.setOnClickListener(v -> proofreadSwitch.toggle());
         add(this, modeRow, 12);
 
         MaterialCardView transcriptCard = new MaterialCardView(context);
@@ -201,7 +202,7 @@ final class LlmTestSheet extends LinearLayout {
 
         if ("local".equals(mode)) {
             targetTitle.setText(R.string.ai_mode_local);
-            targetDetail.setText(R.string.ai_test_target_local);
+            targetDetail.setText(R.string.ai_engine_local_qwen3);
         } else {
             targetTitle.setText(R.string.ai_mode_online);
             String url = settings.getString(CaptionSettings.AI_API_BASE_URL, "");

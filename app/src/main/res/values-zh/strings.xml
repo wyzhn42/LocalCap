@@ -100,7 +100,14 @@
     <string name="ai_correction_off">已关闭</string>
     <string name="ai_correction_mode">运行方式</string>
     <string name="ai_mode_online">在线 API</string>
-    <string name="ai_mode_local">本地 Qwen3 0.6B 插件</string>
+    <string name="ai_mode_local">本地模型</string>
+    <string name="ai_engine_select">模型引擎</string>
+    <string name="ai_engine_online_openai">OpenAI 兼容接口</string>
+    <string name="ai_engine_local_qwen3">Qwen3 0.6B</string>
+    <string name="ai_api_config_label">接口配置</string>
+    <string name="ai_api_config_unset">未配置</string>
+    <string name="ai_local_plugin_ready">已安装，可直接使用</string>
+    <string name="ai_local_plugin_missing">未安装，点击前往插件页</string>
     <string name="ai_api_url">API 接口或域名</string>
     <string name="ai_api_url_hint">例如 api.openai.com 或完整接口地址</string>
     <string name="ai_api_key">API Key（本地保存）</string>
@@ -121,8 +128,8 @@
     <string name="settings_video_subtitles">视频字幕生成</string>
     <string name="settings_llm_config">大语言模型</string>
     <string name="settings_translation">字幕翻译</string>
-    <string name="settings_overlay_style">浮窗外观与行数</string>
-    <string name="settings_llm_engine">引擎与接口配置</string>
+    <string name="settings_overlay_style">浮窗外观</string>
+    <string name="settings_llm_engine">接口配置</string>
     <string name="live_settings_entry">实时字幕设置</string>
     <string name="file_settings_entry">字幕生成设置</string>
     <string name="file_settings_summary">音轨 %1$s，大语言模型 %2$s</string>
@@ -186,4 +193,12 @@
     <string name="lang_fr">Français</string>
     <string name="lang_de">Deutsch</string>
     <string name="lang_es">Español</string>
+    <string name="translate_target_custom">自定义…</string>
+    <string name="translate_target_custom_current">自定义（%1$s）</string>
+    <string name="translate_target_custom_title">自定义目标语言</string>
+    <string name="translate_target_custom_hint">例如：粤语、俄语、巴西葡萄牙语</string>
+    <string name="translate_target_custom_empty">请输入目标语言</string>
+    <string name="translate_mode_preview_target_desc">仅显示翻译后的字幕内容</string>
+    <string name="translate_mode_preview_bilingual_desc">原文与译文合并显示在同一个字幕块内</string>
+    <string name="translate_mode_preview_split_desc">实时浮窗上方小字显示原文，分隔线下方显示译文</string>
 </resources>

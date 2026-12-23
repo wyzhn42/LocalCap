@@ -13,7 +13,11 @@ import static org.offlinecaptions.ui.Views.text;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Color;
 import android.graphics.Typeface;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -23,14 +27,22 @@ import android.widget.TextView;
 
 import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.os.LocaleListCompat;
+import androidx.core.widget.NestedScrollView;
 
+import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.divider.MaterialDivider;
 import com.google.android.material.materialswitch.MaterialSwitch;
+import com.google.android.material.textfield.TextInputEditText;
+import com.google.android.material.textfield.TextInputLayout;
 
 import org.offlinecaptions.R;
+import org.offlinecaptions.ai.SubtitleCorrectorFactory;
+import org.offlinecaptions.ai.SubtitleLanguages;
+import org.offlinecaptions.recognition.models.LocalLlmCorrector;
+import org.offlinecaptions.recognition.models.ModelLibrary;
 import org.offlinecaptions.session.InferenceDiagnostics;
 import org.offlinecaptions.settings.CaptionSettings;
 
@@ -41,17 +53,23 @@ final class SettingsPage extends LinearLayout {
     private final View liveSection;
     private final View fileSection;
     private final View llmSection;
+    private final LinearLayout llmCard;
     private final MaterialSwitch liveLlmSwitch;
     private final TextView liveTranslateDetail;
     private final TextView fileTranslateDetail;
+    private final TextView llmModeValue;
     private final TextView llmEngineValue;
+    private final View llmOnlineConfigRow;
+    private final TextView llmOnlineConfigValue;
+    private final View llmLocalStatusRow;
+    private final TextView llmLocalStatusValue;
     private final TextView exportAppliesNext;
     private final SharedPreferences settings;
 
     SettingsPage(Context context, SharedPreferences settings, String version, int edition,
                  OverlayStyleSheet overlayContent, Consumer<Boolean> onPauseBasedChanged,
-                 Runnable onSettingsChanged, Runnable onTestLlm, Runnable onExportDiagnostics,
-                 Runnable onUpdate, Runnable onSource, Runnable onFeedback) {
+                 Runnable onSettingsChanged, Runnable onOpenPlugins, Runnable onTestLlm,
+                 Runnable onExportDiagnostics, Runnable onUpdate, Runnable onSource, Runnable onFeedback) {
         super(context);
         this.settings = settings;
         setOrientation(VERTICAL);
@@ -66,7 +84,7 @@ final class SettingsPage extends LinearLayout {
         addPickerRow(generalCard, R.string.language_label, 0,
                 currentLanguageLabel(context), valueView -> showLanguageDialog(context));
 
-        // 2. Live captions (module toggles only; heavy sliders live in bottom sheet)
+        // 2. Live captions (module toggles only; sliders live in rounded M3 bottom sheet)
         liveSection = sectionHeading(context, R.string.settings_live_captions);
         add(this, liveSection, 24);
         LinearLayout liveCard = groupedCard(context, 8);
@@ -77,7 +95,7 @@ final class SettingsPage extends LinearLayout {
         liveLlmSwitch = addSwitchRow(liveCard, R.string.ai_live_correction, R.string.ai_live_correction_detail,
                 settings.getBoolean(CaptionSettings.AI_LIVE_CORRECTION, false), checked -> {
                     settings.edit().putBoolean(CaptionSettings.AI_LIVE_CORRECTION, checked).apply();
-                    if (checked && "local".equals(settings.getString(CaptionSettings.AI_CORRECTION_MODE, "online"))) {
+                    if (checked && isLocalMode()) {
                         new MaterialAlertDialogBuilder(context)
                                 .setTitle(R.string.ai_live_local_notice_title)
                                 .setMessage(R.string.ai_live_local_notice_message)
@@ -89,7 +107,7 @@ final class SettingsPage extends LinearLayout {
         addDivider(liveCard);
         liveTranslateDetail = addSwitchRowWithDetail(liveCard, R.string.translate_live_switch,
                 translateSummary(context, false),
-                org.offlinecaptions.ai.SubtitleCorrectorFactory.isLiveTranslateEnabled(settings),
+                SubtitleCorrectorFactory.isLiveTranslateEnabled(settings),
                 checked -> {
                     settings.edit().putBoolean(CaptionSettings.AI_LIVE_TRANSLATE, checked).apply();
                     refreshTranslationSummaries(context);
@@ -123,39 +141,61 @@ final class SettingsPage extends LinearLayout {
         addDivider(fileCard);
         fileTranslateDetail = addSwitchRowWithDetail(fileCard, R.string.translate_file_switch,
                 translateSummary(context, true),
-                org.offlinecaptions.ai.SubtitleCorrectorFactory.isFileTranslateEnabled(settings),
+                SubtitleCorrectorFactory.isFileTranslateEnabled(settings),
                 checked -> {
                     settings.edit().putBoolean(CaptionSettings.AI_FILE_TRANSLATE, checked).apply();
                     refreshTranslationSummaries(context);
                     onSettingsChanged.run();
                 });
 
-        // 4. Dedicated Translation section
+        // 4. Dedicated Translation section (custom target language + visual display mode preview)
         add(this, sectionHeading(context, R.string.settings_translation), 24);
         LinearLayout transCard = groupedCard(context, 8);
         addPickerRow(transCard, R.string.translate_target_label, R.string.translate_target_detail,
-                org.offlinecaptions.ai.SubtitleLanguages.label(context,
-                        org.offlinecaptions.ai.SubtitleCorrectorFactory.resolveTargetLanguage(settings, false)),
+                SubtitleLanguages.label(context, SubtitleCorrectorFactory.resolveTargetLanguage(settings, false)),
                 valueView -> showGlobalTargetLangDialog(context, valueView, onSettingsChanged));
         addDivider(transCard);
         addPickerRow(transCard, R.string.translate_mode_label, R.string.translate_mode_detail,
-                org.offlinecaptions.ai.SubtitleLanguages.modeLabel(context,
-                        org.offlinecaptions.ai.SubtitleCorrectorFactory.resolveDisplayMode(settings, true)),
-                valueView -> showGlobalDisplayModeDialog(context, valueView, onSettingsChanged));
+                SubtitleLanguages.modeLabel(context, SubtitleCorrectorFactory.resolveDisplayMode(settings, true)),
+                valueView -> showGlobalDisplayModeSheet(context, valueView, onSettingsChanged));
 
-        // 5. Language model engine (summary row opens compact bottom sheet)
+        // 5. Language model: separated Runtime Mode -> Model Engine -> Mode-specific Config
         llmSection = sectionHeading(context, R.string.settings_llm_config);
         add(this, llmSection, 24);
-        LinearLayout llmCard = groupedCard(context, 8);
+        llmCard = groupedCard(context, 8);
+
+        llmModeValue = addPickerRow(llmCard, R.string.ai_correction_mode, 0,
+                AiCorrectionSheet.modeLabel(context, currentMode()),
+                valueView -> showRuntimeModeDialog(context, onSettingsChanged));
+        addDivider(llmCard);
+
+        llmEngineValue = addPickerRow(llmCard, R.string.ai_engine_select, 0,
+                AiCorrectionSheet.engineLabel(context, currentMode()),
+                valueView -> showEngineDialog(context, onSettingsChanged));
+        addDivider(llmCard);
+
         AiCorrectionSheet aiConfig = new AiCorrectionSheet(context, settings, () -> {
             refreshLlmAvailability();
-            refreshLlmSummary(context);
+            refreshLlmSection(context);
             onSettingsChanged.run();
         });
-        llmEngineValue = addPickerRow(llmCard, R.string.settings_llm_engine, 0,
-                currentLlmSummary(context),
-                valueView -> showEmbeddedSheet(context, R.string.settings_llm_config, aiConfig));
+        llmOnlineConfigValue = addPickerRow(llmCard, R.string.ai_api_config_label, 0,
+                onlineConfigSummary(context),
+                valueView -> showEmbeddedSheet(context, R.string.ai_api_config_label, aiConfig));
+        llmOnlineConfigRow = (View) llmOnlineConfigValue.getParent().getParent();
+
+        llmLocalStatusValue = addPickerRow(llmCard, R.string.ai_engine_local_qwen3, 0,
+                localStatusSummary(context),
+                valueView -> {
+                    if (!isLocalPluginInstalled(context) && onOpenPlugins != null) {
+                        onOpenPlugins.run();
+                    }
+                });
+        llmLocalStatusRow = (View) llmLocalStatusValue.getParent().getParent();
+
+        refreshLlmSection(context);
         refreshLlmAvailability();
+
         addDivider(llmCard);
         add(llmCard, iconButton(context, R.string.ai_test_chat_open,
                 R.drawable.ic_state_play, true, onTestLlm), 4);
@@ -209,22 +249,94 @@ final class SettingsPage extends LinearLayout {
         }
     }
 
+    private String currentMode() {
+        return settings.getString(CaptionSettings.AI_CORRECTION_MODE, "online");
+    }
+
+    private boolean isLocalMode() {
+        return "local".equals(currentMode());
+    }
+
     private void refreshLlmAvailability() {
         liveLlmSwitch.setEnabled(true);
     }
 
-    private String currentLlmSummary(Context context) {
-        String mode = settings.getString(CaptionSettings.AI_CORRECTION_MODE, "online");
-        return AiCorrectionSheet.modeLabel(context, mode).toString();
+    private boolean isLocalPluginInstalled(Context context) {
+        return new ModelLibrary(context.getApplicationContext())
+                .available(LocalLlmCorrector.QWEN3_LLM_ID) != null;
     }
 
-    private void refreshLlmSummary(Context context) {
-        llmEngineValue.setText(currentLlmSummary(context));
+    private String onlineConfigSummary(Context context) {
+        String url = settings.getString(CaptionSettings.AI_API_BASE_URL, "");
+        if (url == null || url.isBlank()) {
+            return context.getString(R.string.ai_api_config_unset);
+        }
+        String model = settings.getString(CaptionSettings.AI_API_MODEL, "");
+        if (model != null && !model.isBlank()) {
+            return model.trim();
+        }
+        return "gpt-4o-mini";
+    }
+
+    private String localStatusSummary(Context context) {
+        return context.getString(isLocalPluginInstalled(context)
+                ? R.string.ai_local_plugin_ready : R.string.ai_local_plugin_missing);
+    }
+
+    private void refreshLlmSection(Context context) {
+        String mode = currentMode();
+        boolean local = "local".equals(mode);
+        llmModeValue.setText(AiCorrectionSheet.modeLabel(context, mode));
+        llmEngineValue.setText(AiCorrectionSheet.engineLabel(context, mode));
+        llmOnlineConfigValue.setText(onlineConfigSummary(context));
+        llmLocalStatusValue.setText(localStatusSummary(context));
+        llmOnlineConfigRow.setVisibility(local ? View.GONE : View.VISIBLE);
+        llmLocalStatusRow.setVisibility(local ? View.VISIBLE : View.GONE);
+    }
+
+    private void showRuntimeModeDialog(Context context, Runnable onChanged) {
+        String[] values = {"online", "local"};
+        CharSequence[] labels = {
+                context.getString(R.string.ai_mode_online),
+                context.getString(R.string.ai_mode_local)
+        };
+        int checked = isLocalMode() ? 1 : 0;
+        new MaterialAlertDialogBuilder(context)
+                .setTitle(R.string.ai_correction_mode)
+                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                    dialog.dismiss();
+                    UiMotion.beginTransition(llmCard);
+                    settings.edit().putString(CaptionSettings.AI_CORRECTION_MODE, values[which]).apply();
+                    refreshLlmSection(context);
+                    refreshLlmAvailability();
+                    onChanged.run();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void showEngineDialog(Context context, Runnable onChanged) {
+        boolean local = isLocalMode();
+        String[] values = local ? new String[]{"qwen3-0.6b"} : new String[]{"openai-compatible"};
+        CharSequence[] labels = local
+                ? new CharSequence[]{context.getString(R.string.ai_engine_local_qwen3)}
+                : new CharSequence[]{context.getString(R.string.ai_engine_online_openai)};
+        String key = local ? CaptionSettings.AI_LOCAL_ENGINE : CaptionSettings.AI_ONLINE_ENGINE;
+        new MaterialAlertDialogBuilder(context)
+                .setTitle(R.string.ai_engine_select)
+                .setSingleChoiceItems(labels, 0, (dialog, which) -> {
+                    dialog.dismiss();
+                    settings.edit().putString(key, values[which]).apply();
+                    refreshLlmSection(context);
+                    onChanged.run();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     private String translateSummary(Context context, boolean isFile) {
-        CharSequence target = org.offlinecaptions.ai.SubtitleLanguages.label(context,
-                org.offlinecaptions.ai.SubtitleCorrectorFactory.resolveTargetLanguage(settings, isFile));
+        CharSequence target = SubtitleLanguages.label(context,
+                SubtitleCorrectorFactory.resolveTargetLanguage(settings, isFile));
         return context.getString(R.string.translate_switch_detail, target);
     }
 
@@ -237,27 +349,10 @@ final class SettingsPage extends LinearLayout {
         if (content.getParent() instanceof ViewGroup parent) {
             parent.removeView(content);
         }
-        com.google.android.material.bottomsheet.BottomSheetDialog dialog =
-                new com.google.android.material.bottomsheet.BottomSheetDialog(context);
-        LinearLayout root = new LinearLayout(context);
-        root.setOrientation(VERTICAL);
-        root.setBackgroundColor(color(context, com.google.android.material.R.attr.colorSurfaceContainerLow));
+        BottomSheetDialog dialog = new BottomSheetDialog(context);
+        LinearLayout root = Views.createSheetRoot(context, context.getString(titleRes));
 
-        View handle = new View(context);
-        handle.setBackground(Views.rounded(context,
-                color(context, com.google.android.material.R.attr.colorOutlineVariant), 4));
-        LayoutParams handleLp = new LayoutParams(dp(context, 36), dp(context, 4));
-        handleLp.gravity = Gravity.CENTER_HORIZONTAL;
-        handleLp.topMargin = dp(context, 10);
-        handleLp.bottomMargin = dp(context, 6);
-        root.addView(handle, handleLp);
-
-        TextView title = text(context, titleRes, 18, ON_SURFACE);
-        title.setTypeface(null, Typeface.BOLD);
-        title.setPadding(dp(context, 20), dp(context, 4), dp(context, 20), dp(context, 8));
-        root.addView(title);
-
-        androidx.core.widget.NestedScrollView scroll = new androidx.core.widget.NestedScrollView(context);
+        NestedScrollView scroll = new NestedScrollView(context);
         LinearLayout pad = new LinearLayout(context);
         pad.setOrientation(VERTICAL);
         pad.setPadding(dp(context, 16), dp(context, 4), dp(context, 16), dp(context, 24));
@@ -268,6 +363,7 @@ final class SettingsPage extends LinearLayout {
                 ViewGroup.LayoutParams.WRAP_CONTENT));
 
         dialog.setContentView(root);
+        Views.configureBottomSheet(dialog, context);
         dialog.setOnDismissListener(d -> {
             if (content.getParent() instanceof ViewGroup parent) {
                 parent.removeView(content);
@@ -285,7 +381,7 @@ final class SettingsPage extends LinearLayout {
         LinearLayout body = new LinearLayout(context);
         body.setOrientation(VERTICAL);
         int pad = dp(context, 16);
-        body.setPadding(pad, pad, pad, pad);
+        body.setPadding(pad, dp(context, 8), pad, dp(context, 8));
         card.addView(body);
         add(this, card, topMarginDp);
         return body;
@@ -296,8 +392,8 @@ final class SettingsPage extends LinearLayout {
         MaterialDivider divider = new MaterialDivider(context);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        params.topMargin = dp(context, 12);
-        params.bottomMargin = dp(context, 12);
+        params.topMargin = dp(context, 8);
+        params.bottomMargin = dp(context, 8);
         card.addView(divider, params);
     }
 
@@ -307,6 +403,8 @@ final class SettingsPage extends LinearLayout {
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(context, 52));
+        row.setPadding(dp(context, 4), dp(context, 4), dp(context, 4), dp(context, 4));
         LinearLayout textCol = new LinearLayout(context);
         textCol.setOrientation(VERTICAL);
         TextView title = text(context, titleRes, 15, ON_SURFACE);
@@ -327,6 +425,12 @@ final class SettingsPage extends LinearLayout {
         toggle.setChecked(initial);
         toggle.setOnCheckedChangeListener((button, checked) -> onChanged.accept(checked));
         row.addView(toggle);
+        row.setClickable(true);
+        row.setFocusable(true);
+        Views.applyRipple(row);
+        row.setOnClickListener(v -> {
+            if (toggle.isEnabled()) toggle.toggle();
+        });
         card.addView(row, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return toggle;
     }
@@ -336,6 +440,7 @@ final class SettingsPage extends LinearLayout {
         Context context = card.getContext();
         LinearLayout wrapper = new LinearLayout(context);
         wrapper.setOrientation(VERTICAL);
+        wrapper.setPadding(dp(context, 4), dp(context, 4), dp(context, 4), dp(context, 4));
 
         LinearLayout header = new LinearLayout(context);
         header.setOrientation(HORIZONTAL);
@@ -350,7 +455,8 @@ final class SettingsPage extends LinearLayout {
         TextView valueView = text(context, 0, 14, ON_VARIANT);
         valueView.setText(initialValue);
         valueView.setSingleLine(true);
-        valueView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        valueView.setEllipsize(TextUtils.TruncateAt.END);
+        valueView.setMaxWidth(dp(context, 160));
         header.addView(valueView);
 
         ImageView chevron = new ImageView(context);
@@ -370,6 +476,7 @@ final class SettingsPage extends LinearLayout {
         }
         wrapper.setClickable(true);
         wrapper.setFocusable(true);
+        Views.applyRipple(wrapper);
         wrapper.setOnClickListener(v -> onClick.accept(valueView));
         card.addView(wrapper, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return valueView;
@@ -454,6 +561,8 @@ final class SettingsPage extends LinearLayout {
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(context, 52));
+        row.setPadding(dp(context, 4), dp(context, 4), dp(context, 4), dp(context, 4));
         LinearLayout textCol = new LinearLayout(context);
         textCol.setOrientation(VERTICAL);
         TextView title = text(context, titleRes, 15, ON_SURFACE);
@@ -473,51 +582,231 @@ final class SettingsPage extends LinearLayout {
         toggle.setChecked(initial);
         toggle.setOnCheckedChangeListener((buttonView, checked) -> onChanged.accept(checked));
         row.addView(toggle);
+        row.setClickable(true);
+        row.setFocusable(true);
+        Views.applyRipple(row);
+        row.setOnClickListener(v -> {
+            if (toggle.isEnabled()) toggle.toggle();
+        });
         card.addView(row, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return detail;
     }
 
     private void showGlobalTargetLangDialog(Context context, TextView valueView, Runnable onSettingsChanged) {
-        String current = org.offlinecaptions.ai.SubtitleCorrectorFactory.resolveTargetLanguage(settings, false);
-        String[] allCodes = org.offlinecaptions.ai.SubtitleLanguages.CODES;
-        String[] allLabels = org.offlinecaptions.ai.SubtitleLanguages.labels(context);
-        // Skip index 0 ("Not set") in global target picker; modules toggle translation on/off separately.
-        String[] codes = java.util.Arrays.copyOfRange(allCodes, 1, allCodes.length);
-        String[] labels = java.util.Arrays.copyOfRange(allLabels, 1, allLabels.length);
-        int checked = 0;
-        for (int i = 0; i < codes.length; i++) {
-            if (codes[i].equals(current)) {
-                checked = i;
-                break;
+        String current = SubtitleCorrectorFactory.resolveTargetLanguage(settings, false);
+        String[] allCodes = SubtitleLanguages.CODES;
+        String[] allLabels = SubtitleLanguages.labels(context);
+        int presetCount = allCodes.length - 1;
+        String[] codes = new String[presetCount];
+        CharSequence[] labels = new CharSequence[presetCount + 1];
+        System.arraycopy(allCodes, 1, codes, 0, presetCount);
+        System.arraycopy(allLabels, 1, labels, 0, presetCount);
+
+        boolean isCustom = !SubtitleLanguages.isPreset(current) && !current.isBlank();
+        labels[presetCount] = isCustom
+                ? context.getString(R.string.translate_target_custom_current, current)
+                : context.getString(R.string.translate_target_custom);
+
+        int checked = presetCount;
+        if (!isCustom) {
+            checked = 0;
+            for (int i = 0; i < codes.length; i++) {
+                if (codes[i].equals(current)) {
+                    checked = i;
+                    break;
+                }
             }
         }
         new MaterialAlertDialogBuilder(context)
                 .setTitle(R.string.translate_target_label)
                 .setSingleChoiceItems(labels, checked, (dialog, which) -> {
                     dialog.dismiss();
-                    settings.edit().putString(CaptionSettings.TRANSLATE_TARGET_LANG, codes[which]).apply();
-                    valueView.setText(labels[which]);
-                    refreshTranslationSummaries(context);
-                    onSettingsChanged.run();
+                    if (which == presetCount) {
+                        showCustomTargetLangDialog(context, isCustom ? current : "", valueView, onSettingsChanged);
+                    } else {
+                        settings.edit().putString(CaptionSettings.TRANSLATE_TARGET_LANG, codes[which]).apply();
+                        valueView.setText(labels[which]);
+                        refreshTranslationSummaries(context);
+                        onSettingsChanged.run();
+                    }
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
     }
 
-    private void showGlobalDisplayModeDialog(Context context, TextView valueView, Runnable onSettingsChanged) {
-        String[] values = org.offlinecaptions.ai.SubtitleLanguages.liveModeValues();
-        String[] labels = org.offlinecaptions.ai.SubtitleLanguages.liveModeLabels(context);
-        String current = org.offlinecaptions.ai.SubtitleCorrectorFactory.resolveDisplayMode(settings, true);
-        int checked = org.offlinecaptions.ai.SubtitleLanguages.modeIndex(values, current);
-        new MaterialAlertDialogBuilder(context)
-                .setTitle(R.string.translate_mode_label)
-                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
-                    dialog.dismiss();
-                    settings.edit().putString(CaptionSettings.TRANSLATE_DISPLAY_MODE, values[which]).apply();
-                    valueView.setText(labels[which]);
-                    onSettingsChanged.run();
-                })
+    private void showCustomTargetLangDialog(Context context, String initial, TextView valueView,
+                                            Runnable onSettingsChanged) {
+        LinearLayout container = new LinearLayout(context);
+        container.setOrientation(VERTICAL);
+        container.setPadding(dp(context, 24), dp(context, 12), dp(context, 24), dp(context, 4));
+        TextInputLayout inputLayout = new TextInputLayout(context);
+        inputLayout.setHint(context.getString(R.string.translate_target_custom_hint));
+        TextInputEditText input = new TextInputEditText(context);
+        input.setSingleLine(true);
+        input.setInputType(InputType.TYPE_CLASS_TEXT);
+        if (!initial.isEmpty()) {
+            input.setText(initial);
+            input.setSelection(initial.length());
+        }
+        inputLayout.addView(input);
+        container.addView(inputLayout, new LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        androidx.appcompat.app.AlertDialog dialog = new MaterialAlertDialogBuilder(context)
+                .setTitle(R.string.translate_target_custom_title)
+                .setView(container)
                 .setNegativeButton(android.R.string.cancel, null)
-                .show();
+                .setPositiveButton(android.R.string.ok, null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    Editable raw = input.getText();
+                    String chosen = raw == null ? "" : raw.toString().trim();
+                    if (chosen.isEmpty()) {
+                        inputLayout.setError(context.getString(R.string.translate_target_custom_empty));
+                        return;
+                    }
+                    settings.edit().putString(CaptionSettings.TRANSLATE_TARGET_LANG, chosen).apply();
+                    valueView.setText(chosen);
+                    refreshTranslationSummaries(context);
+                    onSettingsChanged.run();
+                    dialog.dismiss();
+                }));
+        dialog.show();
+    }
+
+    private void showGlobalDisplayModeSheet(Context context, TextView valueView, Runnable onSettingsChanged) {
+        String[] values = SubtitleLanguages.liveModeValues();
+        String[] labels = SubtitleLanguages.liveModeLabels(context);
+        int[] descs = {
+                R.string.translate_mode_preview_target_desc,
+                R.string.translate_mode_preview_bilingual_desc,
+                R.string.translate_mode_preview_split_desc
+        };
+        String current = SubtitleCorrectorFactory.resolveDisplayMode(settings, true);
+        String targetLang = SubtitleCorrectorFactory.resolveTargetLanguage(settings, false).toLowerCase(java.util.Locale.US);
+        boolean toEnglish = targetLang.contains("english") || targetLang.contains("英");
+        String srcSample = context.getString(toEnglish ? R.string.translate_preview_dst_zh : R.string.translate_preview_src_en);
+        String dstSample = context.getString(toEnglish ? R.string.translate_preview_src_en : R.string.translate_preview_dst_zh);
+
+        BottomSheetDialog dialog = new BottomSheetDialog(context);
+        LinearLayout root = Views.createSheetRoot(context, context.getString(R.string.translate_mode_label));
+        LinearLayout body = new LinearLayout(context);
+        body.setOrientation(VERTICAL);
+        body.setPadding(dp(context, 16), dp(context, 4), dp(context, 16), dp(context, 24));
+
+        for (int i = 0; i < values.length; i++) {
+            final int idx = i;
+            boolean selected = values[i].equals(current);
+            MaterialCardView card = new MaterialCardView(context);
+            card.setRadius(dp(context, 20));
+            card.setStrokeWidth(0);
+            card.setCardElevation(0);
+            card.setCardBackgroundColor(color(context, selected
+                    ? com.google.android.material.R.attr.colorSecondaryContainer
+                    : com.google.android.material.R.attr.colorSurfaceContainer));
+            card.setClickable(true);
+            card.setFocusable(true);
+            UiMotion.attachPressFeedback(card);
+            card.setOnClickListener(v -> {
+                dialog.dismiss();
+                settings.edit().putString(CaptionSettings.TRANSLATE_DISPLAY_MODE, values[idx]).apply();
+                valueView.setText(labels[idx]);
+                onSettingsChanged.run();
+            });
+
+            LinearLayout inner = new LinearLayout(context);
+            inner.setOrientation(VERTICAL);
+            inner.setPadding(dp(context, 16), dp(context, 14), dp(context, 16), dp(context, 14));
+
+            LinearLayout header = new LinearLayout(context);
+            header.setOrientation(HORIZONTAL);
+            header.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout titleCol = new LinearLayout(context);
+            titleCol.setOrientation(VERTICAL);
+            TextView title = text(context, 0, 15, selected
+                    ? com.google.android.material.R.attr.colorOnSecondaryContainer : ON_SURFACE);
+            title.setText(labels[i]);
+            title.setTypeface(null, Typeface.BOLD);
+            titleCol.addView(title);
+            TextView desc = text(context, descs[i], 13, selected
+                    ? com.google.android.material.R.attr.colorOnSecondaryContainer : ON_VARIANT);
+            LayoutParams descLp = new LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            descLp.topMargin = dp(context, 2);
+            titleCol.addView(desc, descLp);
+            header.addView(titleCol, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            if (selected) {
+                ImageView check = new ImageView(context);
+                check.setImageResource(R.drawable.ic_state_check);
+                check.setColorFilter(color(context, androidx.appcompat.R.attr.colorPrimary));
+                LayoutParams checkLp = new LayoutParams(dp(context, 20), dp(context, 20));
+                checkLp.setMarginStart(dp(context, 8));
+                header.addView(check, checkLp);
+            }
+            inner.addView(header, new LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            // Realistic miniature overlay preview matching CaptionOverlay rendering
+            LinearLayout previewWrap = new LinearLayout(context);
+            previewWrap.setOrientation(VERTICAL);
+            previewWrap.setGravity(Gravity.CENTER_HORIZONTAL);
+            previewWrap.setPadding(dp(context, 12), dp(context, 8), dp(context, 12), dp(context, 8));
+            previewWrap.setBackground(Views.rounded(context, Views.captionBackground(78), 10));
+
+            if (SubtitleLanguages.MODE_SPLIT.equals(values[i])) {
+                TextView srcLine = new TextView(context);
+                srcLine.setText(srcSample);
+                srcLine.setTextSize(11);
+                srcLine.setTextColor(0xccffffff);
+                srcLine.setGravity(Gravity.CENTER);
+                previewWrap.addView(srcLine);
+                View line = new View(context);
+                line.setBackgroundColor(0x33ffffff);
+                LayoutParams divLp = new LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(context, 1)));
+                divLp.topMargin = dp(context, 4);
+                divLp.bottomMargin = dp(context, 4);
+                previewWrap.addView(line, divLp);
+                TextView dstLine = new TextView(context);
+                dstLine.setText(dstSample);
+                dstLine.setTextSize(13);
+                dstLine.setTextColor(Color.WHITE);
+                dstLine.setGravity(Gravity.CENTER);
+                previewWrap.addView(dstLine);
+            } else if (SubtitleLanguages.MODE_BILINGUAL.equals(values[i])) {
+                TextView merged = new TextView(context);
+                merged.setText(srcSample + "\n" + dstSample);
+                merged.setTextSize(13);
+                merged.setTextColor(Color.WHITE);
+                merged.setGravity(Gravity.CENTER);
+                previewWrap.addView(merged);
+            } else {
+                TextView targetOnly = new TextView(context);
+                targetOnly.setText(dstSample);
+                targetOnly.setTextSize(13);
+                targetOnly.setTextColor(Color.WHITE);
+                targetOnly.setGravity(Gravity.CENTER);
+                previewWrap.addView(targetOnly);
+            }
+            LayoutParams pLp = new LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            pLp.topMargin = dp(context, 10);
+            inner.addView(previewWrap, pLp);
+
+            card.addView(inner);
+            LayoutParams cardLp = new LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (i > 0) cardLp.topMargin = dp(context, 10);
+            body.addView(card, cardLp);
+        }
+
+        NestedScrollView scroll = new NestedScrollView(context);
+        scroll.addView(body);
+        root.addView(scroll, new LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        dialog.setContentView(root);
+        Views.configureBottomSheet(dialog, context);
+        dialog.show();
     }
 }
