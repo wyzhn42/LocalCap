@@ -284,55 +284,18 @@ public final class MainActivity extends AppCompatActivity {
         CharSequence supportText = getText(!runtimeSupported ? R.string.accel_support_missing
                 : modelSupports ? R.string.accel_support_nnapi : R.string.accel_support_cpu);
 
-        if (active.stream().anyMatch(w -> SherpaSpeechRecognizer.CPU_TUNED.equals(w.executionDevice()))) {
-            screen.renderAcceleration(getText(R.string.acceleration_state_nemotron_tuned),
-                    getText(R.string.acceleration_detail_nemotron_tuned), modelName, supportText);
-            return;
-        }
-        if (active.stream().anyMatch(w -> SherpaSpeechRecognizer.CPU_TUNING_FALLBACK.equals(w.executionDevice()))) {
+        if (active.stream().anyMatch(w -> SherpaSpeechRecognizer.CPU_TUNED.equals(w.executionDevice())
+                || SherpaSpeechRecognizer.CPU_TUNING_FALLBACK.equals(w.executionDevice()))) {
             screen.renderAcceleration(getText(R.string.acceleration_state_cpu),
-                    getText(R.string.acceleration_detail_nemotron_fallback), modelName, supportText);
+                    getText(R.string.acceleration_detail_cpu), modelName, supportText);
             return;
         }
         boolean recovered = HardwareAcceleration.recovered(this);
         var reason = AccelerationStatus.assess(runtimeSupported, modelSupports, recovered, active);
-        if (active.isEmpty() && !recovered && selected != null
-                && selected.engine().equals(HardwareAcceleration.lastBackendEngine(this))) {
-            String lastDevice = HardwareAcceleration.lastBackendDevice(this);
-            int lastLabel = 0;
-            int lastDetail = 0;
-            if (SherpaSpeechRecognizer.NNAPI_WITH_CPU.equals(lastDevice)) {
-                lastLabel = R.string.acceleration_last_nnapi;
-                lastDetail = R.string.acceleration_last_nnapi_detail;
-            } else if ("CPU_FALLBACK".equals(lastDevice)) {
-                lastLabel = R.string.acceleration_last_fallback;
-                lastDetail = R.string.acceleration_last_fallback_detail;
-            } else if (SherpaSpeechRecognizer.NNAPI_REQUESTED.equals(lastDevice)) {
-                lastLabel = R.string.acceleration_last_unverified;
-                lastDetail = R.string.acceleration_last_unverified_detail;
-            } else if (SherpaSpeechRecognizer.CPU_TUNED.equals(lastDevice)) {
-                lastLabel = R.string.acceleration_last_nemotron_tuned;
-                lastDetail = R.string.acceleration_last_nemotron_tuned_detail;
-            } else if (SherpaSpeechRecognizer.CPU_TUNING_FALLBACK.equals(lastDevice)) {
-                lastLabel = R.string.acceleration_last_nemotron_fallback;
-                lastDetail = R.string.acceleration_last_nemotron_fallback_detail;
-            } else if ("CPU".equals(lastDevice)) {
-                lastLabel = R.string.acceleration_last_cpu;
-                lastDetail = R.string.acceleration_last_cpu_detail;
-            }
-            if (lastLabel != 0) {
-                screen.renderAcceleration(getText(lastLabel), getText(lastDetail), modelName, supportText);
-                return;
-            }
-        }
         int label = switch (reason) {
+            case OBSERVED, REQUESTED -> R.string.acceleration_state_nnapi;
             case IDLE -> R.string.accel_status_idle;
-            case REQUESTED -> R.string.acceleration_state_enabled;
-            default -> switch (reason.state) {
-                case ENABLED -> R.string.acceleration_state_enabled;
-                case OFF -> R.string.acceleration_state_off;
-                case NOT_APPLICABLE -> R.string.acceleration_state_na;
-            };
+            default -> R.string.acceleration_state_cpu;
         };
         int explanation = switch (reason) {
             case RUNTIME -> R.string.acceleration_detail_runtime;
