@@ -8,7 +8,7 @@ from playwright.sync_api import sync_playwright
 STRINGS = {
     "en": {
         "title": "LocalCap",
-        "subtitle": "Offline Captions & Subtitles for Android",
+        "subtitle": "An Offline Captions & Subtitles App for Android Devices.",
         "tab_captions": "Live captions",
         "tab_files": "Transcribe files",
         "tab_plugins": "Plugins",
@@ -27,7 +27,7 @@ STRINGS = {
     },
     "zh": {
         "title": "LocalCap",
-        "subtitle": "Android 离线实时字幕与 SRT 导出",
+        "subtitle": "Android 离线实时字幕与 SRT 字幕生成",
         "tab_captions": "实时字幕",
         "tab_files": "字幕识别",
         "tab_plugins": "插件",
