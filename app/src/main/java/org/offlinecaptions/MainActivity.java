@@ -276,20 +276,26 @@ public final class MainActivity extends AppCompatActivity {
         screen.renderActiveModel(active.stream().map(RecognitionStatus.Active::model)
                 .distinct().collect(Collectors.joining(" / ")));
         ModelPack selected = selectedModel();
+        boolean runtimeSupported = HardwareAcceleration.supported();
+        boolean modelSupports = selected != null && SpeechPluginAdapters.supportsNnapi(selected.engine());
+        CharSequence modelName = selected == null
+                ? getText(R.string.accel_model_none)
+                : selected.name();
+        CharSequence supportText = getText(!runtimeSupported ? R.string.accel_support_missing
+                : modelSupports ? R.string.accel_support_nnapi : R.string.accel_support_cpu);
+
         if (active.stream().anyMatch(w -> SherpaSpeechRecognizer.CPU_TUNED.equals(w.executionDevice()))) {
             screen.renderAcceleration(getText(R.string.acceleration_state_nemotron_tuned),
-                    getText(R.string.acceleration_detail_nemotron_tuned));
+                    getText(R.string.acceleration_detail_nemotron_tuned), modelName, supportText);
             return;
         }
         if (active.stream().anyMatch(w -> SherpaSpeechRecognizer.CPU_TUNING_FALLBACK.equals(w.executionDevice()))) {
             screen.renderAcceleration(getText(R.string.acceleration_state_cpu),
-                    getText(R.string.acceleration_detail_nemotron_fallback));
+                    getText(R.string.acceleration_detail_nemotron_fallback), modelName, supportText);
             return;
         }
         boolean recovered = HardwareAcceleration.recovered(this);
-        var reason = AccelerationStatus.assess(HardwareAcceleration.supported(),
-                selected != null && SpeechPluginAdapters.supportsNnapi(selected.engine()),
-                recovered, active);
+        var reason = AccelerationStatus.assess(runtimeSupported, modelSupports, recovered, active);
         if (active.isEmpty() && !recovered && selected != null
                 && selected.engine().equals(HardwareAcceleration.lastBackendEngine(this))) {
             String lastDevice = HardwareAcceleration.lastBackendDevice(this);
@@ -315,14 +321,18 @@ public final class MainActivity extends AppCompatActivity {
                 lastDetail = R.string.acceleration_last_cpu_detail;
             }
             if (lastLabel != 0) {
-                screen.renderAcceleration(getText(lastLabel), getText(lastDetail));
+                screen.renderAcceleration(getText(lastLabel), getText(lastDetail), modelName, supportText);
                 return;
             }
         }
-        int label = switch (reason.state) {
-            case ENABLED -> R.string.acceleration_state_enabled;
-            case OFF -> R.string.acceleration_state_off;
-            case NOT_APPLICABLE -> R.string.acceleration_state_na;
+        int label = switch (reason) {
+            case REQUESTED -> R.string.accel_status_pending;
+            case IDLE -> R.string.accel_status_idle;
+            default -> switch (reason.state) {
+                case ENABLED -> R.string.acceleration_state_enabled;
+                case OFF -> R.string.acceleration_state_off;
+                case NOT_APPLICABLE -> R.string.acceleration_state_na;
+            };
         };
         int explanation = switch (reason) {
             case RUNTIME -> R.string.acceleration_detail_runtime;
@@ -334,7 +344,7 @@ public final class MainActivity extends AppCompatActivity {
             case CPU -> R.string.acceleration_detail_cpu;
             case IDLE -> R.string.acceleration_detail_idle;
         };
-        screen.renderAcceleration(getText(label), getText(explanation));
+        screen.renderAcceleration(getText(label), getText(explanation), modelName, supportText);
     }
 
     private boolean canGenerateFiles(ModelPack model) {
