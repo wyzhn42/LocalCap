@@ -20,9 +20,8 @@
     <string name="plugin_whisper_detail">Uses Zipformer for real-time captions and Whisper to refine each sentence.</string>
     <string name="plugin_qwen_detail">Qwen automatically detects languages including Mandarin, English, and Japanese. It shows captions after each spoken segment and uses more memory.</string>
     <string name="plugin_qwen_live_warning">Higher latency; not recommended for live captions.</string>
-    <string name="plugin_qwen_llm_detail">Lightweight Qwen3 0.6B language model (Q4_K_M) for offline subtitle correction, translation, and consistent terminology.</string>
+    <string name="plugin_qwen_llm_detail">For offline subtitle correction and translation.</string>
     <string name="plugin_llm_ready">Available in Settings → Language model</string>
-    <string name="plugin_asr_detail">Recognizes speech on this device.</string>
     <string name="plugin_download_zip">Download plugin ZIP</string>
     <string name="model_import_success">Imported plugin: %1$s</string>
 </resources>

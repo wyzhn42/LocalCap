@@ -106,10 +106,6 @@ final class LlmTestSheet extends LinearLayout {
         LinearLayout modeText = new LinearLayout(context);
         modeText.setOrientation(VERTICAL);
         modeText.addView(text(context, R.string.ai_test_proofread_mode, 15, ON_SURFACE));
-        TextView modeHint = text(context, R.string.ai_test_proofread_detail, 13, ON_VARIANT);
-        LayoutParams modeHintParams = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        modeHintParams.topMargin = dp(context, 2);
-        modeText.addView(modeHint, modeHintParams);
         LayoutParams modeColParams = new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
         modeColParams.setMarginEnd(dp(context, 12));
         modeRow.addView(modeText, modeColParams);
