@@ -59,7 +59,7 @@ public final class FolderVideos {
                     String mime = cursor.getString(mimeColumn);
                     if (Document.MIME_TYPE_DIR.equals(mime)) {
                         directories.addLast(new Directory(id, path + "/"));
-                    } else if (isVideo(name, mime)) {
+                    } else if (isVideo(name, mime) || isAudio(name, mime) || isSubtitle(name, mime)) {
                         Uri file = DocumentsContract.buildDocumentUriUsingTree(tree, id);
                         files.add(new FileSubtitleService.Input(file, name, path));
                     }
@@ -69,6 +69,30 @@ public final class FolderVideos {
         files.sort(Comparator.comparing(FileSubtitleService.Input::displayPath, String.CASE_INSENSITIVE_ORDER)
                 .thenComparing(FileSubtitleService.Input::displayPath));
         return files;
+    }
+
+    private static boolean isSubtitle(String name, String mime) {
+        if ("application/x-subrip".equalsIgnoreCase(mime)) {
+            return true;
+        }
+        return name != null && name.toLowerCase(Locale.ROOT).endsWith(".srt");
+    }
+
+    private static boolean isAudio(String name, String mime) {
+        if (mime != null && mime.startsWith("audio/")) {
+            return true;
+        }
+        if (mime != null && !mime.isEmpty() && !"application/octet-stream".equals(mime)) {
+            return false;
+        }
+        int dot = name.lastIndexOf('.');
+        if (dot < 0) {
+            return false;
+        }
+        return switch (name.substring(dot + 1).toLowerCase(Locale.ROOT)) {
+            case "mp3", "m4a", "aac", "wav", "flac", "ogg", "opus", "wma" -> true;
+            default -> false;
+        };
     }
 
     private static boolean isVideo(String name, String mime) {

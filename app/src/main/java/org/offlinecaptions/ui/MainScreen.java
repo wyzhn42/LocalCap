@@ -62,7 +62,9 @@ import java.util.function.Consumer;
 public final class MainScreen {
     public record FileActions(Runnable pickFiles, Runnable pickInputFolder, Runnable pickSubtitles,
                               Runnable pickOutputFolder, Runnable generate, Runnable cancel,
-                              Runnable stopLive, Runnable discard) {}
+                              Runnable stopLive, Runnable discard,
+                              Consumer<java.util.Set<String>> setCheckedPaths,
+                              Consumer<FileSubtitleService.BatchOptions> setBatchOptions) {}
 
     public static final int SHEET_MODEL = 1;
     public static final int SHEET_ABOUT = 3;
@@ -767,10 +769,13 @@ public final class MainScreen {
 
     public void renderFiles(List<String> inputs, String source, String destination, FileSubtitleService.State batch,
                             boolean canGenerate, boolean liveRunning, int scanMessage,
-                            ModelPack selected, CharSequence modelStatusText) {
+                            ModelPack selected, CharSequence modelStatusText,
+                            java.util.Set<String> checkedPaths, FileSubtitleService.BatchOptions batchOptions,
+                            boolean canRemoveSubtitles, boolean llmReady, CharSequence targetLangLabel) {
         settingsContent.setExportAppliesNextVisible(batch.active() || batch.resumable());
         fileSubtitles.render(inputs, source, destination, batch, canGenerate, liveRunning, scanMessage,
-                modelValue(selected, modelStatusText));
+                modelValue(selected, modelStatusText), checkedPaths, batchOptions,
+                canRemoveSubtitles, llmReady, targetLangLabel);
         if (batch.active()) {
             renderFileExportProgress(batch.percent());
         }
