@@ -19,12 +19,17 @@ public final class SubtitleCorrectorFactory {
 
     public static SubtitleCorrector openForFile(Context context, ModelLibrary library) {
         SharedPreferences prefs = CaptionSettings.preferences(context);
-        boolean enabled = isFileTranslateEnabled(prefs);
-        String target = enabled ? resolveTargetLanguage(prefs, true) : "";
+        return openForFile(context, library, isFileCorrectionEnabled(prefs), isFileTranslateEnabled(prefs));
+    }
+
+    public static SubtitleCorrector openForFile(Context context, ModelLibrary library,
+                                                boolean allowCorrection, boolean forceTranslate) {
+        SharedPreferences prefs = CaptionSettings.preferences(context);
+        String target = forceTranslate ? resolveTargetLanguage(prefs, true) : "";
         String mode = resolveDisplayMode(prefs, false);
         boolean bilingual = !SubtitleLanguages.MODE_TARGET.equals(mode);
         SubtitleCorrector.Options options = new SubtitleCorrector.Options(
-                isFileCorrectionEnabled(prefs),
+                allowCorrection,
                 target,
                 bilingual);
         if (!options.active()) {

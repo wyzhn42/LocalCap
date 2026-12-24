@@ -81,7 +81,10 @@ public final class MainActivity extends AppCompatActivity {
     private int localStatus;
     private List<Input> selectedFiles = Collections.emptyList();
     private List<String> filePaths = Collections.emptyList();
+    private java.util.Set<String> checkedPaths = new java.util.LinkedHashSet<>();
+    private FileSubtitleService.BatchOptions batchOptions = FileSubtitleService.BatchOptions.DEFAULT;
     private Uri inputFolder;
+    private boolean inputFolderWritable;
     private String inputName = "";
     private CancellationSignal inputScan;
     private int scanMessage;
@@ -99,6 +102,7 @@ public final class MainActivity extends AppCompatActivity {
         if (savedInstanceState != null) {
             localStatus = savedInstanceState.getInt("local_status");
             inputFolder = savedInstanceState.getParcelable("input_folder");
+            inputFolderWritable = savedInstanceState.getBoolean("input_folder_writable", false);
             inputName = savedInstanceState.getString("input_name", "");
             outputFolder = savedInstanceState.getParcelable("output_folder");
             outputName = savedInstanceState.getString("output_name", "");
@@ -111,6 +115,15 @@ public final class MainActivity extends AppCompatActivity {
                 }
                 setSelectedFiles(restored);
             }
+            ArrayList<String> savedChecked = savedInstanceState.getStringArrayList("checked_paths");
+            if (savedChecked != null) {
+                checkedPaths = new java.util.LinkedHashSet<>(savedChecked);
+            }
+            batchOptions = new FileSubtitleService.BatchOptions(
+                    savedInstanceState.getBoolean("opt_gen_orig", true),
+                    savedInstanceState.getBoolean("opt_gen_trans", false),
+                    savedInstanceState.getBoolean("opt_trans_srt", true),
+                    savedInstanceState.getBoolean("opt_remove_srt", false));
         }
         models = ModelImports.get(this);
         screen = new MainScreen(this, preferences, this::toggleCaptions, this::importModel,
@@ -119,7 +132,15 @@ public final class MainActivity extends AppCompatActivity {
                 this::chooseModel, this::downloadPlugin, new MainScreen.FileActions(this::pickFiles, this::pickInputFolder,
                         this::pickSubtitleFiles, this::pickOutputFolder, this::generateFiles,
                         () -> FileSubtitleService.cancel(this), this::stopCaptions,
-                        () -> FileSubtitleService.discard(this)),
+                        () -> FileSubtitleService.discard(this),
+                        paths -> {
+                            checkedPaths = new java.util.LinkedHashSet<>(paths);
+                            updateStatus();
+                        },
+                        opts -> {
+                            batchOptions = opts;
+                            updateStatus();
+                        }),
                 BuildConfig.VERSION_NAME, edition(), HardwareAcceleration.supported(),
                 HardwareAcceleration.enabled(this), enabled -> {
                     HardwareAcceleration.setEnabled(this, enabled);
@@ -172,7 +193,13 @@ public final class MainActivity extends AppCompatActivity {
         state.putInt("selected_tab", screen.currentTab());
         state.putInt("selected_sheet", screen.currentSheet());
         state.putParcelable("input_folder", inputFolder);
+        state.putBoolean("input_folder_writable", inputFolderWritable);
         state.putString("input_name", inputName);
+        state.putStringArrayList("checked_paths", new ArrayList<>(checkedPaths));
+        state.putBoolean("opt_gen_orig", batchOptions.generateOriginal());
+        state.putBoolean("opt_gen_trans", batchOptions.generateTranslated());
+        state.putBoolean("opt_trans_srt", batchOptions.translateExisting());
+        state.putBoolean("opt_remove_srt", batchOptions.removeSubtitles());
         if (inputFolder == null) {
             ArrayList<Uri> fileUris = new ArrayList<>();
             ArrayList<String> fileNames = new ArrayList<>();
@@ -248,8 +275,13 @@ public final class MainActivity extends AppCompatActivity {
             ModelPack jobModel = models.library().available(fileState.modelId());
             if (jobModel != null) shownModel = jobModel;
         }
+        boolean llmReady = org.offlinecaptions.ai.SubtitleCorrectorFactory.isFileLlmConfigured(
+                models.library(), preferences);
+        CharSequence targetLangLabel = org.offlinecaptions.ai.SubtitleLanguages.label(this,
+                org.offlinecaptions.ai.SubtitleCorrectorFactory.resolveTargetLanguage(preferences, true));
         screen.renderFiles(shownFiles, shownSource, shownDestination, fileState, canGenerateFiles(selected), running,
-                scanMessage, shownModel, modelFeedback);
+                scanMessage, shownModel, modelFeedback, checkedPaths, batchOptions,
+                inputFolder != null && inputFolderWritable, llmReady, targetLangLabel);
         renderRecognitionStatus();
     }
 
@@ -311,6 +343,26 @@ public final class MainActivity extends AppCompatActivity {
         screen.renderAcceleration(getText(label), getText(explanation), modelName, supportText);
     }
 
+    private List<Input> checkedInputs() {
+        if (selectedFiles.isEmpty() || checkedPaths.isEmpty()) return Collections.emptyList();
+        List<Input> active = new ArrayList<>();
+        for (Input input : selectedFiles) {
+            if (checkedPaths.contains(input.displayPath())) active.add(input);
+        }
+        return active;
+    }
+
+    private FileSubtitleService.BatchOptions effectiveBatchOptions(List<Input> active) {
+        boolean hasMedia = active.stream().anyMatch(i -> !FileSubtitleService.isSubtitleFile(i.name()));
+        boolean hasSrt = active.stream().anyMatch(i -> FileSubtitleService.isSubtitleFile(i.name()));
+        boolean canRemove = inputFolder != null && inputFolderWritable;
+        return new FileSubtitleService.BatchOptions(
+                hasMedia && batchOptions.generateOriginal(),
+                hasMedia && batchOptions.generateTranslated(),
+                hasSrt && batchOptions.translateExisting(),
+                hasSrt && canRemove && batchOptions.removeSubtitles());
+    }
+
     private boolean canGenerateFiles(ModelPack model) {
         if (models.state().busy() || CaptionService.isRunning() || FileSubtitleService.state().active()) {
             return false;
@@ -318,16 +370,24 @@ public final class MainActivity extends AppCompatActivity {
         if (FileSubtitleService.state().resumable()) {
             return true;
         }
-        if (inputScan != null || selectedFiles.isEmpty() || outputFolder == null) {
+        if (inputScan != null) return false;
+        List<Input> active = checkedInputs();
+        if (active.isEmpty()) return false;
+        FileSubtitleService.BatchOptions opts = effectiveBatchOptions(active);
+        if (!opts.hasMediaAction() && !opts.translateExisting() && !opts.removeSubtitles()) {
             return false;
         }
-        if (FileSubtitleService.allSubtitles(selectedFiles)) {
-            boolean active = org.offlinecaptions.ai.SubtitleCorrectorFactory.isFileTranslateEnabled(preferences)
-                    || org.offlinecaptions.ai.SubtitleCorrectorFactory.isFileCorrectionEnabled(preferences);
-            return active && org.offlinecaptions.ai.SubtitleCorrectorFactory.isFileLlmConfigured(
-                    models.library(), preferences);
+        if (opts.needsOutputFolder() && outputFolder == null) {
+            return false;
         }
-        return model != null;
+        if (opts.hasMediaAction() && model == null) {
+            return false;
+        }
+        if (opts.needsTranslation() && !org.offlinecaptions.ai.SubtitleCorrectorFactory.isFileLlmConfigured(
+                models.library(), preferences)) {
+            return false;
+        }
+        return true;
     }
 
     private ModelPack selectedModel() {
@@ -419,7 +479,9 @@ public final class MainActivity extends AppCompatActivity {
 
     private void pickInputFolder() {
         Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                        | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         openFilePicker(picker, REQUEST_INPUT_FOLDER);
     }
 
@@ -446,10 +508,18 @@ public final class MainActivity extends AppCompatActivity {
     private void startOrResumeFiles() {
         ModelPack model = selectedModel();
         if (!canGenerateFiles(model)) return;
-        if (FileSubtitleService.state().resumable()) FileSubtitleService.resume(this);
-        else FileSubtitleService.start(this, selectedFiles, inputFolder, inputName, outputFolder, outputName,
-                FileSubtitleService.allSubtitles(selectedFiles) ? null : model,
-                preferences.getBoolean(CaptionSettings.PAUSE_BASED_EXPORT, CaptionSettings.DEFAULT_PAUSE_BASED_EXPORT));
+        if (FileSubtitleService.state().resumable()) {
+            FileSubtitleService.resume(this);
+            return;
+        }
+        List<Input> active = checkedInputs();
+        FileSubtitleService.BatchOptions opts = effectiveBatchOptions(active);
+        Uri targetFolder = opts.needsOutputFolder() ? outputFolder : null;
+        String targetName = opts.needsOutputFolder() ? outputName : "";
+        FileSubtitleService.start(this, active, inputFolder, inputName, targetFolder, targetName,
+                opts.hasMediaAction() ? model : null,
+                preferences.getBoolean(CaptionSettings.PAUSE_BASED_EXPORT, CaptionSettings.DEFAULT_PAUSE_BASED_EXPORT),
+                opts);
     }
 
     private void receiveFiles(Intent data) {
@@ -469,6 +539,7 @@ public final class MainActivity extends AppCompatActivity {
         if (!selected.isEmpty()) {
             cancelInputScan();
             inputFolder = null;
+            inputFolderWritable = false;
             inputName = "";
             scanMessage = 0;
             List<Input> files = new ArrayList<>();
@@ -486,6 +557,15 @@ public final class MainActivity extends AppCompatActivity {
     private void setSelectedFiles(List<Input> files) {
         selectedFiles = files;
         filePaths = files.stream().map(Input::displayPath).collect(Collectors.toList());
+        checkedPaths = new LinkedHashSet<>(filePaths);
+        // Never keep destructive removal armed when switching to a new file set.
+        if (batchOptions.removeSubtitles()) {
+            batchOptions = new FileSubtitleService.BatchOptions(
+                    batchOptions.generateOriginal(),
+                    batchOptions.generateTranslated(),
+                    batchOptions.translateExisting(),
+                    false);
+        }
     }
 
     private void scanInputFolder(Uri tree) {
@@ -499,9 +579,9 @@ public final class MainActivity extends AppCompatActivity {
         new Thread(() -> {
             try {
                 String name = FileSubtitleService.treeDisplayPath(this, tree, getString(R.string.file_folder_selected));
-                List<Input> videos = FolderVideos.scan(getContentResolver(), tree, scan);
-                int message = videos.isEmpty() ? R.string.file_input_empty : 0;
-                runOnUiThread(() -> finishInputScan(scan, name, videos, message));
+                List<Input> items = FolderVideos.scan(getContentResolver(), tree, scan);
+                int message = items.isEmpty() ? R.string.file_scan_empty_any : 0;
+                runOnUiThread(() -> finishInputScan(scan, name, items, message));
             } catch (OperationCanceledException ignored) {
                 // A new source or a recreated activity owns the next scan.
             } catch (IOException | RuntimeException error) {
@@ -659,9 +739,28 @@ public final class MainActivity extends AppCompatActivity {
                 break;
             case REQUEST_INPUT_FOLDER:
                 if (result == RESULT_OK && data != null && data.getData() != null) {
+                    Uri tree = data.getData();
+                    int granted = data.getFlags() & (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                    boolean writable = (granted & Intent.FLAG_GRANT_WRITE_URI_PERMISSION) != 0;
+                    try {
+                        getContentResolver().takePersistableUriPermission(tree,
+                                writable ? (Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                                        : Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    } catch (SecurityException ignored) {
+                        if (writable) {
+                            try {
+                                getContentResolver().takePersistableUriPermission(tree,
+                                        Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            } catch (SecurityException ignoredAgain) {
+                                // Keep temporary read/write grant for this session if provider allows it.
+                            }
+                            writable = false;
+                        }
+                    }
+                    inputFolderWritable = writable;
                     inputName = getString(R.string.file_folder_selected);
                     FileSubtitleService.clearCompleted();
-                    scanInputFolder(data.getData());
+                    scanInputFolder(tree);
                 }
                 break;
             case REQUEST_FILES:
