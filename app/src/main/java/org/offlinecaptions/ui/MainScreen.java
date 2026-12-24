@@ -239,10 +239,7 @@ public final class MainScreen {
         liveSettingsValue = valueLabel(context);
         liveSettingsValue.setText(R.string.home_live_settings_value);
         LinearLayout liveRow = homeNavRow(context, R.drawable.ic_action_style, R.string.live_settings_entry,
-                liveSettingsValue, true, this::openLiveSettings);
-        liveRow.setClickable(false);
-        liveRow.setFocusable(false);
-        liveRow.setOnClickListener(null);
+                liveSettingsValue, true, null);
         liveRow.setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 6));
         liveEntry.addView(liveRow, matchWrap());
 
@@ -845,9 +842,11 @@ public final class MainScreen {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(context, 56));
         row.setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12));
-        row.setClickable(true);
-        row.setFocusable(true);
-        row.setOnClickListener(view -> onClick.run());
+        if (onClick != null) {
+            row.setClickable(true);
+            row.setFocusable(true);
+            row.setOnClickListener(view -> onClick.run());
+        }
 
         row.addView(rowIcon(context, iconRes), rowIconParams(context));
         TextView title = text(context, titleRes, 15, ON_SURFACE);
