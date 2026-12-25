@@ -21,6 +21,8 @@ import android.util.Log;
 
 import org.offlinecaptions.MainActivity;
 import org.offlinecaptions.R;
+import org.offlinecaptions.ai.SubtitleLanguages;
+import org.offlinecaptions.core.SubtitleFormats;
 import org.offlinecaptions.core.TimedSpeechRecognizer;
 import org.offlinecaptions.recognition.models.ModelLibrary;
 import org.offlinecaptions.recognition.models.ModelPack;
@@ -77,13 +79,52 @@ public final class FileSubtitleService extends Service {
         }
     }
 
+    /**
+     * @param bilingual when translated subtitles are written, merge source and translation into one file
+     */
     public record BatchOptions(boolean generateOriginal, boolean generateTranslated,
-                               boolean translateExisting, boolean removeSubtitles) {
-        public static final BatchOptions DEFAULT = new BatchOptions(true, false, true, false);
+                               boolean translateExisting, boolean removeSubtitles, boolean bilingual) {
+        public static final BatchOptions DEFAULT = new BatchOptions(true, false, false, false, false);
+
+        public BatchOptions(boolean generateOriginal, boolean generateTranslated,
+                            boolean translateExisting, boolean removeSubtitles) {
+            this(generateOriginal, generateTranslated, translateExisting, removeSubtitles, false);
+        }
+
+        /** Maps the export language setting to the files that each kind of input produces. */
+        public static BatchOptions forExport(String exportLanguage, boolean removeSubtitles) {
+            return switch (exportLanguage == null ? "" : exportLanguage) {
+                case SubtitleLanguages.EXPORT_TARGET ->
+                        new BatchOptions(false, true, true, removeSubtitles, false);
+                case SubtitleLanguages.EXPORT_BOTH ->
+                        new BatchOptions(true, true, true, removeSubtitles, false);
+                case SubtitleLanguages.EXPORT_MERGED ->
+                        new BatchOptions(false, true, true, removeSubtitles, true);
+                default -> new BatchOptions(true, false, false, removeSubtitles, false);
+            };
+        }
+
+        /**
+         * Like {@link #forExport}, but existing subtitles are always translated into the target language when
+         * translation is on, so choosing the source language never leaves them with nothing to do.
+         */
+        public static BatchOptions forInputs(String exportLanguage, boolean translateEnabled, boolean removeSubtitles) {
+            BatchOptions plan = forExport(exportLanguage, removeSubtitles);
+            // Removing subtitle files replaces translating them, so a delete never follows a translation.
+            boolean translateSubtitles = !removeSubtitles && (plan.translateExisting() || translateEnabled);
+            return new BatchOptions(plan.generateOriginal(), plan.generateTranslated(), translateSubtitles,
+                    removeSubtitles, plan.bilingual());
+        }
+
+        public BatchOptions withRemoveSubtitles(boolean remove) {
+            return new BatchOptions(generateOriginal, generateTranslated, translateExisting, remove, bilingual);
+        }
+
         public boolean hasMediaAction() { return generateOriginal || generateTranslated; }
         public boolean needsTranslation() { return generateTranslated || translateExisting; }
         public boolean needsOutputFolder() { return hasMediaAction() || translateExisting; }
         public boolean onlyRemove() { return removeSubtitles && !needsOutputFolder(); }
+        public String suffix() { return bilingual ? "bilingual" : "translated"; }
     }
 
     private record Grant(Uri uri, int flags) {}
@@ -185,8 +226,9 @@ public final class FileSubtitleService extends Service {
             BatchOptions options = new BatchOptions(
                     json.optBoolean("opt_gen_orig", true),
                     json.optBoolean("opt_gen_trans", false),
-                    json.optBoolean("opt_trans_srt", true),
-                    json.optBoolean("opt_remove_srt", false));
+                    json.optBoolean("opt_trans_srt", false),
+                    json.optBoolean("opt_remove_srt", false),
+                    json.optBoolean("opt_bilingual", false));
             request = new Request(inputs, directory, sourceName, destinationName, modelId,
                     grants, id, results, true, json.optBoolean("pause_based", false), options);
             update(new State(false, false, true, List.copyOf(results), -1, -1, R.string.file_resume_ready,
@@ -198,7 +240,7 @@ public final class FileSubtitleService extends Service {
     }
 
     public static boolean isSubtitleFile(String name) {
-        return name != null && name.toLowerCase(java.util.Locale.ROOT).endsWith(".srt");
+        return SubtitleFormats.isSubtitleName(name);
     }
 
     public static boolean allSubtitles(List<Input> inputs) {
@@ -212,16 +254,34 @@ public final class FileSubtitleService extends Service {
                 BatchOptions.DEFAULT);
     }
 
+    /** Keeps only inputs that have a configured action so skipped files are never marked failed. */
+    public static List<Input> filterActionable(List<Input> inputs, BatchOptions options) {
+        if (inputs == null || inputs.isEmpty() || options == null) return Collections.emptyList();
+        boolean doMedia = options.hasMediaAction();
+        boolean doSubtitles = options.translateExisting() || options.removeSubtitles();
+        List<Input> result = new ArrayList<>();
+        for (Input input : inputs) {
+            boolean isSub = isSubtitleFile(input.name());
+            if ((isSub && doSubtitles) || (!isSub && doMedia)) {
+                result.add(input);
+            }
+        }
+        return result;
+    }
+
     public static void start(Context context, List<Input> inputs, Uri inputFolder, String sourceName,
                              Uri folder, String destinationName, ModelPack model, boolean pauseBased,
                              BatchOptions options) {
         restore(context);
         if (state.active() || request != null || inputs == null || inputs.isEmpty()) return;
         BatchOptions effectiveOptions = options == null ? BatchOptions.DEFAULT : options;
-        boolean hasMedia = inputs.stream().anyMatch(input -> !isSubtitleFile(input.name()));
+        List<Input> actionable = filterActionable(inputs, effectiveOptions);
+        if (actionable.isEmpty()) return;
+        boolean hasMedia = actionable.stream().anyMatch(input -> !isSubtitleFile(input.name()));
         boolean needsMediaRun = hasMedia && effectiveOptions.hasMediaAction();
         if (needsMediaRun && model == null) return;
         if (effectiveOptions.needsOutputFolder() && folder == null) return;
+        inputs = actionable;
         List<Grant> grants = new ArrayList<>();
         ContentResolver resolver = context.getContentResolver();
         int read = Intent.FLAG_GRANT_READ_URI_PERMISSION;
@@ -266,7 +326,8 @@ public final class FileSubtitleService extends Service {
     private static void launch(Context context) {
         Request job = request;
         List<Result> pending = List.copyOf(job.results());
-        update(new State(true, false, false, pending, -1, -1, R.string.status_preparing,
+        update(new State(true, false, false, pending, -1, -1,
+                job.options().hasMediaAction() ? R.string.status_preparing : R.string.file_preparing,
                 job.sourceName(), job.destinationName(), job.modelId()));
         try {
             context.startForegroundService(new Intent(context, FileSubtitleService.class));
@@ -292,7 +353,8 @@ public final class FileSubtitleService extends Service {
                     .put("opt_gen_orig", job.options().generateOriginal())
                     .put("opt_gen_trans", job.options().generateTranslated())
                     .put("opt_trans_srt", job.options().translateExisting())
-                    .put("opt_remove_srt", job.options().removeSubtitles());
+                    .put("opt_remove_srt", job.options().removeSubtitles())
+                    .put("opt_bilingual", job.options().bilingual());
             JSONArray items = new JSONArray();
             synchronized (job.results()) {
                 for (int i = 0; i < job.inputs().size(); i++) {
@@ -328,9 +390,11 @@ public final class FileSubtitleService extends Service {
         for (int i = 0; i < job.results().size(); i++) {
             if (job.results().get(i).step() == Step.EXPORTED) continue;
             try {
-                Uri pending = new ExportCheckpoint(directory, i).target;
-                if (pending != null)
-                    android.provider.DocumentsContract.deleteDocument(context.getContentResolver(), pending);
+                ExportCheckpoint cp = new ExportCheckpoint(directory, i);
+                if (cp.target != null)
+                    android.provider.DocumentsContract.deleteDocument(context.getContentResolver(), cp.target);
+                if (cp.translatedTarget != null)
+                    android.provider.DocumentsContract.deleteDocument(context.getContentResolver(), cp.translatedTarget);
             } catch (IOException | RuntimeException error) {
                 Log.w("LocalCapFiles", "Unable to remove incomplete SRT", error);
             }
@@ -481,9 +545,10 @@ public final class FileSubtitleService extends Service {
             }
             if (interrupted) Thread.currentThread().interrupt();
             problem = healthy.get() > 0 ? 0 : R.string.model_failed;
-            if (problem == 0 && !stopping && (opts.translateExisting() || opts.removeSubtitles())) {
-                int srtProblem = runSubtitlePhase(job, exporter, library, directory);
-                if (srtProblem != 0) problem = srtProblem;
+            if (!stopping && (opts.translateExisting() || opts.removeSubtitles())) {
+                int srtProblem = runSubtitlePhase(job, exporter, library, directory,
+                        healthy.get() > 0 ? 85 : 0, healthy.get() > 0 ? 15 : 100);
+                if (problem == 0 && srtProblem != 0) problem = srtProblem;
             }
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
@@ -507,7 +572,7 @@ public final class FileSubtitleService extends Service {
                     ? new FileSubtitleExporter(this, job.directory()) : null;
             Path directory = jobDir(this, job);
             Files.createDirectories(directory);
-            problem = runSubtitlePhase(job, exporter, library, directory);
+            problem = runSubtitlePhase(job, exporter, library, directory, 0, 100);
         } catch (InterruptedException ignored) {
             Thread.currentThread().interrupt();
         } catch (IOException | RuntimeException error) {
@@ -519,7 +584,8 @@ public final class FileSubtitleService extends Service {
         }
     }
 
-    private int runSubtitlePhase(Request job, FileSubtitleExporter exporter, ModelLibrary library, Path directory)
+    private int runSubtitlePhase(Request job, FileSubtitleExporter exporter, ModelLibrary library, Path directory,
+                                 int progressBase, int progressSpan)
             throws InterruptedException {
         BatchOptions opts = job.options();
         var prefs = CaptionSettings.preferences(this);
@@ -535,15 +601,15 @@ public final class FileSubtitleService extends Service {
         if (opts.translateExisting()) {
             boolean allowCorrection = org.offlinecaptions.ai.SubtitleCorrectorFactory.isFileCorrectionEnabled(prefs);
             corrector = org.offlinecaptions.ai.SubtitleCorrectorFactory.openForFile(
-                    this, library, allowCorrection, true);
+                    this, library, allowCorrection, true, opts.bilingual());
             if (corrector == null) {
-                return R.string.file_srt_needs_llm;
+                return org.offlinecaptions.ai.SubtitleCorrectorFactory.isFileLlmConfigured(library, prefs)
+                        ? R.string.model_failed : R.string.file_srt_needs_llm;
             }
         }
-        String mode = org.offlinecaptions.ai.SubtitleCorrectorFactory.resolveDisplayMode(prefs, false);
-        String suffix = org.offlinecaptions.ai.SubtitleLanguages.MODE_TARGET.equals(mode)
-                ? "translated" : "bilingual";
+        String suffix = opts.suffix();
         int totalSrts = srtIndices.size();
+        AtomicLong lastNotify = new AtomicLong();
         try {
             for (int pos = 0; pos < totalSrts && !stopping; pos++) {
                 int index = srtIndices.get(pos);
@@ -554,19 +620,29 @@ public final class FileSubtitleService extends Service {
                     String outputNote = "";
                     boolean translatedOk = true;
                     if (opts.translateExisting() && exporter != null && corrector != null) {
-                        String raw = readUtf8(getContentResolver(), input.uri());
-                        String outputText = org.offlinecaptions.core.SrtBatchProcessor.correctSrt(
-                                raw, corrector, 16, (doneCues, totalCues) -> {
-                                    int pct = totalCues <= 0 ? 0
-                                            : Math.min(100, (int) Math.round(
-                                            ((filePos + doneCues / (double) totalCues) / totalSrts) * 100.0));
-                                    main.post(() -> {
-                                        if (request != job || state.cancelling()) return;
-                                        update(new State(true, false, false, results(job), pct, -1, 0,
-                                                job.sourceName(), job.destinationName(), job.modelId()));
-                                    });
+                        String raw = readSubtitle(getContentResolver(), input.uri());
+                        String asSrt = SubtitleFormats.toSrt(raw, input.name());
+                        var cues = org.offlinecaptions.core.SrtBatchProcessor.parse(asSrt);
+                        if (cues.isEmpty()) {
+                            setResult(job, index, new Result(input.displayPath(), Step.FAILED, "",
+                                    R.string.file_subtitle_empty));
+                            continue;
+                        }
+                        var batch = org.offlinecaptions.core.SrtBatchProcessor.correctSrtDetailed(
+                                asSrt, corrector, 16, (doneCues, totalCues) -> {
+                                    double local = totalCues <= 0 ? 0.0
+                                            : (filePos + doneCues / (double) totalCues) / totalSrts;
+                                    int pct = Math.min(100, (int) Math.round(progressBase + local * progressSpan));
+                                    postSubtitleProgress(job, pct, lastNotify, false);
                                 });
-                        outputNote = exporter.writeSrt(new ExportCheckpoint(directory, index),
+                        if (batch.allFailed()) {
+                            translatedOk = false;
+                            setResult(job, index, new Result(input.displayPath(), Step.FAILED, "",
+                                    R.string.file_translate_failed));
+                            continue;
+                        }
+                        String outputText = SubtitleFormats.fromSrt(batch.content(), input.name(), raw);
+                        outputNote = exporter.writeSubtitle(new ExportCheckpoint(directory, index),
                                 input.name(), suffix, outputText);
                     }
                     // Delete only after any requested translation finishes writing safely.
@@ -586,12 +662,8 @@ public final class FileSubtitleService extends Service {
                     if (!save(this, job)) {
                         Log.w("LocalCapFiles", "Could not commit completed SRT action");
                     }
-                    int pct = Math.min(100, (int) Math.round(((filePos + 1.0) / totalSrts) * 100.0));
-                    main.post(() -> {
-                        if (request != job || state.cancelling()) return;
-                        update(new State(true, false, false, results(job), pct, -1, 0,
-                                job.sourceName(), job.destinationName(), job.modelId()));
-                    });
+                    int pct = Math.min(100, (int) Math.round(progressBase + ((filePos + 1.0) / totalSrts) * progressSpan));
+                    postSubtitleProgress(job, pct, lastNotify, true);
                 } catch (IOException | RuntimeException error) {
                     if (stopping || Thread.currentThread().isInterrupted()) {
                         throw new InterruptedException();
@@ -609,13 +681,28 @@ public final class FileSubtitleService extends Service {
         return 0;
     }
 
-    private static String readUtf8(ContentResolver resolver, Uri uri) throws IOException {
+    private void postSubtitleProgress(Request job, int pct, AtomicLong lastNotify, boolean forceNotify) {
+        long now = SystemClock.elapsedRealtime();
+        long prev = lastNotify.get();
+        boolean notify = forceNotify || (now - prev >= 1000 && lastNotify.compareAndSet(prev, now));
+        main.post(() -> {
+            if (request != job || state.cancelling()) return;
+            update(new State(true, false, false, results(job), pct, -1, 0,
+                    job.sourceName(), job.destinationName(), job.modelId()));
+            if (notify) {
+                getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, notification());
+            }
+        });
+    }
+
+    /** Reads a subtitle file in any supported encoding (UTF-8, UTF-16 with BOM or GB18030). */
+    private static String readSubtitle(ContentResolver resolver, Uri uri) throws IOException {
         try (var in = resolver.openInputStream(uri)) {
             if (in == null) throw new IOException("Subtitle file unavailable");
             var out = new java.io.ByteArrayOutputStream();
             byte[] buf = new byte[4096];
             for (int n; (n = in.read(buf)) != -1; ) out.write(buf, 0, n);
-            return out.toString(java.nio.charset.StandardCharsets.UTF_8.name());
+            return SubtitleFormats.decode(out.toByteArray());
         }
     }
 
@@ -646,14 +733,13 @@ public final class FileSubtitleService extends Service {
             boolean allowCorrection = org.offlinecaptions.ai.SubtitleCorrectorFactory.isFileCorrectionEnabled(prefs);
             boolean writeOriginal = job.options().generateOriginal();
             boolean writeTranslated = job.options().generateTranslated();
-            String mode = org.offlinecaptions.ai.SubtitleCorrectorFactory.resolveDisplayMode(prefs, false);
-            String suffix = org.offlinecaptions.ai.SubtitleLanguages.MODE_TARGET.equals(mode)
-                    ? "translated" : "bilingual";
+            String suffix = job.options().suffix();
             org.offlinecaptions.core.SubtitleCorrector corrector = writeOriginal
                     ? org.offlinecaptions.ai.SubtitleCorrectorFactory.openForFile(this, library, allowCorrection, false)
                     : null;
             org.offlinecaptions.core.SubtitleCorrector translator = writeTranslated
-                    ? org.offlinecaptions.ai.SubtitleCorrectorFactory.openForFile(this, library, allowCorrection, true)
+                    ? org.offlinecaptions.ai.SubtitleCorrectorFactory.openForFile(this, library, allowCorrection, true,
+                            job.options().bilingual())
                     : null;
             try {
                 String filename = exporter.exportDual(input.uri(), input.name(), recognizer,
@@ -705,10 +791,16 @@ public final class FileSubtitleService extends Service {
     }
 
     private void postProgress(Request job, BatchProgress progress) {
+        boolean hasSubtitleWork = (job.options().translateExisting() || job.options().removeSubtitles())
+                && job.inputs().stream().anyMatch(input -> isSubtitleFile(input.name()));
         main.post(() -> {
             if (request != job || state.cancelling()) return;
             BatchProgress.Estimate info = progress.at(SystemClock.elapsedRealtime());
-            update(new State(true, false, false, results(job), info.percent(), info.remainingSeconds(), 0,
+            int percent = info.percent() < 0 ? -1
+                    : (hasSubtitleWork ? (int) Math.round(info.percent() * 0.85) : info.percent());
+            long eta = info.remainingSeconds() > 0 ? info.remainingSeconds()
+                    : (percent >= 0 ? 0 : -1);
+            update(new State(true, false, false, results(job), percent, eta, 0,
                     job.sourceName(), job.destinationName(), job.modelId()));
             getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, notification());
         });
@@ -720,8 +812,7 @@ public final class FileSubtitleService extends Service {
         synchronized (job.results()) {
             for (int i = 0; i < job.results().size(); i++) {
                 Result current = job.results().get(i);
-                if (current.step() == Step.WAITING || current.step() == Step.PROCESSING
-                        || (paused && current.step() == Step.FAILED)) {
+                if (current.step() == Step.WAITING || current.step() == Step.PROCESSING) {
                     job.results().set(i, new Result(current.name(), paused ? Step.WAITING
                             : interrupted ? Step.CANCELLED : Step.FAILED, "", 0));
                 }

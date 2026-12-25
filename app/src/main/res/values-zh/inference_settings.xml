@@ -10,6 +10,6 @@
     <string name="inference_try_nnapi">尝试使用 NNAPI</string>
     <string name="inference_nnapi_support">Whisper 使用 NNAPI 加速句尾校正。</string>
     <string name="inference_nnapi_fp16">（实验性）FP16 精度</string>
-    <string name="inference_nnapi_fp16_detail">可能略影响精度。</string>
+    <string name="inference_nnapi_fp16_detail">可能会略微影响识别精度。</string>
     <string name="inference_open_plugins">前往插件设置</string>
 </resources>

@@ -21,11 +21,28 @@ public class UpdateCheckerTest {
     public void parsesGithubLatestReleaseJson() {
         String sample = "{\"html_url\":\"https://github.com/wyzhn42/LocalCap/releases/tag/v0.1.15\","
                 + "\"tag_name\":\"v0.1.15\","
-                + "\"body\":\"- Add LLM correction\\n- Fix minor issues\"}";
+                + "\"prerelease\":false,"
+                + "\"body\":\"- Add LLM correction\\n- Fix minor issues \\u2014 done\"}";
         UpdateChecker.ReleaseInfo info = UpdateChecker.parseLatestReleaseJson(sample);
         assertNotNull(info);
         assertEquals("v0.1.15", info.tagName());
         assertEquals("https://github.com/wyzhn42/LocalCap/releases/tag/v0.1.15", info.htmlUrl());
-        assertEquals("- Add LLM correction\n- Fix minor issues", info.body());
+        assertFalse(info.prerelease());
+        assertEquals("- Add LLM correction\n- Fix minor issues — done", info.body());
+    }
+
+    @Test
+    public void detectsPrereleaseTagsAndFlags() {
+        assertTrue(UpdateChecker.isPrereleaseTag("v1.1.1b5"));
+        assertTrue(UpdateChecker.isPrereleaseTag("1.2.0-rc1"));
+        assertTrue(UpdateChecker.isPrereleaseTag("1.2.0a1"));
+        assertFalse(UpdateChecker.isPrereleaseTag("v1.1.1"));
+        assertFalse(UpdateChecker.isPrereleaseTag("1.1.1"));
+
+        String preJson = "{\"html_url\":\"https://github.com/wyzhn42/LocalCap/releases/tag/v1.1.2\","
+                + "\"tag_name\":\"v1.1.2\",\"prerelease\":true,\"body\":\"beta\"}";
+        UpdateChecker.ReleaseInfo info = UpdateChecker.parseLatestReleaseJson(preJson);
+        assertNotNull(info);
+        assertTrue(info.prerelease());
     }
 }
