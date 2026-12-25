@@ -92,6 +92,9 @@
     <string name="export_lang_target_detail">仅导出翻译后的字幕</string>
     <string name="export_lang_both_detail">原文和译文各导出一个文件</string>
     <string name="export_lang_merged_detail">原文和译文上下两行显示在同一个文件中</string>
+    <string name="export_preview_source_file">原文文件</string>
+    <string name="export_preview_target_file">译文文件</string>
+    <string name="export_preview_bilingual_file">双语文件</string>
     <string name="badge_export_language">导出：%1$s</string>
     <string name="file_folder_not_needed">无需选择</string>
     <string name="file_input_folder_desc">文件夹及其子文件夹中的视频、音频和字幕</string>
@@ -101,6 +104,7 @@
     <string name="file_pick_subtitles_unsupported">请选择 SRT、VTT、ASS、SSA、LRC 或 SBV 文件</string>
     <string name="file_subtitles_need_translation">请在「设置 → 字幕翻译」中开启字幕翻译后再处理已有字幕。</string>
     <string name="file_subtitles_need_action">请在「设置 → 字幕翻译」中开启字幕翻译，或勾选下方「删除所选字幕文件」。</string>
+    <string name="file_mixed_subtitles_skipped">本次只会处理音视频文件。如需处理已勾选的字幕文件，请在「设置 → 字幕翻译」中开启字幕翻译，或勾选下方「删除所选字幕文件」。</string>
     <string name="file_block_model_importing">请等待插件导入完成后再开始。</string>
     <string name="file_block_no_output">请先选择保存位置。</string>
     <string name="file_block_no_model">请先选择语音模型。</string>

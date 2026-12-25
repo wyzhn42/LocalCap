@@ -92,6 +92,9 @@
     <string name="export_lang_target_detail">Export the translated subtitles only</string>
     <string name="export_lang_both_detail">One file in each language</string>
     <string name="export_lang_merged_detail">Source and translation on two lines of one file</string>
+    <string name="export_preview_source_file">Source file</string>
+    <string name="export_preview_target_file">Translated file</string>
+    <string name="export_preview_bilingual_file">Bilingual file</string>
     <string name="badge_export_language">Export: %1$s</string>
     <string name="file_folder_not_needed">Not needed</string>
     <string name="file_input_folder_desc">Videos, audio and subtitles in the folder and its subfolders</string>
@@ -101,6 +104,7 @@
     <string name="file_pick_subtitles_unsupported">Choose SRT, VTT, ASS, SSA, LRC or SBV files</string>
     <string name="file_subtitles_need_translation">Turn on subtitle translation in Settings → Translation to process existing subtitles.</string>
     <string name="file_subtitles_need_action">Turn on subtitle translation in Settings → Translation, or select Delete selected subtitle files below.</string>
+    <string name="file_mixed_subtitles_skipped">Only media files will be processed. To include the selected subtitle files, turn on subtitle translation in Settings → Translation, or select Delete selected subtitle files below.</string>
     <string name="file_block_model_importing">Wait for the plugin import to finish before starting.</string>
     <string name="file_block_no_output">Choose a save folder to continue.</string>
     <string name="file_block_no_model">Choose a speech model to continue.</string>

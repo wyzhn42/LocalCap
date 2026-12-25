@@ -560,9 +560,10 @@ public final class MainActivity extends AppCompatActivity {
         }
         List<Input> active = checkedInputs();
         FileSubtitleService.BatchOptions opts = effectiveBatchOptions(active);
+        List<Input> actionable = FileSubtitleService.filterActionable(active, opts);
         Uri targetFolder = opts.needsOutputFolder() ? outputFolder : null;
         String targetName = opts.needsOutputFolder() ? outputName : "";
-        FileSubtitleService.start(this, active, inputFolder, inputName, targetFolder, targetName,
+        FileSubtitleService.start(this, actionable, inputFolder, inputName, targetFolder, targetName,
                 opts.hasMediaAction() ? model : null,
                 preferences.getBoolean(CaptionSettings.PAUSE_BASED_EXPORT, CaptionSettings.DEFAULT_PAUSE_BASED_EXPORT),
                 opts);
@@ -626,7 +627,17 @@ public final class MainActivity extends AppCompatActivity {
     private void setSelectedFiles(List<Input> files) {
         selectedFiles = files;
         filePaths = files.stream().map(Input::displayPath).collect(Collectors.toList());
-        checkedPaths = new LinkedHashSet<>(filePaths);
+        boolean hasMedia = files.stream().anyMatch(i -> !FileSubtitleService.isSubtitleFile(i.name()));
+        boolean hasSubtitles = files.stream().anyMatch(i -> FileSubtitleService.isSubtitleFile(i.name()));
+        boolean translateOn = org.offlinecaptions.ai.SubtitleCorrectorFactory.isFileTranslateEnabled(preferences);
+        if (hasMedia && hasSubtitles && !translateOn) {
+            checkedPaths = files.stream()
+                    .filter(i -> !FileSubtitleService.isSubtitleFile(i.name()))
+                    .map(Input::displayPath)
+                    .collect(Collectors.toCollection(LinkedHashSet::new));
+        } else {
+            checkedPaths = new LinkedHashSet<>(filePaths);
+        }
         // Never keep destructive removal armed when switching to a new file set.
         batchOptions = batchOptions.withRemoveSubtitles(false);
     }

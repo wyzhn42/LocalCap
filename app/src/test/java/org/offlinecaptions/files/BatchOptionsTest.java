@@ -46,4 +46,23 @@ public class BatchOptionsTest {
         assertTrue(opts.removeSubtitles());
         assertEquals(true, opts.onlyRemove() || opts.hasMediaAction());
     }
+
+    @Test
+    public void filterActionableSkipsUnconfiguredFileTypes() {
+        var video = new FileSubtitleService.Input(null, "clip.mp4", "clip.mp4");
+        var sub = new FileSubtitleService.Input(null, "clip.srt", "clip.srt");
+        var mixed = java.util.List.of(video, sub);
+
+        var mediaOnly = BatchOptions.forInputs(SubtitleLanguages.EXPORT_SOURCE, false, false);
+        assertEquals(java.util.List.of(video), FileSubtitleService.filterActionable(mixed, mediaOnly));
+
+        var mixedTranslate = BatchOptions.forInputs(SubtitleLanguages.EXPORT_SOURCE, true, false);
+        assertEquals(mixed, FileSubtitleService.filterActionable(mixed, mixedTranslate));
+
+        var removeOnly = new BatchOptions(false, false, false, true, false);
+        assertEquals(java.util.List.of(sub), FileSubtitleService.filterActionable(mixed, removeOnly));
+
+        var nothing = new BatchOptions(false, false, false, false, false);
+        assertTrue(FileSubtitleService.filterActionable(mixed, nothing).isEmpty());
+    }
 }

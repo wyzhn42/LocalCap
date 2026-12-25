@@ -6,6 +6,7 @@ import static org.offlinecaptions.ui.Views.add;
 import static org.offlinecaptions.ui.Views.color;
 import static org.offlinecaptions.ui.Views.dp;
 import static org.offlinecaptions.ui.Views.heading;
+import static org.offlinecaptions.ui.Views.iconButton;
 import static org.offlinecaptions.ui.Views.sectionHeading;
 import static org.offlinecaptions.ui.Views.text;
 
@@ -208,8 +209,13 @@ final class SettingsPage extends LinearLayout {
         refreshLlmAvailability();
 
         addDivider(llmCard);
-        View testLlmRow = addActionRow(llmCard, R.string.ai_test_chat_open, onTestLlm);
-        Views.applyCardRowRipple(testLlmRow, 0, 20);
+        LinearLayout llmBtnWrap = new LinearLayout(context);
+        llmBtnWrap.setOrientation(VERTICAL);
+        llmBtnWrap.setPadding(dp(context, 16), dp(context, 8), dp(context, 16), dp(context, 14));
+        llmBtnWrap.addView(iconButton(context, R.string.ai_test_chat_open,
+                R.drawable.ic_state_play, true, onTestLlm), new LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        add(llmCard, llmBtnWrap, 0);
 
         // 6. Diagnostics
         add(this, sectionHeading(context, R.string.settings_diagnostics), 24);
@@ -375,29 +381,159 @@ final class SettingsPage extends LinearLayout {
         String[] values = SubtitleLanguages.exportValues();
         String[] labels = SubtitleLanguages.exportLabels(context);
         String[] details = SubtitleLanguages.exportDetails(context);
-        CharSequence[] items = new CharSequence[values.length];
+        String current = SubtitleCorrectorFactory.resolveExportLanguage(settings);
+
+        BottomSheetDialog dialog = new BottomSheetDialog(context);
+        LinearLayout root = Views.createSheetRoot(context, context.getString(R.string.export_language_label));
+        LinearLayout body = new LinearLayout(context);
+        body.setOrientation(VERTICAL);
+        body.setPadding(dp(context, 16), dp(context, 4), dp(context, 16), dp(context, 24));
+
         for (int i = 0; i < values.length; i++) {
-            android.text.SpannableStringBuilder item = new android.text.SpannableStringBuilder(labels[i]);
-            item.append('\n');
-            int detailStart = item.length();
-            item.append(details[i]);
-            item.setSpan(new android.text.style.RelativeSizeSpan(0.85f), detailStart, item.length(),
-                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            item.setSpan(new android.text.style.ForegroundColorSpan(color(context, ON_VARIANT)), detailStart,
-                    item.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            items[i] = item;
+            final int idx = i;
+            String value = values[i];
+            boolean selected = value.equals(current);
+            MaterialCardView card = new MaterialCardView(context);
+            card.setRadius(dp(context, 20));
+            card.setStrokeWidth(0);
+            card.setCardElevation(0);
+            card.setCardBackgroundColor(color(context, selected
+                    ? com.google.android.material.R.attr.colorSecondaryContainer
+                    : com.google.android.material.R.attr.colorSurfaceContainer));
+            card.setClickable(true);
+            card.setFocusable(true);
+            UiMotion.attachPressFeedback(card);
+            card.setOnClickListener(v -> {
+                dialog.dismiss();
+                settings.edit().putString(CaptionSettings.FILE_EXPORT_LANGUAGE, value).apply();
+                refreshFileExportRow(context);
+                onChanged.run();
+            });
+
+            LinearLayout inner = new LinearLayout(context);
+            inner.setOrientation(VERTICAL);
+            inner.setPadding(dp(context, 16), dp(context, 14), dp(context, 16), dp(context, 14));
+
+            LinearLayout header = new LinearLayout(context);
+            header.setOrientation(HORIZONTAL);
+            header.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout titleCol = new LinearLayout(context);
+            titleCol.setOrientation(VERTICAL);
+            TextView title = text(context, 0, 15, selected
+                    ? com.google.android.material.R.attr.colorOnSecondaryContainer : ON_SURFACE);
+            title.setText(labels[i]);
+            title.setTypeface(null, Typeface.BOLD);
+            titleCol.addView(title);
+            TextView desc = text(context, 0, 13, selected
+                    ? com.google.android.material.R.attr.colorOnSecondaryContainer : ON_VARIANT);
+            desc.setText(details[i]);
+            LayoutParams descLp = new LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            descLp.topMargin = dp(context, 2);
+            titleCol.addView(desc, descLp);
+            header.addView(titleCol, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            if (selected) {
+                ImageView check = new ImageView(context);
+                check.setImageResource(R.drawable.ic_state_check);
+                check.setColorFilter(color(context, androidx.appcompat.R.attr.colorPrimary));
+                LayoutParams checkLp = new LayoutParams(dp(context, 20), dp(context, 20));
+                checkLp.setMarginStart(dp(context, 8));
+                header.addView(check, checkLp);
+            }
+            inner.addView(header, new LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            LinearLayout previewRow = new LinearLayout(context);
+            previewRow.setOrientation(HORIZONTAL);
+            previewRow.setGravity(Gravity.CENTER_VERTICAL);
+            int pillBg = color(context, selected
+                    ? com.google.android.material.R.attr.colorSurface
+                    : com.google.android.material.R.attr.colorSurfaceContainerHigh);
+            int pillFg = color(context, selected
+                    ? com.google.android.material.R.attr.colorOnSurface : ON_VARIANT);
+            switch (value) {
+                case SubtitleLanguages.EXPORT_TARGET -> previewRow.addView(
+                        exportFilePill(context, R.string.export_preview_target_file, pillBg, pillFg));
+                case SubtitleLanguages.EXPORT_BOTH -> {
+                    View srcPill = exportFilePill(context, R.string.export_preview_source_file, pillBg, pillFg);
+                    LayoutParams p1 = new LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    p1.setMarginEnd(dp(context, 8));
+                    previewRow.addView(srcPill, p1);
+                    previewRow.addView(exportFilePill(context, R.string.export_preview_target_file, pillBg, pillFg));
+                }
+                case SubtitleLanguages.EXPORT_MERGED -> {
+                    String targetLang = SubtitleCorrectorFactory.resolveTargetLanguage(settings, true)
+                            .toLowerCase(java.util.Locale.US);
+                    boolean toEnglish = targetLang.contains("english") || targetLang.contains("英");
+                    String srcSample = context.getString(toEnglish
+                            ? R.string.translate_preview_dst_zh : R.string.translate_preview_src_en);
+                    String dstSample = context.getString(toEnglish
+                            ? R.string.translate_preview_src_en : R.string.translate_preview_dst_zh);
+                    LinearLayout block = new LinearLayout(context);
+                    block.setOrientation(VERTICAL);
+                    block.setPadding(dp(context, 10), dp(context, 8), dp(context, 10), dp(context, 8));
+                    block.setBackground(Views.rounded(context, pillBg, 10));
+                    block.addView(exportFilePillInline(context, R.string.export_preview_bilingual_file, pillFg));
+                    TextView sample = new TextView(context);
+                    sample.setText(srcSample + "\n" + dstSample);
+                    sample.setTextSize(12);
+                    sample.setTextColor(color(context, ON_SURFACE));
+                    LayoutParams sampleLp = new LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    sampleLp.topMargin = dp(context, 6);
+                    block.addView(sample, sampleLp);
+                    previewRow.addView(block, new LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                }
+                default -> previewRow.addView(
+                        exportFilePill(context, R.string.export_preview_source_file, pillBg, pillFg));
+            }
+            LayoutParams pLp = new LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            pLp.topMargin = dp(context, 10);
+            inner.addView(previewRow, pLp);
+
+            card.addView(inner);
+            LayoutParams cardLp = new LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (idx > 0) cardLp.topMargin = dp(context, 10);
+            body.addView(card, cardLp);
         }
-        int checked = SubtitleLanguages.modeIndex(values, SubtitleCorrectorFactory.resolveExportLanguage(settings));
-        new MaterialAlertDialogBuilder(context)
-                .setTitle(R.string.export_language_label)
-                .setSingleChoiceItems(items, checked, (dialog, which) -> {
-                    dialog.dismiss();
-                    settings.edit().putString(CaptionSettings.FILE_EXPORT_LANGUAGE, values[which]).apply();
-                    refreshFileExportRow(context);
-                    onChanged.run();
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+
+        NestedScrollView scroll = new NestedScrollView(context);
+        scroll.addView(body);
+        root.addView(scroll, new LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        dialog.setContentView(root);
+        Views.configureBottomSheet(dialog, context);
+        dialog.show();
+    }
+
+    private static View exportFilePill(Context context, int labelRes, int bgColor, int fgColor) {
+        LinearLayout pill = exportFilePillInline(context, labelRes, fgColor);
+        pill.setPadding(dp(context, 10), dp(context, 6), dp(context, 10), dp(context, 6));
+        pill.setBackground(Views.rounded(context, bgColor, 8));
+        return pill;
+    }
+
+    private static LinearLayout exportFilePillInline(Context context, int labelRes, int fgColor) {
+        LinearLayout pill = new LinearLayout(context);
+        pill.setOrientation(HORIZONTAL);
+        pill.setGravity(Gravity.CENTER_VERTICAL);
+        ImageView icon = new ImageView(context);
+        icon.setImageResource(R.drawable.ic_file_srt);
+        icon.setColorFilter(fgColor);
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LayoutParams iconLp = new LayoutParams(dp(context, 14), dp(context, 14));
+        iconLp.setMarginEnd(dp(context, 6));
+        pill.addView(icon, iconLp);
+        TextView label = new TextView(context);
+        label.setText(labelRes);
+        label.setTextSize(12);
+        label.setTextColor(fgColor);
+        pill.addView(label);
+        return pill;
     }
 
     private String translateSummary(Context context, boolean isFile) {

@@ -160,7 +160,7 @@
     <string name="ai_test_chat_open">Test language model chat</string>
     <string name="ai_test_title">Test language model chat</string>
     <string name="ai_test_proofread_mode">Use subtitle correction prompt</string>
-    <string name="ai_test_empty">Start a chat to test the model.</string>
+    <string name="ai_test_empty">No messages yet</string>
     <string name="ai_test_input_hint">Enter a test message</string>
     <string name="ai_test_send">Send</string>
     <string name="ai_test_sample">Fill sample</string>

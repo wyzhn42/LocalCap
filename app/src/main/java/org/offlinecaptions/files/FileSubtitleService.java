@@ -254,16 +254,34 @@ public final class FileSubtitleService extends Service {
                 BatchOptions.DEFAULT);
     }
 
+    /** Keeps only inputs that have a configured action so skipped files are never marked failed. */
+    public static List<Input> filterActionable(List<Input> inputs, BatchOptions options) {
+        if (inputs == null || inputs.isEmpty() || options == null) return Collections.emptyList();
+        boolean doMedia = options.hasMediaAction();
+        boolean doSubtitles = options.translateExisting() || options.removeSubtitles();
+        List<Input> result = new ArrayList<>();
+        for (Input input : inputs) {
+            boolean isSub = isSubtitleFile(input.name());
+            if ((isSub && doSubtitles) || (!isSub && doMedia)) {
+                result.add(input);
+            }
+        }
+        return result;
+    }
+
     public static void start(Context context, List<Input> inputs, Uri inputFolder, String sourceName,
                              Uri folder, String destinationName, ModelPack model, boolean pauseBased,
                              BatchOptions options) {
         restore(context);
         if (state.active() || request != null || inputs == null || inputs.isEmpty()) return;
         BatchOptions effectiveOptions = options == null ? BatchOptions.DEFAULT : options;
-        boolean hasMedia = inputs.stream().anyMatch(input -> !isSubtitleFile(input.name()));
+        List<Input> actionable = filterActionable(inputs, effectiveOptions);
+        if (actionable.isEmpty()) return;
+        boolean hasMedia = actionable.stream().anyMatch(input -> !isSubtitleFile(input.name()));
         boolean needsMediaRun = hasMedia && effectiveOptions.hasMediaAction();
         if (needsMediaRun && model == null) return;
         if (effectiveOptions.needsOutputFolder() && folder == null) return;
+        inputs = actionable;
         List<Grant> grants = new ArrayList<>();
         ContentResolver resolver = context.getContentResolver();
         int read = Intent.FLAG_GRANT_READ_URI_PERMISSION;
@@ -527,9 +545,10 @@ public final class FileSubtitleService extends Service {
             }
             if (interrupted) Thread.currentThread().interrupt();
             problem = healthy.get() > 0 ? 0 : R.string.model_failed;
-            if (problem == 0 && !stopping && (opts.translateExisting() || opts.removeSubtitles())) {
-                int srtProblem = runSubtitlePhase(job, exporter, library, directory, 85, 15);
-                if (srtProblem != 0) problem = srtProblem;
+            if (!stopping && (opts.translateExisting() || opts.removeSubtitles())) {
+                int srtProblem = runSubtitlePhase(job, exporter, library, directory,
+                        healthy.get() > 0 ? 85 : 0, healthy.get() > 0 ? 15 : 100);
+                if (problem == 0 && srtProblem != 0) problem = srtProblem;
             }
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
