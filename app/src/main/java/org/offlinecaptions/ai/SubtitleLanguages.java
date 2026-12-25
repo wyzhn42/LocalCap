@@ -10,6 +10,12 @@ public final class SubtitleLanguages {
     public static final String MODE_BILINGUAL = "bilingual";
     public static final String MODE_SPLIT = "split";
 
+    /** File export language choices: source only, translation only, two files, or merged lines. */
+    public static final String EXPORT_SOURCE = "source";
+    public static final String EXPORT_TARGET = "target";
+    public static final String EXPORT_BOTH = "both";
+    public static final String EXPORT_MERGED = "merged";
+
     public static final String[] CODES = {
             "",
             "Simplified Chinese",
@@ -105,5 +111,32 @@ public final class SubtitleLanguages {
             if (values[i].equals(current)) return i;
         }
         return 0;
+    }
+
+    public static String[] exportValues() {
+        return new String[] { EXPORT_SOURCE, EXPORT_TARGET, EXPORT_BOTH, EXPORT_MERGED };
+    }
+
+    public static String[] exportLabels(Context context) {
+        return new String[] {
+                context.getString(R.string.export_lang_source),
+                context.getString(R.string.export_lang_target),
+                context.getString(R.string.export_lang_both),
+                context.getString(R.string.export_lang_merged)
+        };
+    }
+
+    public static String[] exportDetails(Context context) {
+        return new String[] {
+                context.getString(R.string.export_lang_source_detail),
+                context.getString(R.string.export_lang_target_detail),
+                context.getString(R.string.export_lang_both_detail),
+                context.getString(R.string.export_lang_merged_detail)
+        };
+    }
+
+    public static String exportLabel(Context context, String value) {
+        String[] values = exportValues();
+        return exportLabels(context)[modeIndex(values, value)];
     }
 }

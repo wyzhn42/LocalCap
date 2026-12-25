@@ -58,6 +58,8 @@ final class SettingsPage extends LinearLayout {
     private final TextView overlayStyleValue;
     private final TextView liveTranslateDetail;
     private final TextView fileTranslateDetail;
+    private final TextView fileExportValue;
+    private final View fileExportRow;
     private final TextView llmModeValue;
     private final TextView llmEngineValue;
     private final View llmOnlineConfigRow;
@@ -155,9 +157,16 @@ final class SettingsPage extends LinearLayout {
                 checked -> {
                     settings.edit().putBoolean(CaptionSettings.AI_FILE_TRANSLATE, checked).apply();
                     refreshTranslationSummaries(context);
+                    refreshFileExportRow(context);
                     onSettingsChanged.run();
                 });
-        Views.applyCardRowRipple(rowOf(fileTranslateDetail), 0, 20);
+        Views.applyCardRowRipple(rowOf(fileTranslateDetail), 0, 0);
+        addDivider(fileCard);
+        fileExportValue = addPickerRow(fileCard, R.string.export_language_label, 0, "",
+                valueView -> showExportLanguageDialog(context, onSettingsChanged));
+        fileExportRow = rowOf(fileExportValue);
+        Views.applyCardRowRipple(fileExportRow, 0, 20);
+        refreshFileExportRow(context);
 
         // 4. Dedicated Translation section (custom target language + visual display mode preview)
         add(this, sectionHeading(context, R.string.settings_translation), 24);
@@ -370,6 +379,46 @@ final class SettingsPage extends LinearLayout {
                     dialog.dismiss();
                     settings.edit().putString(key, values[which]).apply();
                     refreshLlmSection(context);
+                    onChanged.run();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    /** The export language only applies while file translation is on; otherwise the row stays dimmed. */
+    private void refreshFileExportRow(Context context) {
+        boolean translate = SubtitleCorrectorFactory.isFileTranslateEnabled(settings);
+        fileExportRow.setEnabled(translate);
+        fileExportRow.setAlpha(translate ? 1f : 0.42f);
+        fileExportValue.setText(translate
+                ? SubtitleLanguages.exportLabel(context, SubtitleCorrectorFactory.resolveExportLanguage(settings))
+                : context.getString(R.string.export_language_needs_translate));
+    }
+
+    private void showExportLanguageDialog(Context context, Runnable onChanged) {
+        if (!SubtitleCorrectorFactory.isFileTranslateEnabled(settings)) return;
+        String[] values = SubtitleLanguages.exportValues();
+        String[] labels = SubtitleLanguages.exportLabels(context);
+        String[] details = SubtitleLanguages.exportDetails(context);
+        CharSequence[] items = new CharSequence[values.length];
+        for (int i = 0; i < values.length; i++) {
+            android.text.SpannableStringBuilder item = new android.text.SpannableStringBuilder(labels[i]);
+            item.append('\n');
+            int detailStart = item.length();
+            item.append(details[i]);
+            item.setSpan(new android.text.style.RelativeSizeSpan(0.85f), detailStart, item.length(),
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            item.setSpan(new android.text.style.ForegroundColorSpan(color(context, ON_VARIANT)), detailStart,
+                    item.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            items[i] = item;
+        }
+        int checked = SubtitleLanguages.modeIndex(values, SubtitleCorrectorFactory.resolveExportLanguage(settings));
+        new MaterialAlertDialogBuilder(context)
+                .setTitle(R.string.export_language_label)
+                .setSingleChoiceItems(items, checked, (dialog, which) -> {
+                    dialog.dismiss();
+                    settings.edit().putString(CaptionSettings.FILE_EXPORT_LANGUAGE, values[which]).apply();
+                    refreshFileExportRow(context);
                     onChanged.run();
                 })
                 .setNegativeButton(android.R.string.cancel, null)

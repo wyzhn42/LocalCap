@@ -13,6 +13,7 @@ import org.offlinecaptions.core.PauseCueSegmenter;
 import org.offlinecaptions.core.PcmResampler;
 import org.offlinecaptions.core.SrtWriter;
 import org.offlinecaptions.core.SrtIntro;
+import org.offlinecaptions.core.SubtitleFormats;
 import org.offlinecaptions.core.TimedSpeechRecognizer;
 import org.offlinecaptions.core.TimedSpeechRecognizer.TimedText;
 
@@ -163,27 +164,30 @@ final class FileSubtitleExporter {
         return displayName(resolver, document, inputName + ".srt");
     }
 
-    String writeSrt(ExportCheckpoint checkpoint, String inputName, String suffix, String content)
+    /** Writes subtitle text in the format of {@code inputName} (SRT for media inputs). */
+    String writeSubtitle(ExportCheckpoint checkpoint, String inputName, String suffix, String content)
             throws IOException {
         if (checkpoint.target == null) {
             int extension = inputName.lastIndexOf('.');
             String base = extension > 0 ? inputName.substring(0, extension) : inputName;
             base = base.replace('/', '_').replace('\\', '_');
             String cleanSuffix = (suffix == null || suffix.isBlank()) ? "translated" : suffix.trim();
-            String name = base + "." + cleanSuffix + ".srt";
+            String type = SubtitleFormats.outputExtension(inputName);
+            String name = base + "." + cleanSuffix + "." + type;
             synchronized (this) {
                 for (int n = 2; usedNames.contains(name.toLowerCase(Locale.ROOT)); n++) {
-                    name = base + "." + cleanSuffix + " (" + n + ").srt";
+                    name = base + "." + cleanSuffix + " (" + n + ")." + type;
                 }
-                Uri document = DocumentsContract.createDocument(resolver, directory, "application/x-subrip", name);
-                if (document == null) throw new IOException("Could not create an SRT document");
+                Uri document = DocumentsContract.createDocument(resolver, directory,
+                        SubtitleFormats.mimeType(inputName), name);
+                if (document == null) throw new IOException("Could not create a subtitle document");
                 checkpoint.target = document;
                 checkpoint.save();
                 usedNames.add(name.toLowerCase(Locale.ROOT));
             }
         }
         try (OutputStream output = resolver.openOutputStream(checkpoint.target, "wt")) {
-            if (output == null) throw new IOException("Could not write an SRT document");
+            if (output == null) throw new IOException("Could not write a subtitle document");
             output.write(content.getBytes(StandardCharsets.UTF_8));
         }
         return displayName(resolver, checkpoint.target, inputName);

@@ -25,9 +25,17 @@ public final class SubtitleCorrectorFactory {
     public static SubtitleCorrector openForFile(Context context, ModelLibrary library,
                                                 boolean allowCorrection, boolean forceTranslate) {
         SharedPreferences prefs = CaptionSettings.preferences(context);
-        String target = forceTranslate ? resolveTargetLanguage(prefs, true) : "";
         String mode = resolveDisplayMode(prefs, false);
-        boolean bilingual = !SubtitleLanguages.MODE_TARGET.equals(mode);
+        return openForFile(context, library, allowCorrection, forceTranslate,
+                !SubtitleLanguages.MODE_TARGET.equals(mode));
+    }
+
+    /** Opens the file corrector with an explicit choice between merged bilingual and translation-only text. */
+    public static SubtitleCorrector openForFile(Context context, ModelLibrary library,
+                                                boolean allowCorrection, boolean forceTranslate,
+                                                boolean bilingual) {
+        SharedPreferences prefs = CaptionSettings.preferences(context);
+        String target = forceTranslate ? resolveTargetLanguage(prefs, true) : "";
         SubtitleCorrector.Options options = new SubtitleCorrector.Options(
                 allowCorrection,
                 target,
@@ -82,6 +90,21 @@ public final class SubtitleCorrectorFactory {
             return prefs.getBoolean(CaptionSettings.AI_FILE_TRANSLATE, false);
         }
         return !prefs.getString(CaptionSettings.AI_FILE_TARGET_LANG, "").isBlank();
+    }
+
+    /**
+     * Export language for file subtitles. Without translation, only the source language is exported.
+     */
+    public static String resolveExportLanguage(SharedPreferences prefs) {
+        if (!isFileTranslateEnabled(prefs)) return SubtitleLanguages.EXPORT_SOURCE;
+        return switch (prefs.getString(CaptionSettings.FILE_EXPORT_LANGUAGE, "")) {
+            case SubtitleLanguages.EXPORT_SOURCE -> SubtitleLanguages.EXPORT_SOURCE;
+            case SubtitleLanguages.EXPORT_TARGET -> SubtitleLanguages.EXPORT_TARGET;
+            case SubtitleLanguages.EXPORT_BOTH -> SubtitleLanguages.EXPORT_BOTH;
+            // Keep the layout chosen with the former display mode until the user picks an export language.
+            default -> SubtitleLanguages.MODE_TARGET.equals(resolveDisplayMode(prefs, false))
+                    ? SubtitleLanguages.EXPORT_TARGET : SubtitleLanguages.EXPORT_MERGED;
+        };
     }
 
     public static String resolveTargetLanguage(SharedPreferences prefs, boolean isFile) {

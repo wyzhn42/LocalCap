@@ -67,16 +67,17 @@ final class FileSubtitlePage extends LinearLayout {
     private final SegmentedProgressBar segmentedBar;
     private final LinearProgressIndicator indeterminateBar;
     private final TextView summarySubtitle;
+    private final MaterialButton newTask;
 
     // Grouped configuration card (Idle / Ready)
     private final MaterialCardView configCard;
-    private final LinearLayout sourceRow;
+    private final LinearLayout flowRow;
+    private final LinearLayout sourceTile;
     private final TextView sourceValue;
-    private final View folderDivider;
-    private final LinearLayout folderRow;
+    private final LinearLayout folderTile;
     private final TextView folderValue;
-    private final View modelDivider;
-    private final LinearLayout modelRow;
+    private final ImageView flowArrow;
+    private final LinearLayout modelTile;
     private final TextView modelValueView;
     private final StatusCard options;
 
@@ -106,21 +107,10 @@ final class FileSubtitlePage extends LinearLayout {
     private final LinearLayout selectionList;
     private final TextView selectionMore;
 
-    // Batch actions multi-select card (Ready)
+    // Batch actions card (Ready)
     private final LinearLayout actionsHeaderRow;
     private final TextView actionsHeading;
     private final MaterialCardView actionsCard;
-    private final TextView videoGroupCount;
-    private final LinearLayout rowGenOrig;
-    private final MaterialCheckBox cbGenOrig;
-    private final TextView countGenOrig;
-    private final LinearLayout rowGenTrans;
-    private final MaterialCheckBox cbGenTrans;
-    private final TextView chipGenTransLang;
-    private final TextView subtitleGroupCount;
-    private final LinearLayout rowTransSrt;
-    private final MaterialCheckBox cbTransSrt;
-    private final TextView chipTransSrtLang;
     private final LinearLayout rowRemoveSrt;
     private final MaterialCheckBox cbRemoveSrt;
     private final TextView countRemoveSrt;
@@ -250,36 +240,56 @@ final class FileSubtitlePage extends LinearLayout {
         subParams.topMargin = dp(context, 10);
         summaryBody.addView(summarySubtitle, subParams);
 
+        newTask = secondaryButton(R.string.file_new_task, actions.dismissResults());
+        newTask.setVisibility(View.GONE);
+        LayoutParams newTaskParams = matchWrap();
+        newTaskParams.topMargin = dp(context, 14);
+        summaryBody.addView(newTask, newTaskParams);
+
         summaryCard.addView(summaryBody);
         summaryCard.setVisibility(View.GONE);
         add(summaryCard, 16);
 
-        // ── Grouped Configuration Card (Idle / Ready / Completed) ────────────
+        // ── Input → Output Flow Card (Idle / Ready / Completed) ──────────────
         configCard = containerCard(20);
         LinearLayout configBody = new LinearLayout(context);
         configBody.setOrientation(VERTICAL);
+        configBody.setPadding(dp(context, 12), dp(context, 12), dp(context, 12), dp(context, 12));
 
-        sourceValue = label(13, colorOnSurfaceVariant());
-        sourceRow = configRow(R.drawable.ic_tab_files, R.string.file_source, sourceValue, this::showSourcePicker);
-        sourceRow.setId(R.id.file_input_folder);
-        Views.applyCardRowRipple(sourceRow, 20, 0);
-        configBody.addView(sourceRow, matchWrap());
-        folderDivider = divider(16);
-        configBody.addView(folderDivider);
+        flowRow = new LinearLayout(context);
+        flowRow.setOrientation(HORIZONTAL);
+        flowRow.setGravity(Gravity.CENTER_VERTICAL);
 
-        folderValue = label(13, colorOnSurfaceVariant());
-        folderRow = configRow(R.drawable.ic_action_folder, R.string.file_folder, folderValue, actions.pickOutputFolder());
-        folderRow.setId(R.id.file_destination);
-        Views.applyCardRowRipple(folderRow, 0, 0);
-        configBody.addView(folderRow, matchWrap());
-        modelDivider = divider(16);
-        configBody.addView(modelDivider);
+        sourceValue = label(15, colorOnSurface());
+        sourceTile = tile(R.drawable.ic_tab_files, R.string.file_source, sourceValue, this::showSourcePicker);
+        sourceTile.setId(R.id.file_input_folder);
+        flowRow.addView(sourceTile, new LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
 
-        modelValueView = label(13, colorOnSurfaceVariant());
-        modelRow = configRow(R.drawable.ic_tab_plugins, R.string.current_model, modelValueView, onModel);
-        modelRow.setId(R.id.file_model);
-        Views.applyCardRowRipple(modelRow, 0, 20);
-        configBody.addView(modelRow, matchWrap());
+        flowArrow = new ImageView(context);
+        flowArrow.setImageResource(R.drawable.ic_arrow_forward);
+        flowArrow.setColorFilter(MaterialColors.getColor(context,
+                com.google.android.material.R.attr.colorOnPrimaryContainer, colorPrimary()));
+        flowArrow.setBackground(Views.rounded(context, MaterialColors.getColor(context,
+                com.google.android.material.R.attr.colorPrimaryContainer, 0xFFEADDFF), 16));
+        flowArrow.setScaleType(ImageView.ScaleType.CENTER);
+        flowArrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LayoutParams arrowParams = new LayoutParams(dp(context, 32), dp(context, 32));
+        arrowParams.setMarginStart(dp(context, 6));
+        arrowParams.setMarginEnd(dp(context, 6));
+        flowRow.addView(flowArrow, arrowParams);
+
+        folderValue = label(15, colorOnSurface());
+        folderTile = tile(R.drawable.ic_action_folder, R.string.file_folder, folderValue, actions.pickOutputFolder());
+        folderTile.setId(R.id.file_destination);
+        flowRow.addView(folderTile, new LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        configBody.addView(flowRow, matchWrap());
+
+        modelValueView = label(15, colorOnSurface());
+        modelTile = tile(R.drawable.ic_tab_plugins, R.string.current_model, modelValueView, onModel);
+        modelTile.setId(R.id.file_model);
+        LayoutParams modelParams = matchWrap();
+        modelParams.topMargin = dp(context, 8);
+        configBody.addView(modelTile, modelParams);
 
         configCard.addView(configBody);
         add(configCard, 16);
@@ -390,9 +400,6 @@ final class FileSubtitlePage extends LinearLayout {
         actionsHeading = sectionHeading();
         actionsHeading.setText(R.string.file_section_actions);
         actionsHeaderRow.addView(actionsHeading, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        TextView multiLabel = label(13, colorOnSurfaceVariant());
-        multiLabel.setText(R.string.file_actions_multi);
-        actionsHeaderRow.addView(multiLabel);
         actionsHeaderRow.setVisibility(View.GONE);
         add(actionsHeaderRow, 18);
 
@@ -400,42 +407,12 @@ final class FileSubtitlePage extends LinearLayout {
         LinearLayout actBody = new LinearLayout(context);
         actBody.setOrientation(VERTICAL);
 
-        videoGroupCount = label(12, colorOnSurfaceVariant());
-        actBody.addView(groupCaptionRow(context, R.string.file_group_videos, videoGroupCount), matchWrap());
-
-        cbGenOrig = createActionCheckbox(context, colorPrimary());
-        countGenOrig = label(13, colorOnSurfaceVariant());
-        countGenOrig.setFontFeatureSettings("tnum");
-        rowGenOrig = actionRow(context, cbGenOrig, R.drawable.ic_tab_files, colorOnSurfaceVariant(),
-                R.string.file_action_generate, colorOnSurface(), countGenOrig, null);
-        cbGenOrig.setOnCheckedChangeListener((b, checked) -> emitOptions());
-        actBody.addView(rowGenOrig, matchWrap());
-
-        cbGenTrans = createActionCheckbox(context, colorPrimary());
-        chipGenTransLang = langChip(context);
-        rowGenTrans = actionRow(context, cbGenTrans, R.drawable.ic_action_translate, colorPrimary(),
-                R.string.file_action_generate_translate, colorOnSurface(), null, chipGenTransLang);
-        cbGenTrans.setOnCheckedChangeListener((b, checked) -> emitOptions());
-        actBody.addView(rowGenTrans, matchWrap());
-
-        actBody.addView(divider(16));
-
-        subtitleGroupCount = label(12, colorOnSurfaceVariant());
-        actBody.addView(groupCaptionRow(context, R.string.file_group_subtitles, subtitleGroupCount), matchWrap());
-
-        cbTransSrt = createActionCheckbox(context, colorPrimary());
-        chipTransSrtLang = langChip(context);
-        rowTransSrt = actionRow(context, cbTransSrt, R.drawable.ic_action_translate, colorPrimary(),
-                R.string.file_action_translate_existing, colorOnSurface(), null, chipTransSrtLang);
-        cbTransSrt.setOnCheckedChangeListener((b, checked) -> emitOptions());
-        actBody.addView(rowTransSrt, matchWrap());
-
         cbRemoveSrt = createActionCheckbox(context, colorError());
         countRemoveSrt = label(13, colorOnSurfaceVariant());
         countRemoveSrt.setFontFeatureSettings("tnum");
         rowRemoveSrt = actionRow(context, cbRemoveSrt, R.drawable.ic_action_delete, colorError(),
                 R.string.file_action_remove_srt, colorError(), countRemoveSrt, null);
-        Views.applyCardRowRipple(rowRemoveSrt, 0, 20);
+        Views.applyCardRowRipple(rowRemoveSrt, 20, 20);
         cbRemoveSrt.setOnCheckedChangeListener((b, checked) -> emitOptions());
         actBody.addView(rowRemoveSrt, matchWrap());
 
@@ -507,16 +484,70 @@ final class FileSubtitlePage extends LinearLayout {
 
     private void showSourcePicker() {
         Context context = getContext();
-        new MaterialAlertDialogBuilder(context).setTitle(R.string.file_source)
-                .setItems(new CharSequence[] {
-                        context.getText(R.string.file_pick),
-                        context.getText(R.string.file_input_folder),
-                        context.getText(R.string.file_pick_srt)
-                }, (dialog, which) -> {
-                    if (which == 0) actions.pickFiles().run();
-                    else if (which == 1) actions.pickInputFolder().run();
-                    else actions.pickSubtitles().run();
-                }).show();
+        BottomSheetDialog sheet = new BottomSheetDialog(context);
+        LinearLayout root = createSheetRoot(context, context.getString(R.string.file_source));
+        LinearLayout list = new LinearLayout(context);
+        list.setOrientation(VERTICAL);
+        list.setPadding(dp(context, 12), 0, dp(context, 12), dp(context, 20));
+        list.addView(sourceOption(context, R.drawable.ic_tab_files, R.string.file_pick,
+                R.string.file_pick_desc, () -> {
+                    sheet.dismiss();
+                    actions.pickFiles().run();
+                }), matchWrap());
+        list.addView(sourceOption(context, R.drawable.ic_file_srt, R.string.file_pick_srt,
+                R.string.file_pick_srt_desc, () -> {
+                    sheet.dismiss();
+                    actions.pickSubtitles().run();
+                }), matchWrap());
+        list.addView(sourceOption(context, R.drawable.ic_action_folder, R.string.file_input_folder,
+                R.string.file_input_folder_desc, () -> {
+                    sheet.dismiss();
+                    actions.pickInputFolder().run();
+                }), matchWrap());
+        root.addView(list, matchWrap());
+        sheet.setContentView(root);
+        Views.configureBottomSheet(sheet, context);
+        sheet.show();
+    }
+
+    private LinearLayout sourceOption(Context context, int iconRes, int titleRes, int descRes, Runnable onClick) {
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(context, 64));
+        row.setPadding(dp(context, 12), dp(context, 10), dp(context, 12), dp(context, 10));
+        row.setClickable(true);
+        row.setFocusable(true);
+        Views.applyPillRipple(row, 16);
+        UiMotion.attachPressFeedback(row);
+        row.setOnClickListener(view -> onClick.run());
+
+        LinearLayout iconBox = new LinearLayout(context);
+        iconBox.setGravity(Gravity.CENTER);
+        iconBox.setBackground(Views.rounded(context, MaterialColors.getColor(context,
+                com.google.android.material.R.attr.colorPrimaryContainer, 0xFFEADDFF), 20));
+        ImageView icon = new ImageView(context);
+        icon.setImageResource(iconRes);
+        icon.setColorFilter(MaterialColors.getColor(context,
+                com.google.android.material.R.attr.colorOnPrimaryContainer, colorPrimary()));
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        iconBox.addView(icon, new LayoutParams(dp(context, 20), dp(context, 20)));
+        LayoutParams boxParams = new LayoutParams(dp(context, 40), dp(context, 40));
+        boxParams.setMarginEnd(dp(context, 14));
+        row.addView(iconBox, boxParams);
+
+        LinearLayout texts = new LinearLayout(context);
+        texts.setOrientation(VERTICAL);
+        TextView title = label(15, colorOnSurface());
+        title.setText(titleRes);
+        texts.addView(title, matchWrap());
+        TextView desc = label(13, colorOnSurfaceVariant());
+        desc.setText(descRes);
+        LayoutParams descParams = matchWrap();
+        descParams.topMargin = dp(context, 2);
+        texts.addView(desc, descParams);
+        row.addView(texts, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        return row;
     }
 
     private void handlePrimaryAction() {
@@ -899,7 +930,7 @@ final class FileSubtitlePage extends LinearLayout {
     void render(List<String> files, String source, String destination, State batch, boolean canGenerate,
                 boolean liveRunning, int scanMessage, CharSequence modelValue,
                 Set<String> checked, BatchOptions opts, boolean canRemove,
-                boolean llmConfigured, CharSequence targetLanguage) {
+                boolean llmConfigured, CharSequence targetLanguage, boolean translateEnabled) {
         Context context = getContext();
         selectedFiles = files;
         checkedPaths = new LinkedHashSet<>(checked == null ? Collections.emptySet() : checked);
@@ -953,26 +984,18 @@ final class FileSubtitlePage extends LinearLayout {
 
         // 1. Update configuration card values (Idle / Ready / Completed)
         sourceValue.setText(sourceDisplay);
-        folderValue.setText(destDisplay);
         modelValueView.setText(modelValue);
         boolean showFolder = !onlyRemove;
         boolean showModel = files.isEmpty() || hasMediaWork;
-        folderDivider.setVisibility(showFolder ? View.VISIBLE : View.GONE);
-        folderRow.setVisibility(showFolder ? View.VISIBLE : View.GONE);
-        modelDivider.setVisibility(showModel ? View.VISIBLE : View.GONE);
-        modelRow.setVisibility(showModel ? View.VISIBLE : View.GONE);
-        Views.applyCardRowRipple(sourceRow, 20, (showFolder || showModel) ? 0 : 20);
-        if (showFolder) {
-            Views.applyCardRowRipple(folderRow, 0, showModel ? 0 : 20);
-        }
-        if (showModel) {
-            Views.applyCardRowRipple(modelRow, 0, 20);
-        }
+        folderValue.setText(showFolder ? destDisplay : context.getString(R.string.file_folder_not_needed));
+        folderTile.setAlpha(showFolder ? 1f : 0.42f);
+        flowArrow.setAlpha(showFolder ? 1f : 0.42f);
+        modelTile.setVisibility(showModel ? View.VISIBLE : View.GONE);
 
         boolean editable = !active && !resumable;
-        sourceRow.setEnabled(editable);
-        folderRow.setEnabled(editable);
-        modelRow.setEnabled(editable);
+        sourceTile.setEnabled(editable);
+        folderTile.setEnabled(editable && showFolder);
+        modelTile.setEnabled(editable);
         configCard.setVisibility(active || resumable ? View.GONE : View.VISIBLE);
         options.setVisibility(active || resumable ? View.GONE : View.VISIBLE);
         faqCard.setVisibility(active || resumable ? View.GONE : View.VISIBLE);
@@ -1003,6 +1026,8 @@ final class FileSubtitlePage extends LinearLayout {
             renderCompletedSummary(batch, effectiveDest);
         }
 
+        newTask.setVisibility(completed ? View.VISIBLE : View.GONE);
+
         // 4. Inline status & scan messages
         scanStatus.setVisibility(!active && !resumable && scanMessage != 0 ? View.VISIBLE : View.GONE);
         if (scanMessage != 0) scanStatus.setText(scanMessage);
@@ -1012,9 +1037,14 @@ final class FileSubtitlePage extends LinearLayout {
                 || (active && batch.cancelling() && (batch.message() == R.string.file_pausing
                 || batch.message() == R.string.file_cancelling));
         boolean showLlmHint = !active && !resumable && hasTransWork && !llmReady && !liveRunning;
+        boolean showNeedTranslation = !active && !resumable && !showLlmHint
+                && checkedSrt > 0 && checkedVid == 0 && !translateEnabled && !hasRemoveWork;
         if (showLlmHint) {
             message.setVisibility(View.VISIBLE);
             message.setText(R.string.file_srt_needs_llm);
+        } else if (showNeedTranslation) {
+            message.setVisibility(View.VISIBLE);
+            message.setText(R.string.file_subtitles_need_translation);
         } else {
             message.setVisibility(hideRedundantMessage ? View.GONE : View.VISIBLE);
             if (!hideRedundantMessage) message.setText(batch.message());
@@ -1024,11 +1054,12 @@ final class FileSubtitlePage extends LinearLayout {
         stopLive.setVisibility(liveNotice.getVisibility());
 
         // 5. Batch files card & multi-select actions card (Ready state)
-        boolean showSelection = !active && !resumable && !completed && !files.isEmpty();
+        boolean showSelection = !active && !resumable && !files.isEmpty();
         selectionHeaderRow.setVisibility(showSelection ? View.VISIBLE : View.GONE);
         selectionCard.setVisibility(showSelection ? View.VISIBLE : View.GONE);
-        actionsHeaderRow.setVisibility(showSelection ? View.VISIBLE : View.GONE);
-        actionsCard.setVisibility(showSelection ? View.VISIBLE : View.GONE);
+        boolean showActions = showSelection && totalSrt > 0;
+        actionsHeaderRow.setVisibility(showActions ? View.VISIBLE : View.GONE);
+        actionsCard.setVisibility(showActions ? View.VISIBLE : View.GONE);
         if (showSelection) {
             selectionRatio.setText(context.getString(R.string.file_selected_ratio, checkedCount, files.size()));
             styleChip(chipAllSelect, checkedCount == files.size());
@@ -1041,33 +1072,14 @@ final class FileSubtitlePage extends LinearLayout {
 
             bindingActions = true;
             try {
-                videoGroupCount.setText(context.getString(R.string.file_selected_count, checkedVid));
-                subtitleGroupCount.setText(context.getString(R.string.file_selected_count, checkedSrt));
-                countGenOrig.setText(String.valueOf(checkedVid));
                 countRemoveSrt.setText(String.valueOf(checkedSrt));
-                CharSequence langChipText = context.getString(R.string.file_action_lang_chip, targetLangLabel);
-                chipGenTransLang.setText(langChipText);
-                chipTransSrtLang.setText(langChipText);
-
-                cbGenOrig.setChecked(batchOptions.generateOriginal());
-                cbGenTrans.setChecked(batchOptions.generateTranslated());
-                cbTransSrt.setChecked(batchOptions.translateExisting());
                 cbRemoveSrt.setChecked(canRemoveSubtitles && batchOptions.removeSubtitles());
-
-                setActionRowEnabled(rowGenOrig, cbGenOrig, checkedVid > 0);
-                setActionRowEnabled(rowGenTrans, cbGenTrans, checkedVid > 0);
-                chipGenTransLang.setEnabled(checkedVid > 0);
-                chipGenTransLang.setAlpha(checkedVid > 0 ? 1f : 0.4f);
-
-                setActionRowEnabled(rowTransSrt, cbTransSrt, checkedSrt > 0);
-                chipTransSrtLang.setEnabled(checkedSrt > 0);
-                chipTransSrtLang.setAlpha(checkedSrt > 0 ? 1f : 0.4f);
 
                 boolean removeEnabled = checkedSrt > 0 && canRemoveSubtitles;
                 setActionRowEnabled(rowRemoveSrt, cbRemoveSrt, removeEnabled);
                 boolean showPermHint = checkedSrt > 0 && !canRemoveSubtitles;
                 removePermHint.setVisibility(showPermHint ? View.VISIBLE : View.GONE);
-                Views.applyCardRowRipple(rowRemoveSrt, 0, showPermHint ? 0 : 20);
+                Views.applyCardRowRipple(rowRemoveSrt, 20, showPermHint ? 0 : 20);
             } finally {
                 bindingActions = false;
             }
@@ -1107,7 +1119,7 @@ final class FileSubtitlePage extends LinearLayout {
 
         // 8. Sticky footer buttons
         generate.setVisibility(active ? View.GONE : View.VISIBLE);
-        generate.setEnabled(canGenerate);
+        generate.setEnabled(canGenerate && !showNeedTranslation);
         if (resumable) {
             generate.setText(R.string.file_resume);
             generate.setBackgroundTintList(ColorStateList.valueOf(defaultButtonBg));
@@ -1345,20 +1357,6 @@ final class FileSubtitlePage extends LinearLayout {
         Views.applyRoundedRipple(chip, bg, 16);
     }
 
-    private LinearLayout groupCaptionRow(Context context, int titleRes, TextView countView) {
-        LinearLayout row = new LinearLayout(context);
-        row.setOrientation(HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 2));
-        TextView title = label(12, colorOnSurfaceVariant());
-        title.setText(titleRes);
-        title.setTypeface(null, Typeface.BOLD);
-        row.addView(title, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        countView.setFontFeatureSettings("tnum");
-        row.addView(countView);
-        return row;
-    }
-
     private MaterialCheckBox createActionCheckbox(Context context, int checkedColor) {
         MaterialCheckBox cb = new MaterialCheckBox(context);
         int unchecked = MaterialColors.getColor(context, com.google.android.material.R.attr.colorOutline, colorOnSurfaceVariant());
@@ -1407,21 +1405,6 @@ final class FileSubtitlePage extends LinearLayout {
         return row;
     }
 
-    private TextView langChip(Context context) {
-        int bg = MaterialColors.getColor(context, com.google.android.material.R.attr.colorPrimaryContainer, 0xFFEADDFF);
-        int fg = MaterialColors.getColor(context, com.google.android.material.R.attr.colorOnPrimaryContainer, colorPrimary());
-        TextView chip = label(12, fg);
-        chip.setTypeface(null, Typeface.BOLD);
-        chip.setPadding(dp(context, 9), dp(context, 4), dp(context, 9), dp(context, 4));
-        Views.applyRoundedRipple(chip, bg, 12);
-        chip.setClickable(true);
-        chip.setFocusable(true);
-        chip.setOnClickListener(v -> {
-            if (onOptions != null) onOptions.run();
-        });
-        return chip;
-    }
-
     private void setActionRowEnabled(LinearLayout row, MaterialCheckBox cb, boolean enabled) {
         row.setEnabled(enabled);
         cb.setEnabled(enabled);
@@ -1446,12 +1429,8 @@ final class FileSubtitlePage extends LinearLayout {
 
     private void emitOptions() {
         if (bindingActions) return;
-        BatchOptions next = new BatchOptions(
-                cbGenOrig.isChecked(),
-                cbGenTrans.isChecked(),
-                cbTransSrt.isChecked(),
-                canRemoveSubtitles && cbRemoveSrt.isChecked());
-        actions.setBatchOptions().accept(next);
+        actions.setBatchOptions().accept(BatchOptions.DEFAULT
+                .withRemoveSubtitles(canRemoveSubtitles && cbRemoveSrt.isChecked()));
     }
 
     private static Set<String> subtitleBaseSet(List<String> files) {
@@ -1549,7 +1528,7 @@ final class FileSubtitlePage extends LinearLayout {
             default -> colorOnSurfaceVariant();
         });
         badge.setText(switch (result.step()) {
-            case EXPORTED -> (!active && !resumable) ? ".srt" : context.getString(R.string.file_state_done_short);
+            case EXPORTED -> context.getString(R.string.file_state_done_short);
             case PROCESSING -> context.getString(R.string.file_state_running_short);
             case FAILED -> context.getString(R.string.file_state_failed_short);
             case CANCELLED -> context.getString(R.string.file_state_cancelled_short);
@@ -1563,45 +1542,43 @@ final class FileSubtitlePage extends LinearLayout {
         return row;
     }
 
-    private LinearLayout configRow(int iconRes, int titleRes, TextView valueView, Runnable onClick) {
+    /** Tonal tile with a small icon, a secondary title and a primary value; used for input, output and model. */
+    private LinearLayout tile(int iconRes, int titleRes, TextView valueView, Runnable onClick) {
         Context context = getContext();
-        LinearLayout row = new LinearLayout(context);
-        row.setOrientation(HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(context, 60));
-        row.setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12));
-        row.setClickable(true);
-        row.setFocusable(true);
-        row.setOnClickListener(view -> onClick.run());
+        LinearLayout tile = new LinearLayout(context);
+        tile.setOrientation(VERTICAL);
+        tile.setMinimumHeight(dp(context, 88));
+        tile.setPadding(dp(context, 14), dp(context, 12), dp(context, 14), dp(context, 12));
+        tile.setClickable(true);
+        tile.setFocusable(true);
+        Views.applyRoundedRipple(tile, MaterialColors.getColor(context,
+                com.google.android.material.R.attr.colorSurfaceContainerHigh, 0xFFECE6F0), 16);
+        UiMotion.attachPressFeedback(tile);
+        tile.setOnClickListener(view -> onClick.run());
 
+        LinearLayout head = new LinearLayout(context);
+        head.setOrientation(HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
         ImageView icon = new ImageView(context);
         icon.setImageResource(iconRes);
         icon.setColorFilter(colorOnSurfaceVariant());
         icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LayoutParams iconParams = new LayoutParams(dp(context, 22), dp(context, 22));
-        iconParams.rightMargin = dp(context, 14);
-        row.addView(icon, iconParams);
-
-        LinearLayout texts = new LinearLayout(context);
-        texts.setOrientation(VERTICAL);
-        TextView title = label(15, colorOnSurface());
+        LayoutParams iconParams = new LayoutParams(dp(context, 16), dp(context, 16));
+        iconParams.setMarginEnd(dp(context, 6));
+        head.addView(icon, iconParams);
+        TextView title = label(13, colorOnSurfaceVariant());
         title.setText(titleRes);
-        texts.addView(title, matchWrap());
-        valueView.setSingleLine(true);
+        title.setMaxLines(2);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        head.addView(title, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        tile.addView(head, matchWrap());
+
+        valueView.setMaxLines(2);
         valueView.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         LayoutParams valParams = matchWrap();
-        valParams.topMargin = dp(context, 2);
-        texts.addView(valueView, valParams);
-        row.addView(texts, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-
-        ImageView chevron = new ImageView(context);
-        chevron.setImageResource(R.drawable.ic_chevron);
-        chevron.setColorFilter(colorOnSurfaceVariant());
-        chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LayoutParams chevParams = new LayoutParams(dp(context, 22), dp(context, 22));
-        chevParams.leftMargin = dp(context, 8);
-        row.addView(chevron, chevParams);
-        return row;
+        valParams.topMargin = dp(context, 6);
+        tile.addView(valueView, valParams);
+        return tile;
     }
 
     private LinearLayout kvRow(int keyRes, TextView valueView) {

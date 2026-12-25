@@ -64,7 +64,8 @@ public final class MainScreen {
                               Runnable pickOutputFolder, Runnable generate, Runnable cancel,
                               Runnable stopLive, Runnable discard,
                               Consumer<java.util.Set<String>> setCheckedPaths,
-                              Consumer<FileSubtitleService.BatchOptions> setBatchOptions) {}
+                              Consumer<FileSubtitleService.BatchOptions> setBatchOptions,
+                              Runnable dismissResults) {}
 
     public static final int SHEET_MODEL = 1;
     public static final int SHEET_ABOUT = 3;
@@ -508,6 +509,11 @@ public final class MainScreen {
         fileBadges.add(new StatusCard.Badge(
                 context.getString(R.string.badge_translate, fileTrans ? fileTarget : context.getString(R.string.state_off)),
                 fileTrans));
+        if (fileTrans) {
+            fileBadges.add(new StatusCard.Badge(context.getString(R.string.badge_export_language,
+                    org.offlinecaptions.ai.SubtitleLanguages.exportLabel(context,
+                            org.offlinecaptions.ai.SubtitleCorrectorFactory.resolveExportLanguage(settings))), true));
+        }
         fileSubtitles.setSettingsBadges(fileBadges);
     }
 
@@ -768,11 +774,12 @@ public final class MainScreen {
                             boolean canGenerate, boolean liveRunning, int scanMessage,
                             ModelPack selected, CharSequence modelStatusText,
                             java.util.Set<String> checkedPaths, FileSubtitleService.BatchOptions batchOptions,
-                            boolean canRemoveSubtitles, boolean llmReady, CharSequence targetLangLabel) {
+                            boolean canRemoveSubtitles, boolean llmReady, CharSequence targetLangLabel,
+                            boolean translateEnabled) {
         settingsContent.setExportAppliesNextVisible(batch.active() || batch.resumable());
         fileSubtitles.render(inputs, source, destination, batch, canGenerate, liveRunning, scanMessage,
                 modelValue(selected, modelStatusText), checkedPaths, batchOptions,
-                canRemoveSubtitles, llmReady, targetLangLabel);
+                canRemoveSubtitles, llmReady, targetLangLabel, translateEnabled);
         if (batch.active()) {
             renderFileExportProgress(batch.percent());
         }
