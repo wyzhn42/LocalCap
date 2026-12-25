@@ -89,7 +89,7 @@
         <item quantity="other">%d files selected</item>
     </plurals>
     <string name="about">About</string>
-    <string name="file_source">Choose audio, video, or subtitles</string>
+    <string name="file_source">Input files</string>
     <string name="file_choose_source">Not selected</string>
     <string name="overlay_controls">Adjust caption display</string>
     <string name="language_label">App language</string>
@@ -107,8 +107,8 @@
     <string name="ai_engine_local_qwen3">Qwen3 0.6B</string>
     <string name="ai_api_config_label">API configuration</string>
     <string name="ai_api_config_unset">Not configured</string>
-    <string name="ai_local_plugin_ready">Installed and ready</string>
-    <string name="ai_local_plugin_missing">Not installed — tap to open Plugins</string>
+    <string name="ai_local_plugin_ready">Installed</string>
+    <string name="ai_local_plugin_missing">Not installed</string>
     <string name="ai_api_url">API endpoint or domain</string>
     <string name="ai_api_url_hint">e.g. api.openai.com or full URL</string>
     <string name="ai_api_key">API Key (stored locally)</string>
@@ -160,7 +160,7 @@
     <string name="ai_test_chat_open">Test language model chat</string>
     <string name="ai_test_title">Test language model chat</string>
     <string name="ai_test_proofread_mode">Use subtitle correction prompt</string>
-    <string name="ai_test_empty">Send a message below to check that the model replies normally.</string>
+    <string name="ai_test_empty">Start a chat to test the model.</string>
     <string name="ai_test_input_hint">Enter a test message</string>
     <string name="ai_test_send">Send</string>
     <string name="ai_test_sample">Fill sample</string>
@@ -172,7 +172,7 @@
     <string name="ai_test_assistant_header">Model (%1$d ms)</string>
     <string name="ai_test_error_header">Request failed</string>
     <string name="ai_test_empty_reply">The model returned an empty reply.</string>
-    <string name="ai_test_online_no_url">Enter an API endpoint or domain in Settings first.</string>
+    <string name="ai_test_online_no_url">Enter an API URL or host first.</string>
     <string name="ai_test_local_not_installed">Install the Qwen3 0.6B plugin from the Plugins tab first.</string>
     <string name="ai_test_local_runtime_missing">Local GGUF inference runtime is not included in this build.</string>
     <string name="ai_test_target_local">Local Qwen3 0.6B plugin</string>

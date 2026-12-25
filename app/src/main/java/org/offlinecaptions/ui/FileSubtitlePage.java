@@ -71,13 +71,12 @@ final class FileSubtitlePage extends LinearLayout {
 
     // Grouped configuration card (Idle / Ready)
     private final MaterialCardView configCard;
-    private final LinearLayout flowRow;
-    private final LinearLayout sourceTile;
+    private final LinearLayout sourceRow;
     private final TextView sourceValue;
-    private final LinearLayout folderTile;
+    private final LinearLayout folderRow;
     private final TextView folderValue;
-    private final ImageView flowArrow;
-    private final LinearLayout modelTile;
+    private final View modelDivider;
+    private final LinearLayout modelRow;
     private final TextView modelValueView;
     private final StatusCard options;
 
@@ -251,46 +250,31 @@ final class FileSubtitlePage extends LinearLayout {
         summaryCard.setVisibility(View.GONE);
         add(summaryCard, 16);
 
-        // ── Input → Output Flow Card (Idle / Ready / Completed) ──────────────
+        // ── Grouped Configuration Card (Idle / Ready / Completed) ────────────
         configCard = containerCard(20);
         LinearLayout configBody = new LinearLayout(context);
         configBody.setOrientation(VERTICAL);
-        configBody.setPadding(dp(context, 12), dp(context, 12), dp(context, 12), dp(context, 12));
 
-        flowRow = new LinearLayout(context);
-        flowRow.setOrientation(HORIZONTAL);
-        flowRow.setGravity(Gravity.CENTER_VERTICAL);
+        sourceValue = label(13, colorOnSurfaceVariant());
+        sourceRow = configRow(R.drawable.ic_tab_files, R.string.file_source, sourceValue, this::showSourcePicker);
+        sourceRow.setId(R.id.file_input_folder);
+        Views.applyCardRowRipple(sourceRow, 20, 0);
+        configBody.addView(sourceRow, matchWrap());
+        configBody.addView(divider(52));
 
-        sourceValue = label(15, colorOnSurface());
-        sourceTile = tile(R.drawable.ic_tab_files, R.string.file_source, sourceValue, this::showSourcePicker);
-        sourceTile.setId(R.id.file_input_folder);
-        flowRow.addView(sourceTile, new LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
+        folderValue = label(13, colorOnSurfaceVariant());
+        folderRow = configRow(R.drawable.ic_action_folder, R.string.file_folder, folderValue, actions.pickOutputFolder());
+        folderRow.setId(R.id.file_destination);
+        Views.applyCardRowRipple(folderRow, 0, 0);
+        configBody.addView(folderRow, matchWrap());
+        modelDivider = divider(52);
+        configBody.addView(modelDivider);
 
-        flowArrow = new ImageView(context);
-        flowArrow.setImageResource(R.drawable.ic_arrow_forward);
-        flowArrow.setColorFilter(MaterialColors.getColor(context,
-                com.google.android.material.R.attr.colorOnPrimaryContainer, colorPrimary()));
-        flowArrow.setBackground(Views.rounded(context, MaterialColors.getColor(context,
-                com.google.android.material.R.attr.colorPrimaryContainer, 0xFFEADDFF), 16));
-        flowArrow.setScaleType(ImageView.ScaleType.CENTER);
-        flowArrow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LayoutParams arrowParams = new LayoutParams(dp(context, 32), dp(context, 32));
-        arrowParams.setMarginStart(dp(context, 6));
-        arrowParams.setMarginEnd(dp(context, 6));
-        flowRow.addView(flowArrow, arrowParams);
-
-        folderValue = label(15, colorOnSurface());
-        folderTile = tile(R.drawable.ic_action_folder, R.string.file_folder, folderValue, actions.pickOutputFolder());
-        folderTile.setId(R.id.file_destination);
-        flowRow.addView(folderTile, new LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1));
-        configBody.addView(flowRow, matchWrap());
-
-        modelValueView = label(15, colorOnSurface());
-        modelTile = tile(R.drawable.ic_tab_plugins, R.string.current_model, modelValueView, onModel);
-        modelTile.setId(R.id.file_model);
-        LayoutParams modelParams = matchWrap();
-        modelParams.topMargin = dp(context, 8);
-        configBody.addView(modelTile, modelParams);
+        modelValueView = label(13, colorOnSurfaceVariant());
+        modelRow = configRow(R.drawable.ic_tab_plugins, R.string.current_model, modelValueView, onModel);
+        modelRow.setId(R.id.file_model);
+        Views.applyCardRowRipple(modelRow, 0, 20);
+        configBody.addView(modelRow, matchWrap());
 
         configCard.addView(configBody);
         add(configCard, 16);
@@ -997,15 +981,16 @@ final class FileSubtitlePage extends LinearLayout {
         boolean showFolder = !onlyRemove && !subtitlesOnlyNoTranslate;
         boolean showModel = files.isEmpty() || hasMediaWork;
         folderValue.setText(showFolder ? destDisplay : context.getString(R.string.file_folder_not_needed));
-        folderValue.setTextColor(showFolder && effectiveDest.isEmpty() ? colorPrimary() : colorOnSurface());
-        folderTile.setAlpha(showFolder ? 1f : 0.42f);
-        flowArrow.setAlpha(showFolder ? 1f : 0.42f);
-        modelTile.setVisibility(showModel ? View.VISIBLE : View.GONE);
+        folderValue.setTextColor(showFolder && effectiveDest.isEmpty() ? colorPrimary() : colorOnSurfaceVariant());
+        folderRow.setAlpha(showFolder ? 1f : 0.42f);
+        modelDivider.setVisibility(showModel ? View.VISIBLE : View.GONE);
+        modelRow.setVisibility(showModel ? View.VISIBLE : View.GONE);
+        Views.applyCardRowRipple(folderRow, 0, showModel ? 0 : 20);
 
         boolean editable = !active && !resumable;
-        sourceTile.setEnabled(editable);
-        folderTile.setEnabled(editable && showFolder);
-        modelTile.setEnabled(editable);
+        sourceRow.setEnabled(editable);
+        folderRow.setEnabled(editable && showFolder);
+        modelRow.setEnabled(editable);
         configCard.setVisibility(active || resumable ? View.GONE : View.VISIBLE);
         options.setVisibility(active || resumable ? View.GONE : View.VISIBLE);
         faqCard.setVisibility(active || resumable ? View.GONE : View.VISIBLE);
@@ -1596,43 +1581,46 @@ final class FileSubtitlePage extends LinearLayout {
         return row;
     }
 
-    /** Tonal tile with a small icon, a secondary title and a primary value; used for input, output and model. */
-    private LinearLayout tile(int iconRes, int titleRes, TextView valueView, Runnable onClick) {
+    /** Single-column grouped list row with leading icon, 15sp title, 13sp value, and trailing chevron. */
+    private LinearLayout configRow(int iconRes, int titleRes, TextView valueView, Runnable onClick) {
         Context context = getContext();
-        LinearLayout tile = new LinearLayout(context);
-        tile.setOrientation(VERTICAL);
-        tile.setMinimumHeight(dp(context, 88));
-        tile.setPadding(dp(context, 14), dp(context, 12), dp(context, 14), dp(context, 12));
-        tile.setClickable(true);
-        tile.setFocusable(true);
-        Views.applyRoundedRipple(tile, MaterialColors.getColor(context,
-                com.google.android.material.R.attr.colorSurfaceContainerHigh, 0xFFECE6F0), 16);
-        UiMotion.attachPressFeedback(tile);
-        tile.setOnClickListener(view -> onClick.run());
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(context, 60));
+        row.setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12));
+        row.setClickable(true);
+        row.setFocusable(true);
+        row.setOnClickListener(view -> onClick.run());
 
-        LinearLayout head = new LinearLayout(context);
-        head.setOrientation(HORIZONTAL);
-        head.setGravity(Gravity.CENTER_VERTICAL);
         ImageView icon = new ImageView(context);
         icon.setImageResource(iconRes);
         icon.setColorFilter(colorOnSurfaceVariant());
         icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LayoutParams iconParams = new LayoutParams(dp(context, 16), dp(context, 16));
-        iconParams.setMarginEnd(dp(context, 6));
-        head.addView(icon, iconParams);
-        TextView title = label(13, colorOnSurfaceVariant());
-        title.setText(titleRes);
-        title.setMaxLines(2);
-        title.setEllipsize(TextUtils.TruncateAt.END);
-        head.addView(title, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        tile.addView(head, matchWrap());
+        LayoutParams iconParams = new LayoutParams(dp(context, 22), dp(context, 22));
+        iconParams.setMarginEnd(dp(context, 14));
+        row.addView(icon, iconParams);
 
-        valueView.setMaxLines(2);
+        LinearLayout texts = new LinearLayout(context);
+        texts.setOrientation(VERTICAL);
+        TextView title = label(15, colorOnSurface());
+        title.setText(titleRes);
+        texts.addView(title, matchWrap());
+        valueView.setSingleLine(true);
         valueView.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         LayoutParams valParams = matchWrap();
-        valParams.topMargin = dp(context, 6);
-        tile.addView(valueView, valParams);
-        return tile;
+        valParams.topMargin = dp(context, 2);
+        texts.addView(valueView, valParams);
+        row.addView(texts, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+
+        ImageView chevron = new ImageView(context);
+        chevron.setImageResource(R.drawable.ic_chevron);
+        chevron.setColorFilter(colorOnSurfaceVariant());
+        chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LayoutParams chevronParams = new LayoutParams(dp(context, 18), dp(context, 18));
+        chevronParams.setMarginStart(dp(context, 8));
+        row.addView(chevron, chevronParams);
+        return row;
     }
 
     private LinearLayout kvRow(int keyRes, TextView valueView) {

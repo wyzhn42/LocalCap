@@ -173,7 +173,7 @@ public final class Views {
     }
 
     static TextView sectionHeading(Context context, int title) {
-        TextView view = text(context, title, 18, ON_SURFACE);
+        TextView view = text(context, title, 14, androidx.appcompat.R.attr.colorPrimary);
         view.setTypeface(null, Typeface.BOLD);
         ViewCompat.setAccessibilityHeading(view, true);
         return view;

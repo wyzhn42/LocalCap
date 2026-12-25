@@ -71,9 +71,9 @@
     <string name="file_remove_step1_title">Delete %1$d subtitle files?</string>
     <string name="file_remove_step1_more">%1$s and %2$d more</string>
     <string name="file_remove_step2_title">Deleted files cannot be restored</string>
-    <string name="file_remove_step2_body">Only the selected subtitle files will be deleted. Audio and video files remain untouched.</string>
-    <string name="file_remove_step3_title">Permanently delete these %1$d files?</string>
-    <string name="file_remove_step3_body">This runs immediately after confirmation.</string>
+    <string name="file_remove_step2_body">The app deletes only the selected subtitle files and keeps your audio and video files.</string>
+    <string name="file_remove_step3_title">Permanently delete these %1$d subtitle files?</string>
+    <string name="file_remove_step3_body">Selected subtitle files cannot be restored after deletion. The app keeps your audio and video files.</string>
     <string name="file_remove_continue">Continue</string>
     <string name="file_remove_confirm">Delete permanently</string>
     <string name="file_removed_ok">Deleted</string>
@@ -106,6 +106,6 @@
     <string name="file_block_no_model">Choose a speech model to continue.</string>
     <string name="file_block_none_checked">Select at least one file.</string>
     <string name="file_block_nothing">The selected files have nothing to process.</string>
-    <string name="file_translate_failed">Translation failed for this file. Check your language model settings, and check your network if using an online API.</string>
-    <string name="file_subtitle_empty">No subtitle cues found in this file.</string>
+    <string name="file_translate_failed">Could not translate this file. Check your language model settings. If you are using an online API, also check your network connection.</string>
+    <string name="file_subtitle_empty">No usable subtitles were found in this file.</string>
 </resources>

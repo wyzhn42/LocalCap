@@ -88,7 +88,7 @@
         <item quantity="other">已选 %d 个文件</item>
     </plurals>
     <string name="about">关于</string>
-    <string name="file_source">选择音视频或字幕</string>
+    <string name="file_source">输入文件</string>
     <string name="file_choose_source">未选择</string>
     <string name="overlay_controls">调整字幕显示</string>
     <string name="language_label">应用语言</string>
@@ -106,8 +106,8 @@
     <string name="ai_engine_local_qwen3">Qwen3 0.6B</string>
     <string name="ai_api_config_label">接口配置</string>
     <string name="ai_api_config_unset">未配置</string>
-    <string name="ai_local_plugin_ready">已安装，可直接使用</string>
-    <string name="ai_local_plugin_missing">未安装，点击前往插件页</string>
+    <string name="ai_local_plugin_ready">已安装</string>
+    <string name="ai_local_plugin_missing">未安装</string>
     <string name="ai_api_url">API 接口或域名</string>
     <string name="ai_api_url_hint">例如 api.openai.com 或完整接口地址</string>
     <string name="ai_api_key">API Key（本地保存）</string>
@@ -148,7 +148,7 @@
     <string name="ai_test_chat_open">测试大语言模型对话</string>
     <string name="ai_test_title">测试大语言模型对话</string>
     <string name="ai_test_proofread_mode">使用字幕校正提示词</string>
-    <string name="ai_test_empty">在下方输入内容并发送，检查模型能否正常回复。</string>
+    <string name="ai_test_empty">进行对话以测试模型。</string>
     <string name="ai_test_input_hint">输入测试消息</string>
     <string name="ai_test_send">发送</string>
     <string name="ai_test_sample">填入示例</string>
@@ -160,7 +160,7 @@
     <string name="ai_test_assistant_header">模型回复（%1$d ms）</string>
     <string name="ai_test_error_header">请求失败</string>
     <string name="ai_test_empty_reply">模型返回了空内容。</string>
-    <string name="ai_test_online_no_url">请先在上方填写 API 接口或域名。</string>
+    <string name="ai_test_online_no_url">请先在上方填写 API 地址或域名。</string>
     <string name="ai_test_local_not_installed">请先在插件页安装 Qwen3 0.6B 插件。</string>
     <string name="ai_test_local_runtime_missing">当前安装包未内置本地 GGUF 推理运行时。</string>
     <string name="ai_test_target_local">本地 Qwen3 0.6B 插件</string>

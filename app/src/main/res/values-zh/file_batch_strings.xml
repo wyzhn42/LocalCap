@@ -71,9 +71,9 @@
     <string name="file_remove_step1_title">删除 %1$d 个字幕文件？</string>
     <string name="file_remove_step1_more">%1$s 等另外 %2$d 个</string>
     <string name="file_remove_step2_title">删除后无法恢复</string>
-    <string name="file_remove_step2_body">仅删除选中的字幕文件，音视频文件保留。</string>
-    <string name="file_remove_step3_title">永久删除这 %1$d 个文件？</string>
-    <string name="file_remove_step3_body">点击确认后立即执行。</string>
+    <string name="file_remove_step2_body">应用只会删除选中的字幕文件，并保留原有的音视频文件。</string>
+    <string name="file_remove_step3_title">永久删除这 %1$d 个字幕文件？</string>
+    <string name="file_remove_step3_body">选中的字幕文件删除后无法恢复。应用会保留原有的音视频文件。</string>
     <string name="file_remove_continue">继续</string>
     <string name="file_remove_confirm">确认删除</string>
     <string name="file_removed_ok">已删除</string>
@@ -106,6 +106,6 @@
     <string name="file_block_no_model">请先选择语音模型。</string>
     <string name="file_block_none_checked">请至少勾选一个文件。</string>
     <string name="file_block_nothing">所选文件没有可处理的内容。</string>
-    <string name="file_translate_failed">该文件翻译失败。请检查大语言模型配置；若使用在线 API，请检查网络连接。</string>
-    <string name="file_subtitle_empty">该文件中没有可处理的字幕条目。</string>
+    <string name="file_translate_failed">无法翻译这个文件。请检查大语言模型设置；若你正在使用在线 API，也请同时检查网络连接。</string>
+    <string name="file_subtitle_empty">这个文件里没有可以处理的字幕内容。</string>
 </resources>
