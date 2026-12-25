@@ -96,4 +96,8 @@
     <string name="file_pick_srt_desc">支持 SRT、VTT、ASS、SSA、LRC、SBV，用于翻译或删除</string>
     <string name="file_pick_subtitles_unsupported">请选择 SRT、VTT、ASS、SSA、LRC 或 SBV 文件</string>
     <string name="file_subtitles_need_translation">在设置中开启字幕翻译后，即可处理已有字幕。</string>
+    <string name="file_block_no_output">请先选择保存位置。</string>
+    <string name="file_block_no_model">请先选择语音模型。</string>
+    <string name="file_block_none_checked">请至少勾选一个文件。</string>
+    <string name="file_block_nothing">所选文件没有可处理的内容。</string>
 </resources>

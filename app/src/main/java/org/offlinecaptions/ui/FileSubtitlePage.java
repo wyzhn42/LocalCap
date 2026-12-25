@@ -930,7 +930,7 @@ final class FileSubtitlePage extends LinearLayout {
     void render(List<String> files, String source, String destination, State batch, boolean canGenerate,
                 boolean liveRunning, int scanMessage, CharSequence modelValue,
                 Set<String> checked, BatchOptions opts, boolean canRemove,
-                boolean llmConfigured, CharSequence targetLanguage, boolean translateEnabled) {
+                boolean llmConfigured, CharSequence targetLanguage, int blockMessage) {
         Context context = getContext();
         selectedFiles = files;
         checkedPaths = new LinkedHashSet<>(checked == null ? Collections.emptySet() : checked);
@@ -965,8 +965,6 @@ final class FileSubtitlePage extends LinearLayout {
             }
         }
         boolean hasMediaWork = checkedVid > 0 && batchOptions.hasMediaAction();
-        boolean hasTransWork = (checkedVid > 0 && batchOptions.generateTranslated())
-                || (checkedSrt > 0 && batchOptions.translateExisting());
         boolean hasRemoveWork = checkedSrt > 0 && canRemoveSubtitles && batchOptions.removeSubtitles();
         boolean onlyRemove = hasRemoveWork && !hasMediaWork && !(checkedSrt > 0 && batchOptions.translateExisting());
 
@@ -988,6 +986,7 @@ final class FileSubtitlePage extends LinearLayout {
         boolean showFolder = !onlyRemove;
         boolean showModel = files.isEmpty() || hasMediaWork;
         folderValue.setText(showFolder ? destDisplay : context.getString(R.string.file_folder_not_needed));
+        folderValue.setTextColor(showFolder && effectiveDest.isEmpty() ? colorPrimary() : colorOnSurface());
         folderTile.setAlpha(showFolder ? 1f : 0.42f);
         flowArrow.setAlpha(showFolder ? 1f : 0.42f);
         modelTile.setVisibility(showModel ? View.VISIBLE : View.GONE);
@@ -1036,15 +1035,10 @@ final class FileSubtitlePage extends LinearLayout {
                 || (resumable && batch.message() == R.string.file_resume_ready)
                 || (active && batch.cancelling() && (batch.message() == R.string.file_pausing
                 || batch.message() == R.string.file_cancelling));
-        boolean showLlmHint = !active && !resumable && hasTransWork && !llmReady && !liveRunning;
-        boolean showNeedTranslation = !active && !resumable && !showLlmHint
-                && checkedSrt > 0 && checkedVid == 0 && !translateEnabled && !hasRemoveWork;
-        if (showLlmHint) {
+        boolean showBlock = !active && !resumable && !liveRunning && blockMessage != 0;
+        if (showBlock) {
             message.setVisibility(View.VISIBLE);
-            message.setText(R.string.file_srt_needs_llm);
-        } else if (showNeedTranslation) {
-            message.setVisibility(View.VISIBLE);
-            message.setText(R.string.file_subtitles_need_translation);
+            message.setText(blockMessage);
         } else {
             message.setVisibility(hideRedundantMessage ? View.GONE : View.VISIBLE);
             if (!hideRedundantMessage) message.setText(batch.message());
@@ -1119,23 +1113,20 @@ final class FileSubtitlePage extends LinearLayout {
 
         // 8. Sticky footer buttons
         generate.setVisibility(active ? View.GONE : View.VISIBLE);
-        generate.setEnabled(canGenerate && !showNeedTranslation);
+        generate.setEnabled(canGenerate);
         if (resumable) {
             generate.setText(R.string.file_resume);
-            generate.setBackgroundTintList(ColorStateList.valueOf(defaultButtonBg));
-            generate.setTextColor(defaultButtonText);
+            tintPrimary(generate, defaultButtonBg, defaultButtonText);
         } else if (onlyRemove) {
             generate.setText(context.getString(R.string.file_remove_batch, checkedSrt));
-            generate.setBackgroundTintList(ColorStateList.valueOf(colorError()));
-            generate.setTextColor(Color.WHITE);
+            tintPrimary(generate, colorError(), MaterialColors.getColor(context,
+                    com.google.android.material.R.attr.colorOnError, Color.WHITE));
         } else if (!files.isEmpty() && checkedCount > 0) {
             generate.setText(context.getString(R.string.file_start_batch, checkedCount));
-            generate.setBackgroundTintList(ColorStateList.valueOf(defaultButtonBg));
-            generate.setTextColor(defaultButtonText);
+            tintPrimary(generate, defaultButtonBg, defaultButtonText);
         } else {
             generate.setText(R.string.file_generate);
-            generate.setBackgroundTintList(ColorStateList.valueOf(defaultButtonBg));
-            generate.setTextColor(defaultButtonText);
+            tintPrimary(generate, defaultButtonBg, defaultButtonText);
         }
 
         cancel.setVisibility(active ? View.VISIBLE : View.GONE);
@@ -1144,6 +1135,16 @@ final class FileSubtitlePage extends LinearLayout {
         cancel.setEnabled(!batch.cancelling());
 
         discard.setVisibility(resumable ? View.VISIBLE : View.GONE);
+    }
+
+    /** Tints the primary button with state-aware colors so the disabled state reads as greyed out. */
+    private void tintPrimary(MaterialButton button, int enabledBg, int enabledText) {
+        int onSurface = colorOnSurface();
+        int[][] states = {new int[] {-android.R.attr.state_enabled}, new int[] {}};
+        button.setBackgroundTintList(new ColorStateList(states,
+                new int[] {androidx.core.graphics.ColorUtils.setAlphaComponent(onSurface, 31), enabledBg}));
+        button.setTextColor(new ColorStateList(states,
+                new int[] {androidx.core.graphics.ColorUtils.setAlphaComponent(onSurface, 97), enabledText}));
     }
 
     private void renderActiveSummary(State batch) {

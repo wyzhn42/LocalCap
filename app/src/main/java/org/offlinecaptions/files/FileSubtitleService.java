@@ -104,6 +104,18 @@ public final class FileSubtitleService extends Service {
             };
         }
 
+        /**
+         * Like {@link #forExport}, but existing subtitles are always translated into the target language when
+         * translation is on, so choosing the source language never leaves them with nothing to do.
+         */
+        public static BatchOptions forInputs(String exportLanguage, boolean translateEnabled, boolean removeSubtitles) {
+            BatchOptions plan = forExport(exportLanguage, removeSubtitles);
+            // Removing subtitle files replaces translating them, so a delete never follows a translation.
+            boolean translateSubtitles = !removeSubtitles && (plan.translateExisting() || translateEnabled);
+            return new BatchOptions(plan.generateOriginal(), plan.generateTranslated(), translateSubtitles,
+                    removeSubtitles, plan.bilingual());
+        }
+
         public BatchOptions withRemoveSubtitles(boolean remove) {
             return new BatchOptions(generateOriginal, generateTranslated, translateExisting, remove, bilingual);
         }

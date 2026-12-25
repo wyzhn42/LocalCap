@@ -96,4 +96,8 @@
     <string name="file_pick_srt_desc">SRT, VTT, ASS, SSA, LRC or SBV, for translation or removal</string>
     <string name="file_pick_subtitles_unsupported">Choose SRT, VTT, ASS, SSA, LRC or SBV files</string>
     <string name="file_subtitles_need_translation">Turn on subtitle translation in Settings to process existing subtitles.</string>
+    <string name="file_block_no_output">Choose a save folder to continue.</string>
+    <string name="file_block_no_model">Choose a speech model to continue.</string>
+    <string name="file_block_none_checked">Select at least one file.</string>
+    <string name="file_block_nothing">The selected files have nothing to process.</string>
 </resources>

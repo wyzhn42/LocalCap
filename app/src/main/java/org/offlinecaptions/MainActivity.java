@@ -281,9 +281,11 @@ public final class MainActivity extends AppCompatActivity {
         String exportLanguage = org.offlinecaptions.ai.SubtitleCorrectorFactory.resolveExportLanguage(preferences);
         screen.renderFiles(shownFiles, shownSource, shownDestination, fileState, canGenerateFiles(selected), running,
                 scanMessage, shownModel, modelFeedback, checkedPaths,
-                FileSubtitleService.BatchOptions.forExport(exportLanguage, batchOptions.removeSubtitles()),
+                FileSubtitleService.BatchOptions.forInputs(exportLanguage,
+                        org.offlinecaptions.ai.SubtitleCorrectorFactory.isFileTranslateEnabled(preferences),
+                        batchOptions.removeSubtitles()),
                 inputFolder != null && inputFolderWritable, llmReady, targetLangLabel,
-                org.offlinecaptions.ai.SubtitleCorrectorFactory.isFileTranslateEnabled(preferences));
+                Math.max(0, startBlock(selected)));
         renderRecognitionStatus();
     }
 
@@ -359,8 +361,9 @@ public final class MainActivity extends AppCompatActivity {
         boolean hasMedia = active.stream().anyMatch(i -> !FileSubtitleService.isSubtitleFile(i.name()));
         boolean hasSubtitles = active.stream().anyMatch(i -> FileSubtitleService.isSubtitleFile(i.name()));
         boolean canRemove = inputFolder != null && inputFolderWritable;
-        FileSubtitleService.BatchOptions plan = FileSubtitleService.BatchOptions.forExport(
+        FileSubtitleService.BatchOptions plan = FileSubtitleService.BatchOptions.forInputs(
                 org.offlinecaptions.ai.SubtitleCorrectorFactory.resolveExportLanguage(preferences),
+                org.offlinecaptions.ai.SubtitleCorrectorFactory.isFileTranslateEnabled(preferences),
                 batchOptions.removeSubtitles());
         return new FileSubtitleService.BatchOptions(
                 hasMedia && plan.generateOriginal(),
@@ -370,31 +373,33 @@ public final class MainActivity extends AppCompatActivity {
                 plan.bilingual());
     }
 
-    private boolean canGenerateFiles(ModelPack model) {
+    private static final int BLOCK_SILENT = -1;
+
+    /** Why the start button is disabled: 0 when it can start, -1 when nothing needs explaining, else a hint string. */
+    private int startBlock(ModelPack model) {
         if (models.state().busy() || CaptionService.isRunning() || FileSubtitleService.state().active()) {
-            return false;
+            return BLOCK_SILENT;
         }
-        if (FileSubtitleService.state().resumable()) {
-            return true;
-        }
-        if (inputScan != null) return false;
+        if (FileSubtitleService.state().resumable()) return 0;
+        if (inputScan != null || selectedFiles.isEmpty()) return BLOCK_SILENT;
         List<Input> active = checkedInputs();
-        if (active.isEmpty()) return false;
+        if (active.isEmpty()) return R.string.file_block_none_checked;
         FileSubtitleService.BatchOptions opts = effectiveBatchOptions(active);
         if (!opts.hasMediaAction() && !opts.translateExisting() && !opts.removeSubtitles()) {
-            return false;
+            return org.offlinecaptions.ai.SubtitleCorrectorFactory.isFileTranslateEnabled(preferences)
+                    ? R.string.file_block_nothing : R.string.file_subtitles_need_translation;
         }
-        if (opts.needsOutputFolder() && outputFolder == null) {
-            return false;
-        }
-        if (opts.hasMediaAction() && model == null) {
-            return false;
-        }
+        if (opts.needsOutputFolder() && outputFolder == null) return R.string.file_block_no_output;
+        if (opts.hasMediaAction() && model == null) return R.string.file_block_no_model;
         if (opts.needsTranslation() && !org.offlinecaptions.ai.SubtitleCorrectorFactory.isFileLlmConfigured(
                 models.library(), preferences)) {
-            return false;
+            return R.string.file_srt_needs_llm;
         }
-        return true;
+        return 0;
+    }
+
+    private boolean canGenerateFiles(ModelPack model) {
+        return startBlock(model) == 0;
     }
 
     private ModelPack selectedModel() {

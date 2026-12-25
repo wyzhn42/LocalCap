@@ -775,11 +775,11 @@ public final class MainScreen {
                             ModelPack selected, CharSequence modelStatusText,
                             java.util.Set<String> checkedPaths, FileSubtitleService.BatchOptions batchOptions,
                             boolean canRemoveSubtitles, boolean llmReady, CharSequence targetLangLabel,
-                            boolean translateEnabled) {
+                            int blockMessage) {
         settingsContent.setExportAppliesNextVisible(batch.active() || batch.resumable());
         fileSubtitles.render(inputs, source, destination, batch, canGenerate, liveRunning, scanMessage,
                 modelValue(selected, modelStatusText), checkedPaths, batchOptions,
-                canRemoveSubtitles, llmReady, targetLangLabel, translateEnabled);
+                canRemoveSubtitles, llmReady, targetLangLabel, blockMessage);
         if (batch.active()) {
             renderFileExportProgress(batch.percent());
         }
