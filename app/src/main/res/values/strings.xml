@@ -67,7 +67,7 @@
     <string name="file_pick">Choose audio or video files</string>
     <string name="file_pick_folder">Choose a folder</string>
     <string name="file_folder_selected">Selected folder</string>
-    <string name="file_generate">Start recognition</string>
+    <string name="file_generate">Start processing</string>
     <string name="file_cancel">Cancel export</string>
     <string name="file_cancelling">Cancelling…</string>
     <string name="file_cancelled">Cancelled</string>

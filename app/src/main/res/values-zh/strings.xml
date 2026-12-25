@@ -67,7 +67,7 @@
     <string name="file_pick">选择音视频文件</string>
     <string name="file_pick_folder">选择文件夹</string>
     <string name="file_folder_selected">已选文件夹</string>
-    <string name="file_generate">开始识别</string>
+    <string name="file_generate">开始处理</string>
     <string name="file_cancel">取消生成</string>
     <string name="file_cancelling">正在取消…</string>
     <string name="file_cancelled">已取消</string>
