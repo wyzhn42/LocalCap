@@ -86,6 +86,9 @@ public final class MainScreen {
     private final LinearLayout inferenceSettings;
     private final LlmTestSheet llmTestSheet;
     private final LinearLayout captionsContainer;
+    private final MaterialCardView updateCard;
+    private final TextView updateCardTitle;
+    private final ImageView updateDismiss;
     private final TextView status;
     private final FrameLayout statusIconWrap;
     private final ImageView statusIcon;
@@ -168,6 +171,55 @@ public final class MainScreen {
         captionsContainer = column(context, 24);
         captionsPage = page(pages, captionsContainer);
         add(captionsContainer, heading(context, R.string.tab_captions), 0);
+
+        // Optional stable update notice card (shown only when a newer official release exists)
+        updateCard = new MaterialCardView(context);
+        updateCard.setCardBackgroundColor(color(context, com.google.android.material.R.attr.colorPrimaryContainer));
+        updateCard.setStrokeWidth(0);
+        updateCard.setCardElevation(0);
+        updateCard.setRadius(dp(context, 18));
+        updateCard.setClickable(true);
+        updateCard.setFocusable(true);
+        updateCard.setVisibility(View.GONE);
+        LinearLayout updateRow = new LinearLayout(context);
+        updateRow.setOrientation(LinearLayout.HORIZONTAL);
+        updateRow.setGravity(Gravity.CENTER_VERTICAL);
+        updateRow.setPadding(dp(context, 16), dp(context, 12), dp(context, 8), dp(context, 12));
+
+        ImageView updateIcon = new ImageView(context);
+        updateIcon.setImageResource(R.drawable.ic_action_download);
+        updateIcon.setColorFilter(color(context, com.google.android.material.R.attr.colorOnPrimaryContainer));
+        updateIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams uIconLp = new LinearLayout.LayoutParams(dp(context, 22), dp(context, 22));
+        uIconLp.setMarginEnd(dp(context, 12));
+        updateRow.addView(updateIcon, uIconLp);
+
+        LinearLayout updateTexts = new LinearLayout(context);
+        updateTexts.setOrientation(LinearLayout.VERTICAL);
+        updateCardTitle = text(context, 0, 14, com.google.android.material.R.attr.colorOnPrimaryContainer);
+        updateCardTitle.setTypeface(null, Typeface.BOLD);
+        updateTexts.addView(updateCardTitle, matchWrap());
+        TextView updateSub = text(context, R.string.update_card_subtitle, 12,
+                com.google.android.material.R.attr.colorOnPrimaryContainer);
+        updateSub.setAlpha(0.85f);
+        LinearLayout.LayoutParams uSubLp = matchWrap();
+        uSubLp.topMargin = dp(context, 2);
+        updateTexts.addView(updateSub, uSubLp);
+        updateRow.addView(updateTexts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        updateDismiss = new ImageView(context);
+        updateDismiss.setImageResource(R.drawable.ic_close);
+        updateDismiss.setColorFilter(color(context, com.google.android.material.R.attr.colorOnPrimaryContainer));
+        int closePad = dp(context, 10);
+        updateDismiss.setPadding(closePad, closePad, closePad, closePad);
+        updateDismiss.setClickable(true);
+        updateDismiss.setFocusable(true);
+        updateDismiss.setContentDescription(context.getString(R.string.update_dismiss));
+        Views.applyPillRipple(updateDismiss, 20);
+        updateRow.addView(updateDismiss, new LinearLayout.LayoutParams(dp(context, 40), dp(context, 40)));
+
+        updateCard.addView(updateRow, matchWrap());
+        add(captionsContainer, updateCard, 12);
 
         // Card 1: Status + animated waveform / circular export progress + primary action button
         MaterialCardView statusCard = groupedCard(context);
@@ -604,6 +656,23 @@ public final class MainScreen {
                 llmTestSheet.releaseSession();
             }
             previous.dismiss();
+        }
+    }
+
+    public void showUpdateCard(String latestTag, Runnable onOpen, Runnable onDismiss) {
+        updateCardTitle.setText(context.getString(R.string.update_available_title, latestTag));
+        updateCard.setOnClickListener(v -> onOpen.run());
+        updateDismiss.setOnClickListener(v -> onDismiss.run());
+        if (updateCard.getVisibility() != View.VISIBLE) {
+            UiMotion.beginReflow(captionsContainer, updateCard);
+            updateCard.setVisibility(View.VISIBLE);
+        }
+    }
+
+    public void hideUpdateCard() {
+        if (updateCard.getVisibility() != View.GONE) {
+            UiMotion.beginReflow(captionsContainer, updateCard);
+            updateCard.setVisibility(View.GONE);
         }
     }
 

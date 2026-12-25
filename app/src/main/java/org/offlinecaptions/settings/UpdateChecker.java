@@ -32,36 +32,60 @@ public final class UpdateChecker {
             Pattern.compile("\"html_url\"\\s*:\\s*\"(https://github\\.com/[^\"]+/releases/tag/[^\"]+)\"");
     private static final Pattern BODY_PATTERN =
             Pattern.compile("\"body\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+    private static final Pattern PRERELEASE_PATTERN =
+            Pattern.compile("\"prerelease\"\\s*:\\s*(true|false)");
 
-    public record ReleaseInfo(String tagName, String htmlUrl, String body) {}
+    public record ReleaseInfo(String tagName, String htmlUrl, String body, boolean prerelease) {
+        public ReleaseInfo(String tagName, String htmlUrl, String body) {
+            this(tagName, htmlUrl, body, isPrereleaseTag(tagName));
+        }
+    }
 
     public record CheckResult(boolean ok, boolean updateAvailable, String latestTag,
-                              String htmlUrl, String notes, String error) {}
+                              String htmlUrl, String notes, boolean prerelease, String error) {
+        public CheckResult(boolean ok, boolean updateAvailable, String latestTag,
+                           String htmlUrl, String notes, String error) {
+            this(ok, updateAvailable, latestTag, htmlUrl, notes, false, error);
+        }
+    }
 
     private UpdateChecker() {}
 
     public static void checkAsync(String currentVersion, Consumer<CheckResult> callback) {
-        EXECUTOR.execute(() -> callback.accept(checkBlocking(currentVersion)));
+        EXECUTOR.execute(() -> callback.accept(checkBlocking(currentVersion, false)));
+    }
+
+    /** Checks only non-prerelease GitHub releases (used silently on every app launch). */
+    public static void checkStableAsync(String currentVersion, Consumer<CheckResult> callback) {
+        EXECUTOR.execute(() -> callback.accept(checkBlocking(currentVersion, true)));
     }
 
     public static CheckResult checkBlocking(String currentVersion) {
+        return checkBlocking(currentVersion, false);
+    }
+
+    public static CheckResult checkBlocking(String currentVersion, boolean stableOnly) {
         try {
             FetchResult res = fetchUrl(LATEST_RELEASE_API);
-            if (res.code() == HttpURLConnection.HTTP_NOT_FOUND) {
+            if (!stableOnly && res.code() == HttpURLConnection.HTTP_NOT_FOUND) {
                 res = fetchUrl(ALL_RELEASES_API);
             }
             if (res.code() < 200 || res.code() >= 300) {
-                return new CheckResult(false, false, "", "", "", "HTTP " + res.code());
+                return new CheckResult(false, false, "", "", "", false, "HTTP " + res.code());
             }
             ReleaseInfo info = parseLatestReleaseJson(res.body());
             if (info == null || info.tagName().isEmpty()) {
-                return new CheckResult(false, false, "", "", "", "Empty release metadata");
+                return new CheckResult(false, false, "", "", "", false, "Empty release metadata");
+            }
+            boolean isPre = info.prerelease() || isPrereleaseTag(info.tagName());
+            if (stableOnly && isPre) {
+                return new CheckResult(true, false, info.tagName(), info.htmlUrl(), info.body(), true, "");
             }
             boolean newer = isNewerVersion(currentVersion, info.tagName());
-            return new CheckResult(true, newer, info.tagName(), info.htmlUrl(), info.body(), "");
+            return new CheckResult(true, newer, info.tagName(), info.htmlUrl(), info.body(), isPre, "");
         } catch (IOException | RuntimeException e) {
             String msg = e.getMessage();
-            return new CheckResult(false, false, "", "", "",
+            return new CheckResult(false, false, "", "", "", false,
                     msg == null || msg.isBlank() ? e.getClass().getSimpleName() : msg);
         }
     }
@@ -102,7 +126,13 @@ public final class UpdateChecker {
         if (bodyMatcher.find()) {
             body = unescapeJsonString(bodyMatcher.group(1)).trim();
         }
-        return new ReleaseInfo(tag, url, body);
+        Matcher preMatcher = PRERELEASE_PATTERN.matcher(json);
+        boolean pre = preMatcher.find() ? Boolean.parseBoolean(preMatcher.group(1)) : isPrereleaseTag(tag);
+        return new ReleaseInfo(tag, url, body, pre);
+    }
+
+    public static boolean isPrereleaseTag(String version) {
+        return parseVersion(version).stage < 3;
     }
 
     public static boolean isNewerVersion(String currentVersion, String remoteVersion) {
@@ -166,6 +196,20 @@ public final class UpdateChecker {
                     case 't' -> sb.append('\t');
                     case '"' -> sb.append('"');
                     case '\\' -> sb.append('\\');
+                    case '/' -> sb.append('/');
+                    case 'u' -> {
+                        if (i + 4 < raw.length()) {
+                            String hex = raw.substring(i + 1, i + 5);
+                            try {
+                                sb.append((char) Integer.parseInt(hex, 16));
+                                i += 4;
+                            } catch (NumberFormatException ignored) {
+                                sb.append("\\u");
+                            }
+                        } else {
+                            sb.append("\\u");
+                        }
+                    }
                     default -> sb.append(next);
                 }
             } else {

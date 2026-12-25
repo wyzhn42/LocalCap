@@ -353,16 +353,16 @@ final class FileSubtitlePage extends LinearLayout {
         pathSummaryCard = containerCard(20);
         LinearLayout pathBody = new LinearLayout(context);
         pathBody.setOrientation(VERTICAL);
-        pathBody.setPadding(dp(context, 16), dp(context, 6), dp(context, 16), dp(context, 6));
+        pathBody.setPadding(dp(context, 10), dp(context, 6), dp(context, 10), dp(context, 6));
 
         pathInputValue = label(13, colorOnSurface());
         pathBody.addView(expandableKvRow(R.string.file_input_short, pathInputValue, true), matchWrap());
-        pathBody.addView(divider(0));
+        pathBody.addView(pathDivider());
 
         pathOutputValue = label(13, colorOnSurface());
         pathBody.addView(expandableKvRow(R.string.file_output_short, pathOutputValue, false), matchWrap());
 
-        pathModelDivider = divider(0);
+        pathModelDivider = pathDivider();
         pathBody.addView(pathModelDivider);
         pathModelValue = label(13, colorOnSurface());
         pathModelRow = kvRow(R.string.file_model_short, pathModelValue);
@@ -382,7 +382,7 @@ final class FileSubtitlePage extends LinearLayout {
         add(message.card(), 12);
 
         liveNotice = createNoticeCard();
-        updateNotice(liveNotice, R.string.file_stop_live, false, false);
+        updateNotice(liveNotice, R.string.file_stop_live);
         add(liveNotice.card(), 12);
 
         stopLive = secondaryButton(R.string.stop, actions.stopLive());
@@ -1156,15 +1156,13 @@ final class FileSubtitlePage extends LinearLayout {
         // 4. Inline status & scan notice cards
         scanStatus.card().setVisibility(showScan ? View.VISIBLE : View.GONE);
         if (showScan) {
-            boolean scanning = scanMessage == R.string.file_scanning;
-            updateNotice(scanStatus, scanMessage, isErrorNotice(scanMessage), scanning);
+            updateNotice(scanStatus, scanMessage);
             if (scanSwapped) UiMotion.animateContentSwap(scanStatus.card().getChildAt(0));
         }
 
         if (displayMessage != 0) {
             message.card().setVisibility(View.VISIBLE);
-            boolean isErr = !showBlock && !hideRedundantMessage && isErrorNotice(displayMessage);
-            updateNotice(message, displayMessage, isErr, false);
+            updateNotice(message, displayMessage);
             if (msgSwapped) UiMotion.animateContentSwap(message.card().getChildAt(0));
         } else {
             message.card().setVisibility(View.GONE);
@@ -1745,29 +1743,82 @@ final class FileSubtitlePage extends LinearLayout {
         return new NoticeCard(card, icon, spinner, text);
     }
 
-    private void updateNotice(NoticeCard notice, int messageRes, boolean isError, boolean showSpinner) {
+    private enum NoticeTone { NORMAL, ACCENT, ERROR }
+
+    private record NoticeStyle(int iconRes, boolean spinner, NoticeTone tone) {}
+
+    private void updateNotice(NoticeCard notice, int messageRes) {
         Context context = getContext();
-        int bgAttr = isError
-                ? com.google.android.material.R.attr.colorErrorContainer
-                : com.google.android.material.R.attr.colorSurfaceContainerHigh;
-        int fgAttr = isError
-                ? com.google.android.material.R.attr.colorOnErrorContainer
-                : com.google.android.material.R.attr.colorOnSurface;
-        int iconColor = isError
-                ? colorError()
-                : MaterialColors.getColor(context, com.google.android.material.R.attr.colorOnSurfaceVariant, colorOnSurface());
+        NoticeStyle style = noticeStyle(messageRes);
+        int bgAttr = switch (style.tone()) {
+            case ERROR -> com.google.android.material.R.attr.colorErrorContainer;
+            case ACCENT -> com.google.android.material.R.attr.colorSecondaryContainer;
+            case NORMAL -> com.google.android.material.R.attr.colorSurfaceContainerHigh;
+        };
+        int fgAttr = switch (style.tone()) {
+            case ERROR -> com.google.android.material.R.attr.colorOnErrorContainer;
+            case ACCENT -> com.google.android.material.R.attr.colorOnSecondaryContainer;
+            case NORMAL -> com.google.android.material.R.attr.colorOnSurface;
+        };
+        int iconColor = switch (style.tone()) {
+            case ERROR -> colorError();
+            case ACCENT -> colorPrimary();
+            case NORMAL -> MaterialColors.getColor(context,
+                    com.google.android.material.R.attr.colorOnSurfaceVariant, colorOnSurface());
+        };
         notice.card().setCardBackgroundColor(MaterialColors.getColor(context, bgAttr, Color.TRANSPARENT));
         notice.text().setTextColor(MaterialColors.getColor(context, fgAttr, colorOnSurface()));
         notice.text().setText(messageRes);
-        if (showSpinner) {
+        if (style.spinner()) {
             notice.icon().setVisibility(View.GONE);
             notice.spinner().setVisibility(View.VISIBLE);
         } else {
             notice.spinner().setVisibility(View.GONE);
             notice.icon().setVisibility(View.VISIBLE);
-            notice.icon().setImageResource(isError ? R.drawable.ic_state_error : R.drawable.ic_state_warning);
+            notice.icon().setImageResource(style.iconRes());
             notice.icon().setColorFilter(iconColor);
         }
+    }
+
+    private static NoticeStyle noticeStyle(int messageRes) {
+        if (messageRes == R.string.file_scanning
+                || messageRes == R.string.file_pausing
+                || messageRes == R.string.file_cancelling
+                || messageRes == R.string.file_block_model_importing) {
+            return new NoticeStyle(0, true, NoticeTone.NORMAL);
+        }
+        if (isErrorNotice(messageRes)) {
+            return new NoticeStyle(R.drawable.ic_state_error, false, NoticeTone.ERROR);
+        }
+        if (messageRes == R.string.file_resume_ready) {
+            return new NoticeStyle(R.drawable.ic_state_check, false, NoticeTone.ACCENT);
+        }
+        if (messageRes == R.string.file_cancelled) {
+            return new NoticeStyle(R.drawable.ic_state_stop, false, NoticeTone.NORMAL);
+        }
+        if (messageRes == R.string.file_block_no_output) {
+            return new NoticeStyle(R.drawable.ic_action_folder, false, NoticeTone.ACCENT);
+        }
+        if (messageRes == R.string.file_block_no_model) {
+            return new NoticeStyle(R.drawable.ic_tab_plugins, false, NoticeTone.ACCENT);
+        }
+        if (messageRes == R.string.file_srt_needs_llm
+                || messageRes == R.string.file_subtitles_need_translation) {
+            return new NoticeStyle(R.drawable.ic_action_translate, false, NoticeTone.ACCENT);
+        }
+        if (messageRes == R.string.file_subtitles_need_action) {
+            return new NoticeStyle(R.drawable.ic_file_srt, false, NoticeTone.ACCENT);
+        }
+        if (messageRes == R.string.file_stop_live) {
+            return new NoticeStyle(R.drawable.ic_tab_captions, false, NoticeTone.ACCENT);
+        }
+        if (messageRes == R.string.file_block_none_checked) {
+            return new NoticeStyle(R.drawable.ic_tab_files, false, NoticeTone.ACCENT);
+        }
+        if (messageRes == R.string.file_block_nothing) {
+            return new NoticeStyle(R.drawable.ic_about, false, NoticeTone.NORMAL);
+        }
+        return new NoticeStyle(R.drawable.ic_state_warning, false, NoticeTone.NORMAL);
     }
 
     private static boolean isErrorNotice(int messageRes) {
@@ -1775,6 +1826,7 @@ final class FileSubtitlePage extends LinearLayout {
                 || messageRes == R.string.file_start_failed
                 || messageRes == R.string.file_folder_failed
                 || messageRes == R.string.file_export_failed
+                || messageRes == R.string.file_remove_failed
                 || messageRes == R.string.model_failed
                 || messageRes == R.string.model_no_space;
     }
@@ -1873,20 +1925,41 @@ final class FileSubtitlePage extends LinearLayout {
         return row;
     }
 
+    private static final int PATH_KEY_WIDTH_DP = 52;
+    private static final int PATH_KEY_GAP_DP = 8;
+    private static final int PATH_ROW_H_PAD_DP = 6;
+    private static final int PATH_ROW_V_PAD_DP = 8;
+    private static final int PATH_CHEVRON_DP = 18;
+    private static final int PATH_CHEVRON_GAP_DP = 6;
+
     private LinearLayout kvRow(int keyRes, TextView valueView) {
         Context context = getContext();
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(context, 10), 0, dp(context, 10));
+        row.setMinimumHeight(dp(context, 48));
+        row.setPaddingRelative(dp(context, PATH_ROW_H_PAD_DP), dp(context, PATH_ROW_V_PAD_DP),
+                dp(context, PATH_ROW_H_PAD_DP), dp(context, PATH_ROW_V_PAD_DP));
         TextView key = label(13, colorOnSurfaceVariant());
         key.setText(keyRes);
-        LayoutParams keyParams = new LayoutParams(dp(context, 48), ViewGroup.LayoutParams.WRAP_CONTENT);
+        key.setMaxLines(1);
+        LayoutParams keyParams = new LayoutParams(dp(context, PATH_KEY_WIDTH_DP), ViewGroup.LayoutParams.WRAP_CONTENT);
+        keyParams.setMarginEnd(dp(context, PATH_KEY_GAP_DP));
         row.addView(key, keyParams);
         valueView.setSingleLine(true);
         valueView.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-        row.addView(valueView, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        LayoutParams valParams = new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        valParams.setMarginEnd(dp(context, PATH_CHEVRON_DP + PATH_CHEVRON_GAP_DP));
+        row.addView(valueView, valParams);
         return row;
+    }
+
+    private MaterialDivider pathDivider() {
+        MaterialDivider d = new MaterialDivider(getContext());
+        d.setDividerThickness(dp(getContext(), 1));
+        d.setDividerInsetStart(dp(getContext(), PATH_ROW_H_PAD_DP));
+        d.setDividerInsetEnd(dp(getContext(), PATH_ROW_H_PAD_DP));
+        return d;
     }
 
     private MaterialCardView buildFileQuestions() {
@@ -1974,14 +2047,18 @@ final class FileSubtitlePage extends LinearLayout {
         row.setOrientation(HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(context, 48));
-        row.setPadding(dp(context, 6), dp(context, 8), dp(context, 6), dp(context, 8));
+        row.setPaddingRelative(dp(context, PATH_ROW_H_PAD_DP), dp(context, PATH_ROW_V_PAD_DP),
+                dp(context, PATH_ROW_H_PAD_DP), dp(context, PATH_ROW_V_PAD_DP));
         row.setClickable(true);
         row.setFocusable(true);
         Views.applyPillRipple(row, 10);
 
         TextView key = label(13, colorOnSurfaceVariant());
         key.setText(keyRes);
-        row.addView(key, new LayoutParams(dp(context, 48), ViewGroup.LayoutParams.WRAP_CONTENT));
+        key.setMaxLines(1);
+        LayoutParams keyParams = new LayoutParams(dp(context, PATH_KEY_WIDTH_DP), ViewGroup.LayoutParams.WRAP_CONTENT);
+        keyParams.setMarginEnd(dp(context, PATH_KEY_GAP_DP));
+        row.addView(key, keyParams);
 
         valueView.setSingleLine(true);
         valueView.setEllipsize(TextUtils.TruncateAt.MIDDLE);
@@ -1992,8 +2069,8 @@ final class FileSubtitlePage extends LinearLayout {
         chevron.setColorFilter(colorOnSurfaceVariant());
         chevron.setRotation(90f);
         chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LayoutParams chevLp = new LayoutParams(dp(context, 18), dp(context, 18));
-        chevLp.leftMargin = dp(context, 6);
+        LayoutParams chevLp = new LayoutParams(dp(context, PATH_CHEVRON_DP), dp(context, PATH_CHEVRON_DP));
+        chevLp.setMarginStart(dp(context, PATH_CHEVRON_GAP_DP));
         row.addView(chevron, chevLp);
 
         row.setOnClickListener(view -> {

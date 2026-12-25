@@ -142,11 +142,13 @@
     <string name="ai_local_hint">Uses the installed Qwen3 0.6B plugin for file subtitles and translation.</string>
     <string name="update_checking">Checking GitHub for updates…</string>
     <string name="update_available_title">Update available: %1$s</string>
-    <string name="update_available_body">Current: %1$s\nLatest: %2$s\n\n%3$s</string>
     <string name="update_download">Download</string>
     <string name="update_latest">You are up to date (%1$s)</string>
     <string name="update_check_failed">Update check failed: %1$s</string>
     <string name="update_open_releases">Open releases</string>
+    <string name="update_card_subtitle">Tap to view release notes</string>
+    <string name="update_dismiss">Dismiss update notice</string>
+    <string name="update_dialog_versions">Current: %1$s\nLatest: %2$s</string>
     <string name="preview_text" translatable="false">Let’s pick up where we left off.\nWe can keep watching with captions.</string>
     <string name="edition_lite" translatable="false">Lite</string>
     <string name="edition_standard" translatable="false">Standard</string>

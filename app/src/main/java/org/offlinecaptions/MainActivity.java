@@ -163,8 +163,14 @@ public final class MainActivity extends AppCompatActivity {
         setContentView(screen.view());
         if (savedInstanceState != null) {
             screen.restoreTab(savedInstanceState.getInt("selected_tab", R.id.nav_captions));
-        }
-        if (savedInstanceState == null) {
+            String updateTag = savedInstanceState.getString("update_tag");
+            if (updateTag != null && !updateTag.isEmpty()) {
+                presentHomeUpdateCard(new org.offlinecaptions.settings.UpdateChecker.CheckResult(
+                        true, true, updateTag,
+                        savedInstanceState.getString("update_url", ""),
+                        savedInstanceState.getString("update_notes", ""), false, ""));
+            }
+        } else {
             openFilesFromNotification(getIntent());
             maybeAutoCheckForUpdates();
         }
@@ -211,6 +217,11 @@ public final class MainActivity extends AppCompatActivity {
         state.putString("input_name", inputName);
         state.putStringArrayList("checked_paths", new ArrayList<>(checkedPaths));
         state.putBoolean("opt_remove_srt", batchOptions.removeSubtitles());
+        if (pendingUpdate != null && pendingUpdate.updateAvailable()) {
+            state.putString("update_tag", pendingUpdate.latestTag());
+            state.putString("update_url", pendingUpdate.htmlUrl());
+            state.putString("update_notes", pendingUpdate.notes());
+        }
         if (inputFolder == null) {
             ArrayList<Uri> fileUris = new ArrayList<>();
             ArrayList<String> fileNames = new ArrayList<>();
@@ -922,12 +933,72 @@ public final class MainActivity extends AppCompatActivity {
         }
     }
 
+    private org.offlinecaptions.settings.UpdateChecker.CheckResult pendingUpdate;
+
     private void maybeAutoCheckForUpdates() {
-        long now = System.currentTimeMillis();
-        long last = preferences.getLong(CaptionSettings.LAST_UPDATE_CHECK_MS, 0L);
-        if (now - last < 24L * 60L * 60L * 1000L) return;
-        preferences.edit().putLong(CaptionSettings.LAST_UPDATE_CHECK_MS, now).apply();
-        checkForUpdates(false);
+        org.offlinecaptions.settings.UpdateChecker.checkStableAsync(BuildConfig.VERSION_NAME, result ->
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    if (result.ok() && result.updateAvailable()) {
+                        presentHomeUpdateCard(result);
+                    }
+                }));
+    }
+
+    private void presentHomeUpdateCard(org.offlinecaptions.settings.UpdateChecker.CheckResult result) {
+        pendingUpdate = result;
+        screen.showUpdateCard(result.latestTag(),
+                () -> showUpdateDialog(result),
+                () -> {
+                    pendingUpdate = null;
+                    screen.hideUpdateCard();
+                });
+    }
+
+    private void showUpdateDialog(org.offlinecaptions.settings.UpdateChecker.CheckResult result) {
+        String targetUrl = result.htmlUrl().isEmpty() ? RELEASE_PAGE : result.htmlUrl();
+        int padH = Math.round(24 * getResources().getDisplayMetrics().density);
+        int padTop = Math.round(12 * getResources().getDisplayMetrics().density);
+        int padBottom = Math.round(8 * getResources().getDisplayMetrics().density);
+
+        androidx.core.widget.NestedScrollView scroll = new androidx.core.widget.NestedScrollView(this);
+        android.widget.LinearLayout body = new android.widget.LinearLayout(this);
+        body.setOrientation(android.widget.LinearLayout.VERTICAL);
+        body.setPadding(padH, padTop, padH, padBottom);
+
+        android.widget.TextView versions = new android.widget.TextView(this);
+        versions.setText(getString(R.string.update_dialog_versions,
+                "v" + BuildConfig.VERSION_NAME, result.latestTag()));
+        versions.setTextSize(13.5f);
+        versions.setTextColor(com.google.android.material.color.MaterialColors.getColor(
+                this, com.google.android.material.R.attr.colorOnSurfaceVariant, 0xFF43493E));
+        body.addView(versions);
+
+        if (result.notes() != null && !result.notes().isBlank()) {
+            android.widget.TextView notesView = new android.widget.TextView(this);
+            notesView.setText(org.offlinecaptions.settings.ReleaseMarkdown.render(this, result.notes()));
+            notesView.setTextSize(14f);
+            notesView.setLineSpacing(Math.round(3 * getResources().getDisplayMetrics().density), 1f);
+            notesView.setTextColor(com.google.android.material.color.MaterialColors.getColor(
+                    this, com.google.android.material.R.attr.colorOnSurface, 0xFF191D16));
+            notesView.setLinkTextColor(com.google.android.material.color.MaterialColors.getColor(
+                    this, androidx.appcompat.R.attr.colorPrimary, 0xFF3D6938));
+            notesView.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+            notesView.setTextIsSelectable(true);
+            android.widget.LinearLayout.LayoutParams notesLp = new android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+            notesLp.topMargin = Math.round(12 * getResources().getDisplayMetrics().density);
+            body.addView(notesView, notesLp);
+        }
+
+        scroll.addView(body);
+        new MaterialAlertDialogBuilder(this)
+                .setTitle(getString(R.string.update_available_title, result.latestTag()))
+                .setView(scroll)
+                .setPositiveButton(R.string.update_download, (d, w) -> openReleasePage(targetUrl))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     private void checkForUpdates(boolean userInitiated) {
@@ -938,16 +1009,10 @@ public final class MainActivity extends AppCompatActivity {
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     if (result.ok() && result.updateAvailable()) {
-                        String targetUrl = result.htmlUrl().isEmpty() ? RELEASE_PAGE : result.htmlUrl();
-                        new MaterialAlertDialogBuilder(this)
-                                .setTitle(getString(R.string.update_available_title, result.latestTag()))
-                                .setMessage(getString(R.string.update_available_body,
-                                        "v" + BuildConfig.VERSION_NAME,
-                                        result.latestTag(),
-                                        result.notes()))
-                                .setPositiveButton(R.string.update_download, (d, w) -> openReleasePage(targetUrl))
-                                .setNegativeButton(android.R.string.cancel, null)
-                                .show();
+                        if (!result.prerelease() && !org.offlinecaptions.settings.UpdateChecker.isPrereleaseTag(result.latestTag())) {
+                            presentHomeUpdateCard(result);
+                        }
+                        showUpdateDialog(result);
                     } else if (userInitiated) {
                         if (result.ok()) {
                             new MaterialAlertDialogBuilder(this)
