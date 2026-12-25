@@ -58,7 +58,7 @@
     <string name="version_info">%1$s %2$s</string>
     <string name="tab_files">文件字幕</string>
     <string name="file_input_folder">从文件夹批量导入</string>
-    <string name="file_scanning">正在查找视频…</string>
+    <string name="file_scanning">正在查找文件…</string>
     <string name="file_input_empty">这个文件夹和它的子文件夹中都没有视频。</string>
     <string name="file_scan_failed">无法读取这个文件夹。请重新选择。</string>
     <string name="file_show_all">查看全部文件</string>
@@ -72,7 +72,7 @@
     <string name="file_cancelling">正在取消…</string>
     <string name="file_cancelled">已取消</string>
     <string name="file_queued">等待处理</string>
-    <string name="file_running">正在生成文件字幕</string>
+    <string name="file_running">正在处理文件字幕</string>
     <string name="file_saved">已保存为 %1$s</string>
     <string name="file_default_name">媒体文件 %1$d</string>
     <string name="file_failed">未生成字幕</string>
@@ -80,7 +80,7 @@
     <string name="file_export_failed">无法为这个文件生成字幕。请检查文件能否播放，并确认保存文件夹可用。</string>
     <string name="file_folder_failed">无法打开保存文件夹。请重新选择。</string>
     <string name="file_start_failed">无法开始生成字幕。请重试。</string>
-    <string name="file_view">查看生成进度</string>
+    <string name="file_view">查看处理进度</string>
     <string name="file_view_live">打开实时字幕</string>
     <string name="file_stop_live">请先停止实时字幕，再开始处理。应用会保留你已选择的文件。</string>
     <string name="file_model_busy">请先结束文件字幕任务，再切换模型。</string>
@@ -176,7 +176,7 @@
     <string name="translate_live_switch">（实验性）启用实时翻译</string>
     <string name="translate_file_switch">启用字幕翻译</string>
     <string name="file_pick_srt">选择已有字幕</string>
-    <string name="file_srt_needs_llm">请先在设置中配置大语言模型。</string>
+    <string name="file_srt_needs_llm">请先在「设置 → 大语言模型」中配置大语言模型。</string>
     <string name="file_translate_action">翻译字幕</string>
     <string name="translate_switch_detail">当前目标语言：%1$s</string>
     <string name="translate_target_label">翻译目标语言</string>
@@ -200,5 +200,5 @@
     <string name="translate_target_custom_empty">请输入目标语言</string>
     <string name="translate_mode_preview_target_desc">仅显示译文</string>
     <string name="translate_mode_preview_bilingual_desc">原文与译文合并在同一字幕块</string>
-    <string name="translate_mode_preview_split_desc">实时浮窗分上下两栏，导出 SRT 时合并双语</string>
+    <string name="translate_mode_preview_split_desc">实时浮窗分上下两栏，文件导出时合并双语</string>
 </resources>

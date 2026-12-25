@@ -58,7 +58,7 @@
     <string name="version_info">%1$s %2$s</string>
     <string name="tab_files">File subtitles</string>
     <string name="file_input_folder">Import from a folder</string>
-    <string name="file_scanning">Looking for videos…</string>
+    <string name="file_scanning">Looking for files…</string>
     <string name="file_input_empty">No videos found in this folder or its subfolders.</string>
     <string name="file_scan_failed">Could not read this folder. Choose a folder again.</string>
     <string name="file_show_all">View all files</string>
@@ -72,7 +72,7 @@
     <string name="file_cancelling">Cancelling…</string>
     <string name="file_cancelled">Cancelled</string>
     <string name="file_queued">Waiting</string>
-    <string name="file_running">Generating subtitles</string>
+    <string name="file_running">Processing subtitles</string>
     <string name="file_saved">Saved as %1$s</string>
     <string name="file_default_name">Media file %1$d</string>
     <string name="file_failed">Subtitles were not generated</string>
@@ -80,7 +80,7 @@
     <string name="file_export_failed">Could not generate subtitles for this file. Check that it plays and you can save to the folder.</string>
     <string name="file_folder_failed">Could not open the save folder. Choose a folder again.</string>
     <string name="file_start_failed">Could not start subtitle export. Try again.</string>
-    <string name="file_view">View export progress</string>
+    <string name="file_view">View progress</string>
     <string name="file_view_live">Open live captions</string>
     <string name="file_stop_live">Stop live captions before starting. The app will keep your file selection.</string>
     <string name="file_model_busy">Finish the subtitle job before switching models.</string>
@@ -189,7 +189,7 @@
     <string name="translate_live_switch">(Experimental) Enable live translation</string>
     <string name="translate_file_switch">Enable subtitle translation</string>
     <string name="file_pick_srt">Choose existing subtitles</string>
-    <string name="file_srt_needs_llm">Configure a language model in Settings first.</string>
+    <string name="file_srt_needs_llm">Configure a language model in Settings → Language model first.</string>
     <string name="file_translate_action">Translate subtitles</string>
     <string name="translate_switch_detail">Target language: %1$s</string>
     <string name="translate_target_label">Target language</string>
@@ -213,7 +213,7 @@
     <string name="translate_target_custom_empty">Enter a target language</string>
     <string name="translate_mode_preview_target_desc">Shows translation only</string>
     <string name="translate_mode_preview_bilingual_desc">Source and translation in one block</string>
-    <string name="translate_mode_preview_split_desc">Split panes in live overlay; merged bilingual in SRT export</string>
+    <string name="translate_mode_preview_split_desc">Split panes in live overlay; merged bilingual in file export</string>
     <string name="translate_preview_src_en" translatable="false">The weather is nice today. Let’s go for a walk.</string>
     <string name="translate_preview_dst_zh" translatable="false">今天天气真不错，我们出去走走吧。</string>
 </resources>

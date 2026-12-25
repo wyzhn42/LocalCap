@@ -55,7 +55,7 @@ public final class SubtitleFormats {
         return switch (outputExtension(name)) {
             case "srt" -> "application/x-subrip";
             case "vtt" -> "text/vtt";
-            default -> "text/plain";
+            default -> "application/octet-stream";
         };
     }
 
@@ -63,6 +63,14 @@ public final class SubtitleFormats {
     public static String decode(byte[] data) {
         if (data.length >= 3 && (data[0] & 0xFF) == 0xEF && (data[1] & 0xFF) == 0xBB && (data[2] & 0xFF) == 0xBF) {
             return new String(data, 3, data.length - 3, StandardCharsets.UTF_8);
+        }
+        if (data.length >= 4 && data[0] == 0x00 && data[1] == 0x00
+                && (data[2] & 0xFF) == 0xFE && (data[3] & 0xFF) == 0xFF) {
+            return new String(data, 4, data.length - 4, Charset.forName("UTF-32BE"));
+        }
+        if (data.length >= 4 && (data[0] & 0xFF) == 0xFF && (data[1] & 0xFF) == 0xFE
+                && data[2] == 0x00 && data[3] == 0x00) {
+            return new String(data, 4, data.length - 4, Charset.forName("UTF-32LE"));
         }
         if (data.length >= 2 && (data[0] & 0xFF) == 0xFF && (data[1] & 0xFF) == 0xFE) {
             return new String(data, 2, data.length - 2, StandardCharsets.UTF_16LE);
@@ -122,7 +130,7 @@ public final class SubtitleFormats {
 
     private static List<Cue> parseSrt(String text) {
         List<Cue> cues = new ArrayList<>();
-        for (String block : text.split("\n{2,}")) {
+        for (String block : text.split("\n[ \\t]*\n+")) {
             String[] lines = block.trim().split("\n");
             for (int i = 0; i < Math.min(2, lines.length); i++) {
                 Matcher timing = SRT_TIMING.matcher(lines[i].trim());
@@ -143,8 +151,16 @@ public final class SubtitleFormats {
 
     private static List<Cue> parseVtt(String text) {
         List<Cue> cues = new ArrayList<>();
-        for (String block : text.split("\n{2,}")) {
-            String[] lines = block.trim().split("\n");
+        for (String block : text.split("\n[ \\t]*\n+")) {
+            String trimmed = block.trim();
+            if (trimmed.isEmpty()) continue;
+            if (trimmed.startsWith("NOTE") && (trimmed.length() == 4 || Character.isWhitespace(trimmed.charAt(4)))) {
+                continue;
+            }
+            if (trimmed.startsWith("STYLE") || trimmed.startsWith("REGION")) {
+                continue;
+            }
+            String[] lines = trimmed.split("\n");
             for (int i = 0; i < Math.min(2, lines.length); i++) {
                 Matcher timing = VTT_TIMING.matcher(lines[i].trim());
                 if (!timing.matches()) continue;
@@ -166,7 +182,7 @@ public final class SubtitleFormats {
 
     private static List<Cue> parseSbv(String text) {
         List<Cue> cues = new ArrayList<>();
-        for (String block : text.split("\n{2,}")) {
+        for (String block : text.split("\n[ \\t]*\n+")) {
             String[] lines = block.trim().split("\n");
             if (lines.length < 2) continue;
             Matcher timing = SBV_TIMING.matcher(lines[0].trim());
@@ -245,6 +261,7 @@ public final class SubtitleFormats {
             Matcher startTime = ASS_TIME.matcher(fields[start].trim());
             Matcher endTime = ASS_TIME.matcher(fields[end].trim());
             if (!startTime.matches() || !endTime.matches()) continue;
+            if (ASS_DRAWING.matcher(fields[body]).find()) continue;
             String clean = fields[body].replaceAll("\\{[^}]*}", "")
                     .replace("\\N", "\n").replace("\\n", "\n").replace("\\h", " ").trim();
             if (clean.isEmpty()) continue;
@@ -257,6 +274,8 @@ public final class SubtitleFormats {
         }
         return cues;
     }
+
+    private static final Pattern ASS_DRAWING = Pattern.compile("\\\\p[1-9](?:[^0-9]|$)");
 
     // ── Writing ────────────────────────────────────────────────────────────────────────────────
 
@@ -276,7 +295,7 @@ public final class SubtitleFormats {
         StringBuilder out = new StringBuilder("WEBVTT\n\n");
         for (Cue cue : cues) {
             out.append(timestamp(cue.startMs(), '.')).append(" --> ").append(timestamp(cue.endMs(), '.'))
-                    .append('\n').append(cue.text()).append("\n\n");
+                    .append('\n').append(escapeMarkup(cue.text())).append("\n\n");
         }
         return out.toString();
     }
@@ -300,8 +319,9 @@ public final class SubtitleFormats {
             }
         }
         for (Cue cue : cues) {
-            String stamp = String.format(Locale.ROOT, "[%02d:%02d.%02d]", cue.startMs() / 60_000,
-                    cue.startMs() / 1_000 % 60, cue.startMs() % 1_000 / 10);
+            long centis = (cue.startMs() + 5) / 10;
+            String stamp = String.format(Locale.ROOT, "[%02d:%02d.%02d]", centis / 6000,
+                    centis / 100 % 60, centis % 100);
             for (String line : cue.text().split("\n")) {
                 if (!line.isBlank()) out.append(stamp).append(line.trim()).append('\n');
             }
@@ -372,6 +392,10 @@ public final class SubtitleFormats {
     private static String assStamp(long ms) {
         return String.format(Locale.ROOT, "%d:%02d:%02d.%02d", ms / 3_600_000, ms / 60_000 % 60,
                 ms / 1_000 % 60, ms % 1_000 / 10);
+    }
+
+    private static String escapeMarkup(String text) {
+        return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
     }
 
     private static String unescapeMarkup(String text) {

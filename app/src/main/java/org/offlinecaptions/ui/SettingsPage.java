@@ -390,6 +390,9 @@ final class SettingsPage extends LinearLayout {
         boolean translate = SubtitleCorrectorFactory.isFileTranslateEnabled(settings);
         fileExportRow.setEnabled(translate);
         fileExportRow.setAlpha(translate ? 1f : 0.42f);
+        fileExportValue.setSingleLine(translate);
+        fileExportValue.setMaxLines(translate ? 1 : 2);
+        fileExportValue.setGravity(Gravity.END);
         fileExportValue.setText(translate
                 ? SubtitleLanguages.exportLabel(context, SubtitleCorrectorFactory.resolveExportLanguage(settings))
                 : context.getString(R.string.export_language_needs_translate));

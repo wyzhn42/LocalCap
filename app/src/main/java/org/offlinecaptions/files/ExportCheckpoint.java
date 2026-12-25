@@ -22,6 +22,7 @@ final class ExportCheckpoint {
     int cues;
     boolean decoded;
     Uri target;
+    Uri translatedTarget;
 
     ExportCheckpoint(Path directory, int index) throws IOException {
         srt = directory.resolve(index + ".srt");
@@ -41,6 +42,8 @@ final class ExportCheckpoint {
             decoded = Boolean.parseBoolean(values.getProperty("decoded", "false"));
             String uri = values.getProperty("target");
             if (uri != null) target = Uri.parse(uri);
+            String translatedUri = values.getProperty("translated_target");
+            if (translatedUri != null) translatedTarget = Uri.parse(translatedUri);
             if (nextUs < 0 || bytes < 0 || lastEndMs < 0 || generatedAtMs < 0 || cues < 0) throw new NumberFormatException();
         } catch (IllegalArgumentException error) {
             throw new IOException("Invalid subtitle checkpoint", error);
@@ -70,6 +73,7 @@ final class ExportCheckpoint {
         values.setProperty("cues", Integer.toString(cues));
         values.setProperty("decoded", Boolean.toString(decoded));
         if (target != null) values.setProperty("target", target.toString());
+        if (translatedTarget != null) values.setProperty("translated_target", translatedTarget.toString());
         var output = state.startWrite();
         try {
             values.store(output, null);

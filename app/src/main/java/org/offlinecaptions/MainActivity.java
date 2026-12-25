@@ -93,6 +93,8 @@ public final class MainActivity extends AppCompatActivity {
     private String outputName = "";
     private ScheduledExecutorService statusSampler;
     private long lastImportEventId;
+    private java.util.Set<String> pendingRestoreChecked;
+    private boolean pendingRestoreRemove;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -114,14 +116,20 @@ public final class MainActivity extends AppCompatActivity {
                 for (int index = 0; index < fileUris.size(); index++) {
                     restored.add(new Input(fileUris.get(index), fileNames.get(index)));
                 }
-                setSelectedFiles(restored);
+                setSelectedFiles(disambiguateDisplayPaths(restored));
             }
             ArrayList<String> savedChecked = savedInstanceState.getStringArrayList("checked_paths");
             if (savedChecked != null) {
                 checkedPaths = new java.util.LinkedHashSet<>(savedChecked);
+                if (inputFolder != null) {
+                    pendingRestoreChecked = new java.util.LinkedHashSet<>(savedChecked);
+                }
             }
-            batchOptions = FileSubtitleService.BatchOptions.DEFAULT
-                    .withRemoveSubtitles(savedInstanceState.getBoolean("opt_remove_srt", false));
+            boolean savedRemove = savedInstanceState.getBoolean("opt_remove_srt", false);
+            if (inputFolder != null) {
+                pendingRestoreRemove = savedRemove;
+            }
+            batchOptions = FileSubtitleService.BatchOptions.DEFAULT.withRemoveSubtitles(savedRemove);
         }
         models = ModelImports.get(this);
         screen = new MainScreen(this, preferences, this::toggleCaptions, this::importModel,
@@ -133,6 +141,9 @@ public final class MainActivity extends AppCompatActivity {
                         () -> FileSubtitleService.discard(this),
                         paths -> {
                             checkedPaths = new java.util.LinkedHashSet<>(paths);
+                            if (checkedInputs().stream().noneMatch(i -> FileSubtitleService.isSubtitleFile(i.name()))) {
+                                batchOptions = batchOptions.withRemoveSubtitles(false);
+                            }
                             updateStatus();
                         },
                         opts -> {
@@ -140,6 +151,7 @@ public final class MainActivity extends AppCompatActivity {
                             updateStatus();
                         },
                         () -> {
+                            batchOptions = batchOptions.withRemoveSubtitles(false);
                             FileSubtitleService.clearCompleted();
                             updateStatus();
                         }),
@@ -147,7 +159,7 @@ public final class MainActivity extends AppCompatActivity {
                 HardwareAcceleration.enabled(this), enabled -> {
                     HardwareAcceleration.setEnabled(this, enabled);
                     renderRecognitionStatus();
-                }, this::pickDiagnosticsDestination);
+                }, this::pickDiagnosticsDestination, this::updateStatus);
         setContentView(screen.view());
         if (savedInstanceState != null) {
             screen.restoreTab(savedInstanceState.getInt("selected_tab", R.id.nav_captions));
@@ -157,7 +169,7 @@ public final class MainActivity extends AppCompatActivity {
             maybeAutoCheckForUpdates();
         }
         if (inputFolder != null) {
-            scanInputFolder(inputFolder);
+            scanInputFolder(inputFolder, true);
         } else {
             updateStatus();
         }
@@ -234,6 +246,7 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void updateStatus() {
+        if (screen == null) return;
         boolean running = CaptionService.isRunning();
         boolean openSettings = !running && localStatus == R.string.audio_required && audioPermanentlyDenied();
         ModelPack selected = selectedModel();
@@ -269,8 +282,9 @@ public final class MainActivity extends AppCompatActivity {
         if (useJobPaths && shownFiles.isEmpty() && !fileState.results().isEmpty()) {
             shownFiles = fileState.results().stream().map(FileSubtitleService.Result::name).collect(Collectors.toList());
         }
+        boolean hasJobModel = useJobPaths && fileState.modelId() != null && !fileState.modelId().isEmpty();
         ModelPack shownModel = selected;
-        if (useJobPaths && fileState.modelId() != null && !fileState.modelId().isEmpty()) {
+        if (hasJobModel) {
             ModelPack jobModel = models.library().available(fileState.modelId());
             if (jobModel != null) shownModel = jobModel;
         }
@@ -279,13 +293,14 @@ public final class MainActivity extends AppCompatActivity {
         CharSequence targetLangLabel = org.offlinecaptions.ai.SubtitleLanguages.label(this,
                 org.offlinecaptions.ai.SubtitleCorrectorFactory.resolveTargetLanguage(preferences, true));
         String exportLanguage = org.offlinecaptions.ai.SubtitleCorrectorFactory.resolveExportLanguage(preferences);
+        boolean translateEnabled = org.offlinecaptions.ai.SubtitleCorrectorFactory.isFileTranslateEnabled(preferences);
+        boolean canRemove = inputFolder != null && inputFolderWritable;
         screen.renderFiles(shownFiles, shownSource, shownDestination, fileState, canGenerateFiles(selected), running,
                 scanMessage, shownModel, modelFeedback, checkedPaths,
-                FileSubtitleService.BatchOptions.forInputs(exportLanguage,
-                        org.offlinecaptions.ai.SubtitleCorrectorFactory.isFileTranslateEnabled(preferences),
-                        batchOptions.removeSubtitles()),
-                inputFolder != null && inputFolderWritable, llmReady, targetLangLabel,
-                Math.max(0, startBlock(selected)));
+                FileSubtitleService.BatchOptions.forInputs(exportLanguage, translateEnabled,
+                        canRemove && batchOptions.removeSubtitles()),
+                canRemove, llmReady, targetLangLabel,
+                Math.max(0, startBlock(selected)), hasJobModel, translateEnabled);
         renderRecognitionStatus();
     }
 
@@ -311,7 +326,7 @@ public final class MainActivity extends AppCompatActivity {
     private void renderRecognitionStatus() {
         var active = RecognitionStatus.snapshot();
         screen.renderActiveModel(active.stream().map(RecognitionStatus.Active::model)
-                .distinct().collect(Collectors.joining(" / ")));
+                .distinct().collect(Collectors.joining(getString(R.string.file_list_separator))));
         ModelPack selected = selectedModel();
         boolean runtimeSupported = HardwareAcceleration.supported();
         boolean modelSupports = selected != null && SpeechPluginAdapters.supportsNnapi(selected.engine());
@@ -364,7 +379,7 @@ public final class MainActivity extends AppCompatActivity {
         FileSubtitleService.BatchOptions plan = FileSubtitleService.BatchOptions.forInputs(
                 org.offlinecaptions.ai.SubtitleCorrectorFactory.resolveExportLanguage(preferences),
                 org.offlinecaptions.ai.SubtitleCorrectorFactory.isFileTranslateEnabled(preferences),
-                batchOptions.removeSubtitles());
+                canRemove && batchOptions.removeSubtitles());
         return new FileSubtitleService.BatchOptions(
                 hasMedia && plan.generateOriginal(),
                 hasMedia && plan.generateTranslated(),
@@ -377,17 +392,33 @@ public final class MainActivity extends AppCompatActivity {
 
     /** Why the start button is disabled: 0 when it can start, -1 when nothing needs explaining, else a hint string. */
     private int startBlock(ModelPack model) {
-        if (models.state().busy() || CaptionService.isRunning() || FileSubtitleService.state().active()) {
+        if (models.state().busy()) {
+            return R.string.file_block_model_importing;
+        }
+        if (CaptionService.isRunning() || FileSubtitleService.state().active()) {
             return BLOCK_SILENT;
         }
-        if (FileSubtitleService.state().resumable()) return 0;
+        FileSubtitleService.State fileState = FileSubtitleService.state();
+        if (fileState.resumable()) {
+            if (fileState.modelId() != null && !fileState.modelId().isEmpty()
+                    && models.library().available(fileState.modelId()) == null) {
+                return R.string.file_block_no_model;
+            }
+            return 0;
+        }
         if (inputScan != null || selectedFiles.isEmpty()) return BLOCK_SILENT;
         List<Input> active = checkedInputs();
         if (active.isEmpty()) return R.string.file_block_none_checked;
         FileSubtitleService.BatchOptions opts = effectiveBatchOptions(active);
         if (!opts.hasMediaAction() && !opts.translateExisting() && !opts.removeSubtitles()) {
-            return org.offlinecaptions.ai.SubtitleCorrectorFactory.isFileTranslateEnabled(preferences)
-                    ? R.string.file_block_nothing : R.string.file_subtitles_need_translation;
+            if (org.offlinecaptions.ai.SubtitleCorrectorFactory.isFileTranslateEnabled(preferences)) {
+                return R.string.file_block_nothing;
+            }
+            boolean canRemove = inputFolder != null && inputFolderWritable;
+            boolean hasSubtitles = active.stream().anyMatch(i -> FileSubtitleService.isSubtitleFile(i.name()));
+            return hasSubtitles && canRemove
+                    ? R.string.file_subtitles_need_action
+                    : R.string.file_subtitles_need_translation;
         }
         if (opts.needsOutputFolder() && outputFolder == null) return R.string.file_block_no_output;
         if (opts.hasMediaAction() && model == null) return R.string.file_block_no_model;
@@ -486,7 +517,9 @@ public final class MainActivity extends AppCompatActivity {
 
     private void pickOutputFolder() {
         Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                        | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         openFilePicker(picker, REQUEST_FILE_FOLDER);
     }
 
@@ -562,14 +595,32 @@ public final class MainActivity extends AppCompatActivity {
                 return;
             }
             cancelInputScan();
+            pendingRestoreChecked = null;
+            pendingRestoreRemove = false;
             inputFolder = null;
             inputFolderWritable = false;
             inputName = "";
             scanMessage = 0;
-            setSelectedFiles(files);
+            setSelectedFiles(disambiguateDisplayPaths(files));
             FileSubtitleService.clearCompleted();
             updateStatus();
         }
+    }
+
+    private static List<Input> disambiguateDisplayPaths(List<Input> files) {
+        java.util.Map<String, Integer> seen = new java.util.HashMap<>();
+        List<Input> unique = new ArrayList<>(files.size());
+        for (Input file : files) {
+            String key = file.displayPath();
+            int count = seen.getOrDefault(key, 0) + 1;
+            seen.put(key, count);
+            if (count == 1) {
+                unique.add(file);
+            } else {
+                unique.add(new Input(file.uri(), file.name(), key + " (" + count + ")"));
+            }
+        }
+        return unique;
     }
 
     private void setSelectedFiles(List<Input> files) {
@@ -580,10 +631,17 @@ public final class MainActivity extends AppCompatActivity {
         batchOptions = batchOptions.withRemoveSubtitles(false);
     }
 
-    private void scanInputFolder(Uri tree) {
+    private void scanInputFolder(Uri tree, boolean preserveSelection) {
         cancelInputScan();
         inputFolder = tree;
-        setSelectedFiles(Collections.emptyList());
+        if (!preserveSelection) {
+            pendingRestoreChecked = null;
+            pendingRestoreRemove = false;
+            setSelectedFiles(Collections.emptyList());
+        } else {
+            selectedFiles = Collections.emptyList();
+            filePaths = Collections.emptyList();
+        }
         scanMessage = R.string.file_scanning;
         CancellationSignal scan = new CancellationSignal();
         inputScan = scan;
@@ -608,7 +666,22 @@ public final class MainActivity extends AppCompatActivity {
             inputScan = null;
             inputName = name;
             scanMessage = message;
+            java.util.Set<String> restoredChecked = pendingRestoreChecked;
+            boolean restoredRemove = pendingRestoreRemove;
+            pendingRestoreChecked = null;
+            pendingRestoreRemove = false;
             setSelectedFiles(files);
+            if (restoredChecked != null) {
+                java.util.Set<String> intersection = new java.util.LinkedHashSet<>(filePaths);
+                intersection.retainAll(restoredChecked);
+                if (!intersection.isEmpty()) {
+                    checkedPaths = intersection;
+                }
+            }
+            if (restoredRemove && inputFolderWritable
+                    && checkedInputs().stream().anyMatch(i -> FileSubtitleService.isSubtitleFile(i.name()))) {
+                batchOptions = batchOptions.withRemoveSubtitles(true);
+            }
             updateStatus();
         }
     }
@@ -772,7 +845,7 @@ public final class MainActivity extends AppCompatActivity {
                     inputFolderWritable = writable;
                     inputName = getString(R.string.file_folder_selected);
                     FileSubtitleService.clearCompleted();
-                    scanInputFolder(tree);
+                    scanInputFolder(tree, false);
                 }
                 break;
             case REQUEST_FILES:

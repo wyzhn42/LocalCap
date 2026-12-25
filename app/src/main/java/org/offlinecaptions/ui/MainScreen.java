@@ -105,6 +105,7 @@ public final class MainScreen {
     private final TextView accelSheetSupport;
     private final TextView accelerationExplanation;
     private final Runnable onPrimaryAction;
+    private final Runnable onSettingsChanged;
     private int lastHomeMode = -1;
     private CharSequence selectedModelValue = "";
     private CharSequence activeModelValue = "";
@@ -119,10 +120,12 @@ public final class MainScreen {
                       Runnable onSource, Runnable onFeedback,
                       Consumer<ModelPack> onSelect, Consumer<ModelPack> onDownloadPlugin, FileActions fileActions,
                       String version, int edition, boolean accelerationSupported, boolean accelerationEnabled,
-                      Consumer<Boolean> onAccelerationChanged, Runnable onExportDiagnostics) {
+                      Consumer<Boolean> onAccelerationChanged, Runnable onExportDiagnostics,
+                      Runnable onSettingsChanged) {
         this.context = context;
         this.settings = settings;
         this.onPrimaryAction = onAction;
+        this.onSettingsChanged = onSettingsChanged;
         root = column(context, 0);
         root.setBackgroundColor(color(context, com.google.android.material.R.attr.colorSurface));
         MaterialToolbar toolbar = new MaterialToolbar(context);
@@ -359,7 +362,7 @@ public final class MainScreen {
                 fileSubtitles::setPauseBased, this::refreshSettingsSummaries, this::openModels,
                 () -> openSheet(SHEET_LLM_TEST), onExportDiagnostics, onUpdate, onSource, onFeedback);
         settingsPage = page(pages, settingsContent);
-        refreshSettingsSummaries();
+        refreshSettingsSummaries(false);
 
         navigation.setOnItemSelectedListener(item -> {
             if (!suppressingNavListener) {
@@ -469,6 +472,10 @@ public final class MainScreen {
     }
 
     private void refreshSettingsSummaries() {
+        refreshSettingsSummaries(true);
+    }
+
+    private void refreshSettingsSummaries(boolean notifyHost) {
         if (settingsContent != null) {
             settingsContent.refreshOverlaySummary();
         }
@@ -515,6 +522,9 @@ public final class MainScreen {
                             org.offlinecaptions.ai.SubtitleCorrectorFactory.resolveExportLanguage(settings))), true));
         }
         fileSubtitles.setSettingsBadges(fileBadges);
+        if (notifyHost && onSettingsChanged != null) {
+            onSettingsChanged.run();
+        }
     }
 
     private void renderLiveBadges(List<StatusCard.Badge> badges) {
@@ -775,11 +785,11 @@ public final class MainScreen {
                             ModelPack selected, CharSequence modelStatusText,
                             java.util.Set<String> checkedPaths, FileSubtitleService.BatchOptions batchOptions,
                             boolean canRemoveSubtitles, boolean llmReady, CharSequence targetLangLabel,
-                            int blockMessage) {
+                            int blockMessage, boolean hasJobModel, boolean translateEnabled) {
         settingsContent.setExportAppliesNextVisible(batch.active() || batch.resumable());
         fileSubtitles.render(inputs, source, destination, batch, canGenerate, liveRunning, scanMessage,
                 modelValue(selected, modelStatusText), checkedPaths, batchOptions,
-                canRemoveSubtitles, llmReady, targetLangLabel, blockMessage);
+                canRemoveSubtitles, llmReady, targetLangLabel, blockMessage, hasJobModel, translateEnabled);
         if (batch.active()) {
             renderFileExportProgress(batch.percent());
         }

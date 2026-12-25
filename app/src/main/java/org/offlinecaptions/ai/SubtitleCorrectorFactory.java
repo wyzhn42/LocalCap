@@ -101,6 +101,7 @@ public final class SubtitleCorrectorFactory {
             case SubtitleLanguages.EXPORT_SOURCE -> SubtitleLanguages.EXPORT_SOURCE;
             case SubtitleLanguages.EXPORT_TARGET -> SubtitleLanguages.EXPORT_TARGET;
             case SubtitleLanguages.EXPORT_BOTH -> SubtitleLanguages.EXPORT_BOTH;
+            case SubtitleLanguages.EXPORT_MERGED -> SubtitleLanguages.EXPORT_MERGED;
             // Keep the layout chosen with the former display mode until the user picks an export language.
             default -> SubtitleLanguages.MODE_TARGET.equals(resolveDisplayMode(prefs, false))
                     ? SubtitleLanguages.EXPORT_TARGET : SubtitleLanguages.EXPORT_MERGED;
@@ -136,7 +137,8 @@ public final class SubtitleCorrectorFactory {
             if (llm == null) return null;
             try {
                 return LocalLlmCorrector.open(library.prepare(llm), options);
-            } catch (IOException | RuntimeException | LinkageError ignored) {
+            } catch (IOException | RuntimeException | LinkageError error) {
+                android.util.Log.w("LocalCapFiles", "Failed to open local LLM", error);
                 return null;
             }
         }

@@ -115,6 +115,7 @@ final class FileSubtitlePage extends LinearLayout {
     private final MaterialCheckBox cbRemoveSrt;
     private final TextView countRemoveSrt;
     private final TextView removePermHint;
+    private final TextView removeSkipHint;
 
     // Queue / Results card (Active / Resumable / Completed)
     private final TextView resultsHeading;
@@ -422,6 +423,12 @@ final class FileSubtitlePage extends LinearLayout {
         removePermHint.setVisibility(View.GONE);
         actBody.addView(removePermHint, matchWrap());
 
+        removeSkipHint = label(12, colorError());
+        removeSkipHint.setText(R.string.file_remove_skip_translate_hint);
+        removeSkipHint.setPadding(dp(context, 52), 0, dp(context, 16), dp(context, 12));
+        removeSkipHint.setVisibility(View.GONE);
+        actBody.addView(removeSkipHint, matchWrap());
+
         actionsCard.addView(actBody);
         actionsCard.setVisibility(View.GONE);
         add(actionsCard, 8);
@@ -611,15 +618,16 @@ final class FileSubtitlePage extends LinearLayout {
         String body;
         if (step == 1) {
             int previewCount = Math.min(3, count);
+            String separator = context.getString(R.string.file_list_separator);
             StringBuilder names = new StringBuilder();
             for (int i = 0; i < previewCount; i++) {
-                if (i > 0) names.append("、");
+                if (i > 0) names.append(separator);
                 String p = srtPaths.get(i);
                 int slash = p.lastIndexOf('/');
                 names.append(slash >= 0 ? p.substring(slash + 1) : p);
             }
             body = count > 3
-                    ? context.getString(R.string.file_remove_step1_more, names.toString(), count)
+                    ? context.getString(R.string.file_remove_step1_more, names.toString(), count - previewCount)
                     : names.toString();
         } else if (step == 2) {
             body = context.getString(R.string.file_remove_step2_body);
@@ -646,7 +654,8 @@ final class FileSubtitlePage extends LinearLayout {
                 if (step == 3) {
                     Views.applyRoundedRipple(pos, activeDot, 20);
                     pos.setPadding(dp(context, 18), dp(context, 8), dp(context, 18), dp(context, 8));
-                    pos.setTextColor(Color.WHITE);
+                    pos.setTextColor(MaterialColors.getColor(context,
+                            com.google.android.material.R.attr.colorOnError, Color.WHITE));
                 } else {
                     pos.setTextColor(activeDot);
                 }
@@ -930,7 +939,8 @@ final class FileSubtitlePage extends LinearLayout {
     void render(List<String> files, String source, String destination, State batch, boolean canGenerate,
                 boolean liveRunning, int scanMessage, CharSequence modelValue,
                 Set<String> checked, BatchOptions opts, boolean canRemove,
-                boolean llmConfigured, CharSequence targetLanguage, int blockMessage) {
+                boolean llmConfigured, CharSequence targetLanguage, int blockMessage,
+                boolean hasJobModel, boolean translateEnabled) {
         Context context = getContext();
         selectedFiles = files;
         checkedPaths = new LinkedHashSet<>(checked == null ? Collections.emptySet() : checked);
@@ -967,6 +977,7 @@ final class FileSubtitlePage extends LinearLayout {
         boolean hasMediaWork = checkedVid > 0 && batchOptions.hasMediaAction();
         boolean hasRemoveWork = checkedSrt > 0 && canRemoveSubtitles && batchOptions.removeSubtitles();
         boolean onlyRemove = hasRemoveWork && !hasMediaWork && !(checkedSrt > 0 && batchOptions.translateExisting());
+        boolean subtitlesOnlyNoTranslate = checkedVid == 0 && checkedSrt > 0 && !translateEnabled;
 
         // Fallback to saved destination when activity was recreated right after completion.
         String effectiveSource = !source.isEmpty() ? source
@@ -983,7 +994,7 @@ final class FileSubtitlePage extends LinearLayout {
         // 1. Update configuration card values (Idle / Ready / Completed)
         sourceValue.setText(sourceDisplay);
         modelValueView.setText(modelValue);
-        boolean showFolder = !onlyRemove;
+        boolean showFolder = !onlyRemove && !subtitlesOnlyNoTranslate;
         boolean showModel = files.isEmpty() || hasMediaWork;
         folderValue.setText(showFolder ? destDisplay : context.getString(R.string.file_folder_not_needed));
         folderValue.setTextColor(showFolder && effectiveDest.isEmpty() ? colorPrimary() : colorOnSurface());
@@ -1008,8 +1019,8 @@ final class FileSubtitlePage extends LinearLayout {
                     ? getResources().getQuantityString(R.plurals.file_count, batch.results().size(), batch.results().size())
                     : context.getString(R.string.file_choose_source)));
             pathOutputValue.setText(effectiveDest.isEmpty()
-                    ? context.getString(R.string.file_folder_selected) : effectiveDest);
-            boolean showPathModel = resumable && modelValue != null && modelValue.length() > 0;
+                    ? context.getString(R.string.file_folder_not_needed) : effectiveDest);
+            boolean showPathModel = hasJobModel && modelValue != null && modelValue.length() > 0;
             pathModelDivider.setVisibility(showPathModel ? View.VISIBLE : View.GONE);
             pathModelRow.setVisibility(showPathModel ? View.VISIBLE : View.GONE);
             if (showPathModel) pathModelValue.setText(modelValue);
@@ -1018,7 +1029,7 @@ final class FileSubtitlePage extends LinearLayout {
         // 3. Summary / Progress Hero Card
         summaryCard.setVisibility(active || resumable || completed ? View.VISIBLE : View.GONE);
         if (active) {
-            renderActiveSummary(batch);
+            renderActiveSummary(batch, hasJobModel);
         } else if (resumable) {
             renderPausedSummary(batch);
         } else if (completed) {
@@ -1028,14 +1039,14 @@ final class FileSubtitlePage extends LinearLayout {
         newTask.setVisibility(completed ? View.VISIBLE : View.GONE);
 
         // 4. Inline status & scan messages
-        scanStatus.setVisibility(!active && !resumable && scanMessage != 0 ? View.VISIBLE : View.GONE);
+        scanStatus.setVisibility(!active && !resumable && !completed && scanMessage != 0 ? View.VISIBLE : View.GONE);
         if (scanMessage != 0) scanStatus.setText(scanMessage);
 
         boolean hideRedundantMessage = batch.message() == 0
                 || (resumable && batch.message() == R.string.file_resume_ready)
                 || (active && batch.cancelling() && (batch.message() == R.string.file_pausing
                 || batch.message() == R.string.file_cancelling));
-        boolean showBlock = !active && !resumable && !liveRunning && blockMessage != 0;
+        boolean showBlock = !active && !resumable && !completed && !liveRunning && blockMessage != 0;
         if (showBlock) {
             message.setVisibility(View.VISIBLE);
             message.setText(blockMessage);
@@ -1048,14 +1059,18 @@ final class FileSubtitlePage extends LinearLayout {
         stopLive.setVisibility(liveNotice.getVisibility());
 
         // 5. Batch files card & multi-select actions card (Ready state)
-        boolean showSelection = !active && !resumable && !files.isEmpty();
+        boolean showSelection = !active && !resumable && !completed && !files.isEmpty();
         selectionHeaderRow.setVisibility(showSelection ? View.VISIBLE : View.GONE);
         selectionCard.setVisibility(showSelection ? View.VISIBLE : View.GONE);
         boolean showActions = showSelection && totalSrt > 0;
         actionsHeaderRow.setVisibility(showActions ? View.VISIBLE : View.GONE);
         actionsCard.setVisibility(showActions ? View.VISIBLE : View.GONE);
         if (showSelection) {
-            selectionRatio.setText(context.getString(R.string.file_selected_ratio, checkedCount, files.size()));
+            selectionRatio.setText(checkedCount == 0
+                    ? context.getString(R.string.file_selected_none)
+                    : checkedCount == files.size()
+                    ? context.getString(R.string.file_selected_all)
+                    : context.getString(R.string.file_selected_ratio, checkedCount));
             styleChip(chipAllSelect, checkedCount == files.size());
             styleChip(chipVideosOnly, totalVid > 0 && checkedVid == totalVid && checkedSrt == 0);
             styleChip(chipSubtitlesOnly, totalSrt > 0 && checkedSrt == totalSrt && checkedVid == 0);
@@ -1072,8 +1087,10 @@ final class FileSubtitlePage extends LinearLayout {
                 boolean removeEnabled = checkedSrt > 0 && canRemoveSubtitles;
                 setActionRowEnabled(rowRemoveSrt, cbRemoveSrt, removeEnabled);
                 boolean showPermHint = checkedSrt > 0 && !canRemoveSubtitles;
+                boolean showSkipHint = removeEnabled && batchOptions.removeSubtitles() && translateEnabled;
                 removePermHint.setVisibility(showPermHint ? View.VISIBLE : View.GONE);
-                Views.applyCardRowRipple(rowRemoveSrt, 20, showPermHint ? 0 : 20);
+                removeSkipHint.setVisibility(showSkipHint ? View.VISIBLE : View.GONE);
+                Views.applyCardRowRipple(rowRemoveSrt, 20, (showPermHint || showSkipHint) ? 0 : 20);
             } finally {
                 bindingActions = false;
             }
@@ -1112,7 +1129,7 @@ final class FileSubtitlePage extends LinearLayout {
         }
 
         // 8. Sticky footer buttons
-        generate.setVisibility(active ? View.GONE : View.VISIBLE);
+        generate.setVisibility(active || completed ? View.GONE : View.VISIBLE);
         generate.setEnabled(canGenerate);
         if (resumable) {
             generate.setText(R.string.file_resume);
@@ -1145,23 +1162,31 @@ final class FileSubtitlePage extends LinearLayout {
                 new int[] {androidx.core.graphics.ColorUtils.setAlphaComponent(onSurface, 31), enabledBg}));
         button.setTextColor(new ColorStateList(states,
                 new int[] {androidx.core.graphics.ColorUtils.setAlphaComponent(onSurface, 97), enabledText}));
+        button.setRippleColor(ColorStateList.valueOf(
+                androidx.core.graphics.ColorUtils.setAlphaComponent(enabledText, 38)));
     }
 
-    private void renderActiveSummary(State batch) {
+    private void renderActiveSummary(State batch, boolean hasJobModel) {
         Context context = getContext();
         int total = batch.results().size();
-        long done = countDone(batch.results());
         boolean known = batch.percent() >= 0;
 
         summaryPrimary.setTextSize(28);
-        summaryPrimary.setText(known ? batch.percent() + "%" : context.getString(R.string.file_batch_count, done, total));
-        summaryFraction.setText(context.getString(R.string.file_batch_count, done, total));
-        summaryEta.setVisibility(View.VISIBLE);
-        summaryEta.setText(batch.cancelling()
-                ? context.getString(FileSubtitleService.supportsResume() ? R.string.file_pausing : R.string.file_cancelling)
-                : batch.etaSeconds() > 0
-                ? context.getString(R.string.file_eta, DateUtils.formatElapsedTime(batch.etaSeconds()))
-                : context.getString(R.string.file_eta_estimating));
+        summaryPrimary.setText(known ? batch.percent() + "%" : context.getString(R.string.file_state_running_short));
+
+        if (batch.cancelling()) {
+            summaryEta.setVisibility(View.VISIBLE);
+            summaryEta.setText(context.getString(FileSubtitleService.supportsResume()
+                    ? R.string.file_pausing : R.string.file_cancelling));
+        } else if (batch.etaSeconds() > 0) {
+            summaryEta.setVisibility(View.VISIBLE);
+            summaryEta.setText(context.getString(R.string.file_eta, DateUtils.formatElapsedTime(batch.etaSeconds())));
+        } else if (batch.etaSeconds() == 0) {
+            summaryEta.setVisibility(View.VISIBLE);
+            summaryEta.setText(context.getString(R.string.file_eta_estimating));
+        } else {
+            summaryEta.setVisibility(View.GONE);
+        }
 
         if (known || total > 0) {
             indeterminateBar.setVisibility(View.GONE);
@@ -1175,15 +1200,24 @@ final class FileSubtitlePage extends LinearLayout {
         long exported = batch.results().stream().filter(r -> r.step() == Step.EXPORTED).count();
         long failed = batch.results().stream().filter(r -> r.step() == Step.FAILED).count();
         long waiting = batch.results().stream().filter(r -> r.step() == Step.WAITING).count();
-        if (total > 12) {
+        boolean showChips = total > 12 || failed > 0;
+        if (showChips) {
             chipsRow.setVisibility(View.VISIBLE);
             chipDone.setText(context.getString(R.string.file_chip_done, exported));
             chipFailed.setVisibility(failed > 0 ? View.VISIBLE : View.GONE);
             if (failed > 0) chipFailed.setText(context.getString(R.string.file_chip_failed, failed));
             chipWaiting.setText(context.getString(R.string.file_chip_waiting, waiting));
+            summaryFraction.setVisibility(View.VISIBLE);
             summaryFraction.setText(context.getString(R.string.file_batch_total_videos, total));
+        } else if (total <= 1) {
+            chipsRow.setVisibility(View.GONE);
+            summaryFraction.setVisibility(View.GONE);
         } else {
             chipsRow.setVisibility(View.GONE);
+            summaryFraction.setVisibility(View.VISIBLE);
+            summaryFraction.setText(exported > 0
+                    ? context.getString(R.string.file_batch_done_count, exported)
+                    : context.getString(R.string.file_batch_total_videos, total));
         }
         int currentIdx = currentProcessingIndex(batch.results());
         summarySubtitle.setVisibility(View.VISIBLE);
@@ -1193,19 +1227,37 @@ final class FileSubtitlePage extends LinearLayout {
                     ? context.getString(R.string.file_processing_nth, currentIdx + 1, currentName)
                     : context.getString(R.string.file_processing_item, currentName));
         } else {
-            summarySubtitle.setText(context.getString(R.string.status_preparing));
+            summarySubtitle.setText(context.getString(hasJobModel ? R.string.status_preparing : R.string.file_preparing));
         }
     }
 
     private void renderPausedSummary(State batch) {
         Context context = getContext();
         int total = batch.results().size();
-        long done = batch.results().stream().filter(r -> r.step() == Step.EXPORTED).count();
+        long exported = batch.results().stream().filter(r -> r.step() == Step.EXPORTED).count();
+        long failed = batch.results().stream().filter(r -> r.step() == Step.FAILED).count();
+        long waiting = batch.results().stream().filter(r -> r.step() == Step.WAITING).count();
+        long remaining = Math.max(0, total - exported - failed);
 
         summaryPrimary.setTextSize(22);
-        chipsRow.setVisibility(View.GONE);
         summaryPrimary.setText(R.string.file_state_paused);
-        summaryFraction.setText(context.getString(R.string.file_summary_done, done, total));
+        boolean showChips = total > 12 || failed > 0;
+        if (showChips) {
+            chipsRow.setVisibility(View.VISIBLE);
+            chipDone.setText(context.getString(R.string.file_chip_done, exported));
+            chipFailed.setVisibility(failed > 0 ? View.VISIBLE : View.GONE);
+            if (failed > 0) chipFailed.setText(context.getString(R.string.file_chip_failed, failed));
+            chipWaiting.setText(context.getString(R.string.file_chip_waiting, waiting));
+            summaryFraction.setVisibility(View.VISIBLE);
+            summaryFraction.setText(context.getString(R.string.file_batch_total_videos, total));
+        } else if (total <= 1) {
+            chipsRow.setVisibility(View.GONE);
+            summaryFraction.setVisibility(View.GONE);
+        } else {
+            chipsRow.setVisibility(View.GONE);
+            summaryFraction.setVisibility(View.VISIBLE);
+            summaryFraction.setText(context.getString(R.string.file_summary_remaining, remaining));
+        }
         summaryEta.setVisibility(View.GONE);
 
         indeterminateBar.setVisibility(View.GONE);
@@ -1224,6 +1276,7 @@ final class FileSubtitlePage extends LinearLayout {
         summaryPrimary.setTextSize(22);
         chipsRow.setVisibility(View.GONE);
         summaryPrimary.setText(R.string.file_state_finished);
+        summaryFraction.setVisibility(View.VISIBLE);
         summaryFraction.setText(failed > 0
                 ? context.getString(R.string.file_summary_outcome_fail, succeeded, failed)
                 : context.getString(R.string.file_summary_outcome_ok, succeeded));
@@ -1652,10 +1705,6 @@ final class FileSubtitlePage extends LinearLayout {
         container.addView(answers, matchWrap());
         card.addView(container);
         return card;
-    }
-
-    private long countDone(List<Result> list) {
-        return list.stream().filter(r -> r.step() == Step.EXPORTED || r.step() == Step.FAILED).count();
     }
 
     private int currentProcessingIndex(List<Result> list) {
