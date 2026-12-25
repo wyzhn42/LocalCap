@@ -13,8 +13,6 @@
     <string name="file_chip_done">已完成 %1$d</string>
     <string name="file_chip_failed">失败 %1$d</string>
     <string name="file_chip_waiting">等待 %1$d</string>
-    <string name="file_background">锁屏或切换应用后将继续处理</string>
-    <string name="file_background_no_resume">锁屏后将继续处理，退出应用需重新开始</string>
     <string name="file_state_paused">已暂停</string>
     <string name="file_state_finished">已完成</string>
     <string name="file_state_done_short">完成</string>

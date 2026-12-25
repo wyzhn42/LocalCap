@@ -30,6 +30,7 @@ import androidx.core.os.LocaleListCompat;
 import androidx.core.widget.NestedScrollView;
 
 import com.google.android.material.bottomsheet.BottomSheetDialog;
+import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.divider.MaterialDivider;
@@ -232,7 +233,7 @@ final class SettingsPage extends LinearLayout {
         LinearLayout aboutCard = groupedCard(context, 8);
         LinearLayout aboutHeader = new LinearLayout(context);
         aboutHeader.setOrientation(VERTICAL);
-        aboutHeader.setPadding(dp(context, 16), dp(context, 16), dp(context, 16), dp(context, 12));
+        aboutHeader.setPadding(dp(context, 16), dp(context, 16), dp(context, 16), dp(context, 8));
         TextView appName = text(context, R.string.app_title, 18, ON_SURFACE);
         appName.setTypeface(null, Typeface.BOLD);
         aboutHeader.addView(appName);
@@ -243,15 +244,18 @@ final class SettingsPage extends LinearLayout {
         aboutHeader.addView(versionLabel, verLp);
         add(aboutCard, aboutHeader, 0);
         addDivider(aboutCard);
-        View updateRow = addActionRow(aboutCard, R.string.check_updates, onUpdate);
-        updateRow.setId(R.id.check_updates);
-        Views.applyCardRowRipple(updateRow, 0, 0);
-        addDivider(aboutCard);
-        View sourceRow = addActionRow(aboutCard, R.string.about_source, onSource);
-        Views.applyCardRowRipple(sourceRow, 0, 0);
-        addDivider(aboutCard);
-        View feedbackRow = addActionRow(aboutCard, R.string.about_feedback, onFeedback);
-        Views.applyCardRowRipple(feedbackRow, 0, 20);
+        LinearLayout aboutBtns = new LinearLayout(context);
+        aboutBtns.setOrientation(VERTICAL);
+        aboutBtns.setPadding(dp(context, 16), dp(context, 8), dp(context, 16), dp(context, 16));
+        MaterialButton update = iconButton(context, R.string.check_updates,
+                R.drawable.ic_action_external, true, onUpdate);
+        update.setId(R.id.check_updates);
+        add(aboutBtns, update, 0);
+        add(aboutBtns, iconButton(context, R.string.about_source,
+                R.drawable.ic_action_external, false, onSource), 8);
+        add(aboutBtns, iconButton(context, R.string.about_feedback,
+                R.drawable.ic_action_external, false, onFeedback), 8);
+        add(aboutCard, aboutBtns, 0);
     }
 
     private static View rowOf(View inner) {

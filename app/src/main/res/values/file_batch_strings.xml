@@ -13,8 +13,6 @@
     <string name="file_chip_done">Done %1$d</string>
     <string name="file_chip_failed">Failed %1$d</string>
     <string name="file_chip_waiting">Waiting %1$d</string>
-    <string name="file_background">Continues in the background when locked or switched</string>
-    <string name="file_background_no_resume">Continues when locked; closing the app stops the job</string>
     <string name="file_state_paused">Paused</string>
     <string name="file_state_finished">Completed</string>
     <string name="file_state_done_short">Done</string>

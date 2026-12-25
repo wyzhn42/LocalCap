@@ -125,8 +125,7 @@ final class FileSubtitlePage extends LinearLayout {
     private final LinearLayout resultsList;
     private final TextView resultsMore;
 
-    // Footer hint & FAQ
-    private final TextView backgroundHint;
+    // FAQ
     private final MaterialCardView faqCard;
 
     // Sticky footer actions
@@ -149,7 +148,10 @@ final class FileSubtitlePage extends LinearLayout {
     private List<Result> renderedResults = Collections.emptyList();
     private boolean renderedResumable;
     private boolean renderedActive;
-    private int lastStage = -1;
+    private String lastLayoutKey;
+    private int lastScanNoticeRes;
+    private int lastMessageNoticeRes;
+    private int lastActionsHintKey = -1;
     private LinearLayout chipsRow;
     private TextView chipDone;
     private TextView chipFailed;
@@ -503,11 +505,6 @@ final class FileSubtitlePage extends LinearLayout {
         resultsCard.addView(resWrap);
         resultsCard.setVisibility(View.GONE);
         add(resultsCard, 8);
-
-        backgroundHint = label(13, colorOnSurfaceVariant());
-        backgroundHint.setGravity(Gravity.CENTER_HORIZONTAL);
-        backgroundHint.setVisibility(View.GONE);
-        add(backgroundHint, 16);
 
         faqCard = buildFileQuestions();
         add(faqCard, 16);
@@ -998,10 +995,6 @@ final class FileSubtitlePage extends LinearLayout {
         currentResumable = resumable;
         boolean completed = !active && !resumable && !batch.results().isEmpty();
         int stage = active ? 2 : resumable ? 3 : completed ? 4 : (!files.isEmpty() ? 1 : 0);
-        if (lastStage != -1 && lastStage != stage) {
-            UiMotion.beginTransition(this);
-        }
-        lastStage = stage;
 
         int checkedCount = 0;
         int checkedVid = 0;
@@ -1026,6 +1019,52 @@ final class FileSubtitlePage extends LinearLayout {
         boolean mixedSubtitlesSkipped = hasMediaWork && checkedSrt > 0 && !hasSubtitleWork;
         int actionableCount = (hasMediaWork ? checkedVid : 0) + (hasSubtitleWork ? checkedSrt : 0);
 
+        boolean hasSource = !files.isEmpty();
+        boolean showFolder = !onlyRemove && !subtitlesOnlyNoTranslate;
+        boolean showModel = files.isEmpty() || hasMediaWork;
+        boolean showScan = !active && !resumable && !completed && scanMessage != 0;
+        int activeScanRes = showScan ? scanMessage : 0;
+
+        boolean hideRedundantMessage = batch.message() == 0
+                || (resumable && batch.message() == R.string.file_resume_ready)
+                || (active && batch.cancelling() && (batch.message() == R.string.file_pausing
+                || batch.message() == R.string.file_cancelling));
+        boolean showBlock = !active && !resumable && !completed && !liveRunning && blockMessage != 0;
+        boolean showMixedSkip = !active && !resumable && !completed && !liveRunning && !showBlock && mixedSubtitlesSkipped;
+        int displayMessage = showBlock ? blockMessage
+                : !hideRedundantMessage ? batch.message()
+                : showMixedSkip ? R.string.file_mixed_subtitles_skipped : 0;
+        boolean showLive = liveRunning && !active;
+        boolean showSelection = !active && !resumable && !completed && !files.isEmpty();
+        boolean showActions = showSelection && totalSrt > 0;
+        boolean showResults = (active || resumable || completed) && !batch.results().isEmpty();
+        boolean showPermHint = showSelection && checkedSrt > 0 && !canRemoveSubtitles;
+        boolean showSkipHint = showSelection && checkedSrt > 0 && canRemoveSubtitles
+                && batchOptions.removeSubtitles() && translateEnabled;
+        int actionsHintKey = (showPermHint ? 1 : 0) | (showSkipHint ? 2 : 0);
+
+        String layoutKey = stage
+                + ":" + (showModel ? 1 : 0)
+                + ":" + activeScanRes
+                + ":" + displayMessage
+                + ":" + (showLive ? 1 : 0)
+                + ":" + (showSelection ? 1 : 0)
+                + ":" + (showActions ? 1 : 0)
+                + ":" + (showResults ? 1 : 0)
+                + ":" + (completed ? 1 : 0);
+        boolean reflowed = false;
+        if (lastLayoutKey != null && !lastLayoutKey.equals(layoutKey)) {
+            UiMotion.beginReflow(this, scanStatus.card(), message.card(), liveNotice.card());
+            reflowed = true;
+        }
+        boolean scanSwapped = lastScanNoticeRes != 0 && activeScanRes != 0
+                && lastScanNoticeRes != activeScanRes;
+        boolean msgSwapped = lastMessageNoticeRes != 0 && displayMessage != 0
+                && lastMessageNoticeRes != displayMessage;
+        lastLayoutKey = layoutKey;
+        lastScanNoticeRes = activeScanRes;
+        lastMessageNoticeRes = displayMessage;
+
         // Fallback to saved destination when activity was recreated right after completion.
         String effectiveSource = !source.isEmpty() ? source
                 : !batch.sourceName().isEmpty() ? batch.sourceName() : "";
@@ -1041,9 +1080,6 @@ final class FileSubtitlePage extends LinearLayout {
         // 1. Update hero Input/Output cards and Model card (Idle / Ready / Completed)
         sourceValue.setText(sourceDisplay);
         modelValueView.setText(modelValue);
-        boolean hasSource = !files.isEmpty();
-        boolean showFolder = !onlyRemove && !subtitlesOnlyNoTranslate;
-        boolean showModel = files.isEmpty() || hasMediaWork;
         boolean destMissing = showFolder && effectiveDest.isEmpty();
 
         applyTonalBadge(sourceIcon, !hasSource
@@ -1118,41 +1154,28 @@ final class FileSubtitlePage extends LinearLayout {
         newTask.setVisibility(completed ? View.VISIBLE : View.GONE);
 
         // 4. Inline status & scan notice cards
-        boolean showScan = !active && !resumable && !completed && scanMessage != 0;
         scanStatus.card().setVisibility(showScan ? View.VISIBLE : View.GONE);
         if (showScan) {
             boolean scanning = scanMessage == R.string.file_scanning;
             updateNotice(scanStatus, scanMessage, isErrorNotice(scanMessage), scanning);
+            if (scanSwapped) UiMotion.animateContentSwap(scanStatus.card().getChildAt(0));
         }
 
-        boolean hideRedundantMessage = batch.message() == 0
-                || (resumable && batch.message() == R.string.file_resume_ready)
-                || (active && batch.cancelling() && (batch.message() == R.string.file_pausing
-                || batch.message() == R.string.file_cancelling));
-        boolean showBlock = !active && !resumable && !completed && !liveRunning && blockMessage != 0;
-        boolean showMixedSkip = !active && !resumable && !completed && !liveRunning && !showBlock && mixedSubtitlesSkipped;
-        if (showBlock) {
+        if (displayMessage != 0) {
             message.card().setVisibility(View.VISIBLE);
-            updateNotice(message, blockMessage, false, false);
-        } else if (!hideRedundantMessage) {
-            message.card().setVisibility(View.VISIBLE);
-            updateNotice(message, batch.message(), isErrorNotice(batch.message()), false);
-        } else if (showMixedSkip) {
-            message.card().setVisibility(View.VISIBLE);
-            updateNotice(message, R.string.file_mixed_subtitles_skipped, false, false);
+            boolean isErr = !showBlock && !hideRedundantMessage && isErrorNotice(displayMessage);
+            updateNotice(message, displayMessage, isErr, false);
+            if (msgSwapped) UiMotion.animateContentSwap(message.card().getChildAt(0));
         } else {
             message.card().setVisibility(View.GONE);
         }
 
-        boolean showLive = liveRunning && !active;
         liveNotice.card().setVisibility(showLive ? View.VISIBLE : View.GONE);
         stopLive.setVisibility(showLive ? View.VISIBLE : View.GONE);
 
         // 5. Batch files card & multi-select actions card (Ready state)
-        boolean showSelection = !active && !resumable && !completed && !files.isEmpty();
         selectionHeaderRow.setVisibility(showSelection ? View.VISIBLE : View.GONE);
         selectionCard.setVisibility(showSelection ? View.VISIBLE : View.GONE);
-        boolean showActions = showSelection && totalSrt > 0;
         actionsHeaderRow.setVisibility(showActions ? View.VISIBLE : View.GONE);
         actionsCard.setVisibility(showActions ? View.VISIBLE : View.GONE);
         if (showSelection) {
@@ -1176,8 +1199,9 @@ final class FileSubtitlePage extends LinearLayout {
 
                 boolean removeEnabled = checkedSrt > 0 && canRemoveSubtitles;
                 setActionRowEnabled(rowRemoveSrt, cbRemoveSrt, removeEnabled);
-                boolean showPermHint = checkedSrt > 0 && !canRemoveSubtitles;
-                boolean showSkipHint = removeEnabled && batchOptions.removeSubtitles() && translateEnabled;
+                if (!reflowed && lastActionsHintKey != -1 && lastActionsHintKey != actionsHintKey) {
+                    UiMotion.beginExpand(actionsCard);
+                }
                 removePermHint.setVisibility(showPermHint ? View.VISIBLE : View.GONE);
                 removeSkipHint.setVisibility(showSkipHint ? View.VISIBLE : View.GONE);
                 Views.applyCardRowRipple(rowRemoveSrt, 20, (showPermHint || showSkipHint) ? 0 : 20);
@@ -1185,9 +1209,9 @@ final class FileSubtitlePage extends LinearLayout {
                 bindingActions = false;
             }
         }
+        lastActionsHintKey = actionsHintKey;
 
         // 6. Queue / Results Card (Active / Resumable / Completed)
-        boolean showResults = (active || resumable || completed) && !batch.results().isEmpty();
         resultsHeading.setVisibility(showResults ? View.VISIBLE : View.GONE);
         resultsCard.setVisibility(showResults ? View.VISIBLE : View.GONE);
         if (showResults) {
@@ -1210,15 +1234,7 @@ final class FileSubtitlePage extends LinearLayout {
             renderedResults = Collections.emptyList();
         }
 
-        // 7. Background note (Active only)
-        boolean showBgHint = active && !batch.cancelling();
-        backgroundHint.setVisibility(showBgHint ? View.VISIBLE : View.GONE);
-        if (showBgHint) {
-            backgroundHint.setText(FileSubtitleService.supportsResume()
-                    ? R.string.file_background : R.string.file_background_no_resume);
-        }
-
-        // 8. Sticky footer buttons
+        // 7. Sticky footer buttons
         generate.setVisibility(active || completed ? View.GONE : View.VISIBLE);
         generate.setEnabled(canGenerate);
         if (resumable) {
