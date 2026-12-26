@@ -55,6 +55,7 @@ import java.util.stream.Collectors;
 
 public final class MainActivity extends AppCompatActivity {
     public static final String EXTRA_OPEN_FILES = "open_files";
+    public static final String EXTRA_START_CAPTIONS = "start_captions";
     private static final int REQUEST_OVERLAY = 1;
     private static final int REQUEST_PERMISSIONS = 2;
     private static final int REQUEST_PROJECTION = 3;
@@ -163,6 +164,7 @@ public final class MainActivity extends AppCompatActivity {
                     renderRecognitionStatus();
                 }, this::pickDiagnosticsDestination, this::updateStatus);
         setContentView(screen.view());
+        boolean quickStartRequested = false;
         if (savedInstanceState != null) {
             screen.restoreTab(savedInstanceState.getInt("selected_tab", R.id.nav_captions));
             String updateTag = savedInstanceState.getString("update_tag");
@@ -174,6 +176,7 @@ public final class MainActivity extends AppCompatActivity {
             }
         } else {
             openFilesFromNotification(getIntent());
+            quickStartRequested = consumeStartCaptionsExtra(getIntent());
             maybeAutoCheckForUpdates();
         }
         if (inputFolder != null) {
@@ -183,6 +186,8 @@ public final class MainActivity extends AppCompatActivity {
         }
         if (savedInstanceState != null) {
             screen.openSheet(savedInstanceState.getInt("selected_sheet"));
+        } else if (quickStartRequested) {
+            handleQuickStartIntent();
         }
     }
 
@@ -249,12 +254,31 @@ public final class MainActivity extends AppCompatActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         openFilesFromNotification(intent);
+        if (consumeStartCaptionsExtra(intent)) {
+            handleQuickStartIntent();
+        }
     }
 
     private void openFilesFromNotification(Intent intent) {
-        if (intent.getBooleanExtra(EXTRA_OPEN_FILES, false)) {
+        if (intent != null && intent.getBooleanExtra(EXTRA_OPEN_FILES, false)) {
             screen.closeSheet();
             screen.navigateTo(R.id.nav_files);
+        }
+    }
+
+    private boolean consumeStartCaptionsExtra(Intent intent) {
+        if (intent == null || !intent.getBooleanExtra(EXTRA_START_CAPTIONS, false)) {
+            return false;
+        }
+        intent.removeExtra(EXTRA_START_CAPTIONS);
+        return true;
+    }
+
+    private void handleQuickStartIntent() {
+        screen.closeSheet();
+        screen.navigateTo(R.id.nav_captions);
+        if (!CaptionService.isRunning() && !FileSubtitleService.state().active()) {
+            startCaptions();
         }
     }
 
@@ -462,6 +486,7 @@ public final class MainActivity extends AppCompatActivity {
         if (!CaptionService.isRunning() && !models.state().busy() && !FileSubtitleService.state().active()) {
             preferences.edit().putString(CaptionSettings.MODEL_PACK, pack.id()).apply();
             localStatus = 0;
+            CaptionTileService.requestSync(this);
             updateStatus();
         }
     }

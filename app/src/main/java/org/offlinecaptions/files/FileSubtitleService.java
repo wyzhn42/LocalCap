@@ -138,6 +138,7 @@ public final class FileSubtitleService extends Service {
     private static final Set<Runnable> listeners = new HashSet<>();
     private static State state = new State(false, false, Collections.emptyList(), -1, 0);
     private static Request request;
+    private static Context appContext;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private Thread worker;
@@ -324,6 +325,7 @@ public final class FileSubtitleService extends Service {
     }
 
     private static void launch(Context context) {
+        appContext = context.getApplicationContext();
         Request job = request;
         List<Result> pending = List.copyOf(job.results());
         update(new State(true, false, false, pending, -1, -1,
@@ -934,9 +936,13 @@ public final class FileSubtitleService extends Service {
     }
 
     private static void update(State next) {
+        boolean activeChanged = state.active() != next.active();
         state = next;
         for (Runnable listener : listeners) {
             listener.run();
+        }
+        if (activeChanged && appContext != null) {
+            org.offlinecaptions.CaptionTileService.requestSync(appContext);
         }
     }
 }
