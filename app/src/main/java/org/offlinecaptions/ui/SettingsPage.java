@@ -116,7 +116,15 @@ final class SettingsPage extends LinearLayout {
                     refreshTranslationSummaries(context);
                     onSettingsChanged.run();
                 });
-        Views.applyCardRowRipple(rowOf(liveTranslateDetail), 0, 20);
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            Views.applyCardRowRipple(rowOf(liveTranslateDetail), 0, 0);
+            addDivider(liveCard);
+            View qsTileRow = addActionRow(liveCard, R.string.qs_tile_add_title, R.string.qs_tile_add_detail,
+                    () -> org.offlinecaptions.CaptionTileService.requestAddTile(context));
+            Views.applyCardRowRipple(qsTileRow, 0, 20);
+        } else {
+            Views.applyCardRowRipple(rowOf(liveTranslateDetail), 0, 20);
+        }
 
         // 3. File subtitles (matches tab name; pause splitting and LLM correction default ON)
         fileSection = sectionHeading(context, R.string.settings_video_subtitles);
@@ -711,6 +719,10 @@ final class SettingsPage extends LinearLayout {
     }
 
     private static View addActionRow(LinearLayout card, int titleRes, Runnable onClick) {
+        return addActionRow(card, titleRes, 0, onClick);
+    }
+
+    private static View addActionRow(LinearLayout card, int titleRes, int detailRes, Runnable onClick) {
         Context context = card.getContext();
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(HORIZONTAL);
@@ -718,10 +730,20 @@ final class SettingsPage extends LinearLayout {
         row.setMinimumHeight(dp(context, 56));
         row.setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12));
 
+        LinearLayout textCol = new LinearLayout(context);
+        textCol.setOrientation(VERTICAL);
         TextView title = text(context, titleRes, 15, ON_SURFACE);
-        LayoutParams titleParams = new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        titleParams.setMarginEnd(dp(context, 8));
-        row.addView(title, titleParams);
+        textCol.addView(title);
+        if (detailRes != 0) {
+            TextView detail = text(context, detailRes, 13, ON_VARIANT);
+            LayoutParams detailParams = new LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            detailParams.topMargin = dp(context, 2);
+            textCol.addView(detail, detailParams);
+        }
+        LayoutParams colParams = new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        colParams.setMarginEnd(dp(context, 8));
+        row.addView(textCol, colParams);
 
         ImageView chevron = new ImageView(context);
         chevron.setImageResource(R.drawable.ic_chevron);

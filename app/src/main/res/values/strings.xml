@@ -219,4 +219,15 @@
     <string name="translate_mode_preview_split_desc">Split panes in live overlay; merged bilingual in file export</string>
     <string name="translate_preview_src_en" translatable="false">The weather is nice today. Let’s go for a walk.</string>
     <string name="translate_preview_dst_zh" translatable="false">今天天气真不错，我们出去走走吧。</string>
+    <string name="qs_tile_state_on">On</string>
+    <string name="qs_tile_state_preparing">Preparing…</string>
+    <string name="qs_tile_state_off">Off</string>
+    <string name="qs_tile_state_file_busy">File job running</string>
+    <string name="qs_tile_state_model_busy">Importing model</string>
+    <string name="qs_tile_state_no_model">No model</string>
+    <string name="qs_tile_add_title">Add Quick Settings tile</string>
+    <string name="qs_tile_add_detail">Toggle live captions from Quick Settings</string>
+    <string name="qs_tile_add_added">Added to Quick Settings</string>
+    <string name="qs_tile_add_exists">Already in Quick Settings</string>
+    <string name="qs_tile_add_failed">Could not add the tile. Add it from Quick Settings edit mode.</string>
 </resources>

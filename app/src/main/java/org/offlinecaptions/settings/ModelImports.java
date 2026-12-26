@@ -92,9 +92,13 @@ public final class ModelImports {
     }
 
     private void update(State next) {
+        boolean busyChanged = state.busy() != next.busy();
         state = next;
         for (Runnable listener : listeners) {
             listener.run();
+        }
+        if (busyChanged) {
+            org.offlinecaptions.CaptionTileService.requestSync(context);
         }
     }
 }
