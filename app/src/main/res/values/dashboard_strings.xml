@@ -1,11 +1,8 @@
 <resources>
-    <string name="dashboard_heading">Recognition status</string>
     <string name="dashboard_resources">App resource usage</string>
     <string name="dashboard_acceleration">Hardware acceleration</string>
     <string name="dashboard_unavailable">No data yet</string>
-    <string name="home_no_model_status">No model installed</string>
     <string name="home_install_model">Install recognition model</string>
-    <string name="home_open_plugins">Open plugins</string>
     <string name="home_install_action">Install</string>
     <string name="home_waiting_model">Select a model</string>
     <string name="home_live_settings_value">Appearance</string>
