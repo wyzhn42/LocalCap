@@ -26,16 +26,22 @@ public final class AiEndpointProber {
     public record ProbeResult(boolean ok, String endpointUrl, String apiFormat,
                               List<String> models, String detail) {}
 
+    static final int MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
+    static final int MAX_ERROR_BYTES = 512 * 1024;
+
     private AiEndpointProber() {}
 
     public static String normalizeBase(String rawInput) {
         if (rawInput == null) return "";
         String trimmed = rawInput.trim();
         if (trimmed.isEmpty()) return "";
-        if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
-            String lower = trimmed.toLowerCase(Locale.ROOT);
-            boolean local = lower.startsWith("localhost") || lower.startsWith("127.0.0.1")
-                    || lower.startsWith("192.168.") || lower.startsWith("10.");
+        String lower = trimmed.toLowerCase(Locale.ROOT);
+        if (lower.startsWith("http://")) {
+            trimmed = "http://" + trimmed.substring(7);
+        } else if (lower.startsWith("https://")) {
+            trimmed = "https://" + trimmed.substring(8);
+        } else {
+            boolean local = AiRequestOptions.isLocalHost("http://" + trimmed);
             trimmed = (local ? "http://" : "https://") + trimmed;
         }
         while (trimmed.endsWith("/")) {
@@ -111,7 +117,7 @@ public final class AiEndpointProber {
                 lastDetail = "HTTP " + code;
             } catch (IOException error) {
                 lastDetail = error.getClass().getSimpleName() + ": "
-                        + AiRequestOptions.redactSecret(error.getMessage(), apiKey);
+                        + AiRequestOptions.redactSecrets(error.getMessage(), apiKey, customHeaders);
             }
         }
         return new ProbeResult(false, chatCandidates.get(0), FORMAT_OPENAI, models, lastDetail);
@@ -201,9 +207,18 @@ public final class AiEndpointProber {
     }
 
     static String readStream(InputStream stream) throws IOException {
+        return readStream(stream, MAX_RESPONSE_BYTES);
+    }
+
+    static String readStream(InputStream stream, int maxBytes) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buf = new byte[4096];
+        int total = 0;
         for (int n; (n = stream.read(buf)) != -1; ) {
+            total += n;
+            if (total > maxBytes) {
+                throw new IOException("Response body exceeded " + maxBytes + " bytes");
+            }
             out.write(buf, 0, n);
         }
         return out.toString(StandardCharsets.UTF_8.name());

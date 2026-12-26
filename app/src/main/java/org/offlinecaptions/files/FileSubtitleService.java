@@ -618,7 +618,6 @@ public final class FileSubtitleService extends Service {
                 setResult(job, index, new Result(input.displayPath(), Step.PROCESSING, "", 0));
                 try {
                     String outputNote = "";
-                    boolean translatedOk = true;
                     if (opts.translateExisting() && exporter != null && corrector != null) {
                         String raw = readSubtitle(getContentResolver(), input.uri());
                         String asSrt = SubtitleFormats.toSrt(raw, input.name());
@@ -628,25 +627,25 @@ public final class FileSubtitleService extends Service {
                                     R.string.file_subtitle_empty));
                             continue;
                         }
-                        var batch = org.offlinecaptions.core.SrtBatchProcessor.correctSrtDetailed(
+                        String translatedSrt = org.offlinecaptions.core.SrtBatchProcessor.correctSrtStrict(
                                 asSrt, corrector, 16, (doneCues, totalCues) -> {
                                     double local = totalCues <= 0 ? 0.0
                                             : (filePos + doneCues / (double) totalCues) / totalSrts;
                                     int pct = Math.min(100, (int) Math.round(progressBase + local * progressSpan));
                                     postSubtitleProgress(job, pct, lastNotify, false);
                                 });
-                        if (batch.allFailed()) {
-                            translatedOk = false;
-                            setResult(job, index, new Result(input.displayPath(), Step.FAILED, "",
-                                    R.string.file_translate_failed));
-                            continue;
+                        if (stopping || Thread.currentThread().isInterrupted()) {
+                            throw new InterruptedException();
                         }
-                        String outputText = SubtitleFormats.fromSrt(batch.content(), input.name(), raw);
+                        String outputText = SubtitleFormats.fromSrt(translatedSrt, input.name(), raw);
                         outputNote = exporter.writeSubtitle(new ExportCheckpoint(directory, index),
                                 input.name(), suffix, outputText);
                     }
-                    // Delete only after any requested translation finishes writing safely.
-                    if (opts.removeSubtitles() && translatedOk) {
+                    // Delete only after any requested translation finishes writing safely and without cancellation.
+                    if (opts.removeSubtitles()) {
+                        if (stopping || Thread.currentThread().isInterrupted()) {
+                            throw new InterruptedException();
+                        }
                         boolean deleted = android.provider.DocumentsContract.deleteDocument(
                                 getContentResolver(), input.uri());
                         if (!deleted) {
@@ -670,7 +669,9 @@ public final class FileSubtitleService extends Service {
                     }
                     Log.w("LocalCapFiles", "SRT batch item failed", error);
                     setResult(job, index, new Result(input.displayPath(), Step.FAILED, "",
-                            opts.onlyRemove() ? R.string.file_remove_failed : R.string.file_export_failed));
+                            opts.onlyRemove() ? R.string.file_remove_failed
+                                    : opts.translateExisting() ? R.string.file_translate_failed
+                                    : R.string.file_export_failed));
                 }
             }
         } finally {
@@ -695,13 +696,22 @@ public final class FileSubtitleService extends Service {
         });
     }
 
+    private static final int MAX_SRT_BYTES = 32 * 1024 * 1024;
+
     /** Reads a subtitle file in any supported encoding (UTF-8, UTF-16 with BOM or GB18030). */
     private static String readSubtitle(ContentResolver resolver, Uri uri) throws IOException {
         try (var in = resolver.openInputStream(uri)) {
             if (in == null) throw new IOException("Subtitle file unavailable");
             var out = new java.io.ByteArrayOutputStream();
             byte[] buf = new byte[4096];
-            for (int n; (n = in.read(buf)) != -1; ) out.write(buf, 0, n);
+            int total = 0;
+            for (int n; (n = in.read(buf)) != -1; ) {
+                total += n;
+                if (total > MAX_SRT_BYTES) {
+                    throw new IOException("Subtitle file exceeded " + MAX_SRT_BYTES + " bytes");
+                }
+                out.write(buf, 0, n);
+            }
             return SubtitleFormats.decode(out.toByteArray());
         }
     }
