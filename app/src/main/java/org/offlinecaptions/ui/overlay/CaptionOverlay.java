@@ -201,7 +201,8 @@ public final class CaptionOverlay {
             windowPadding += buttonParams.width + buttonParams.leftMargin;
         }
         int available = Math.max(1, area.width() - dp(context, 16));
-        int widthLimit = Math.min(available, Math.max(windowPadding + 1,
+        int minReadableWidth = Math.min(available, windowPadding + dp(context, 140));
+        int widthLimit = Math.min(available, Math.max(Math.max(windowPadding + 1, minReadableWidth),
                 available * appearance.widthPercent() / 100));
         TextPaint paint = caption.getPaint();
         float desired = Layout.getDesiredWidth(primaryMessage, paint);

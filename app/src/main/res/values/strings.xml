@@ -118,6 +118,7 @@
     <string name="ai_api_probing">Scanning common endpoints…</string>
     <string name="ai_api_probe_ok">Connected: %1$s</string>
     <string name="ai_api_probe_fail">Probe failed: %1$s</string>
+    <string name="ai_secret_save_failed">Could not encrypt and save on this device</string>
     <string name="ai_live_correction">(Experimental) Language model polish</string>
     <string name="ai_live_local_notice_title">Use the local model in live captions</string>
     <string name="ai_live_local_notice_message">Uses extra CPU and memory and may add latency.</string>
@@ -149,7 +150,7 @@
     <string name="update_card_subtitle">Tap to view release notes</string>
     <string name="update_dismiss">Dismiss update notice</string>
     <string name="update_dialog_versions">Current: %1$s\nLatest: %2$s</string>
-    <string name="preview_text" translatable="false">Let’s pick up where we left off.\nWe can keep watching with captions.</string>
+    <string name="preview_text">Let’s pick up where we left off.\nWe can keep watching with captions.</string>
     <string name="edition_lite" translatable="false">Lite</string>
     <string name="edition_standard" translatable="false">Standard</string>
     <string name="edition_large" translatable="false">Large</string>

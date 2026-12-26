@@ -190,6 +190,66 @@ public final class Views {
         return view;
     }
 
+    /**
+     * Builds a standard Material 3 two-tier switch row: left column holds a 15sp title and optional
+     * 13sp supporting text; right side holds the MaterialSwitch; entire row is clickable with ripple.
+     */
+    static LinearLayout switchRow(Context context, int titleRes, int detailRes, int titleColor,
+                                  int detailColor, boolean initial, int switchId,
+                                  java.util.function.Consumer<Boolean> onChanged,
+                                  com.google.android.material.materialswitch.MaterialSwitch[] outSwitch) {
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(context, 56));
+        row.setPaddingRelative(dp(context, 4), dp(context, 10), dp(context, 4), dp(context, 10));
+
+        LinearLayout textCol = new LinearLayout(context);
+        textCol.setOrientation(LinearLayout.VERTICAL);
+        TextView title = new TextView(context);
+        title.setText(titleRes);
+        title.setTextSize(15);
+        title.setTextColor(titleColor);
+        textCol.addView(title);
+        if (detailRes != 0) {
+            TextView detail = new TextView(context);
+            detail.setText(detailRes);
+            detail.setTextSize(13);
+            detail.setTextColor(detailColor);
+            LinearLayout.LayoutParams detailLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            detailLp.topMargin = dp(context, 2);
+            textCol.addView(detail, detailLp);
+        }
+        LinearLayout.LayoutParams colLp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        colLp.setMarginEnd(dp(context, 12));
+        row.addView(textCol, colLp);
+
+        com.google.android.material.materialswitch.MaterialSwitch toggle =
+                new com.google.android.material.materialswitch.MaterialSwitch(context);
+        if (switchId != 0) {
+            toggle.setId(switchId);
+        }
+        toggle.setMinHeight(dp(context, 48));
+        toggle.setContentDescription(context.getString(titleRes));
+        toggle.setChecked(initial);
+        if (onChanged != null) {
+            toggle.setOnCheckedChangeListener((button, checked) -> onChanged.accept(checked));
+        }
+        row.addView(toggle);
+        row.setClickable(true);
+        row.setFocusable(true);
+        applyPillRipple(row, 12);
+        row.setOnClickListener(v -> {
+            if (toggle.isEnabled()) toggle.toggle();
+        });
+        if (outSwitch != null && outSwitch.length > 0) {
+            outSwitch[0] = toggle;
+        }
+        return row;
+    }
+
     static MaterialButton button(Context context, int title, boolean outlined, Runnable action) {
         MaterialButton button = outlined ? new MaterialButton(context, null,
                 com.google.android.material.R.attr.materialButtonOutlinedStyle) : new MaterialButton(context);

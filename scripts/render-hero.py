@@ -10,41 +10,39 @@ STRINGS = {
         "title": "LocalCap",
         "subtitle": "An Offline Captions & Subtitles App for Android Devices.",
         "tab_captions": "Live captions",
-        "tab_files": "Transcribe files",
+        "tab_files": "File subtitles",
         "tab_plugins": "Plugins",
         "tab_settings": "Settings",
         "heading": "Live captions",
-        "status_running": "Listening",
-        "action": "Stop live captions",
+        "status_running": "Captions on",
         "current_model": "Current model",
         "model_value": "Nemotron",
         "overlay": "Live caption settings",
-        "overlay_value": "Style &amp; lines",
+        "overlay_value": "Appearance",
         "resources": "App resource usage",
-        "mem_badge": "420 MiB",
+        "mem_badge": "RAM 420 MB",
         "cpu_badge": "CPU 18%",
         "acceleration": "Hardware acceleration",
-        "acceleration_value": "NNAPI + CPU",
+        "acceleration_value": "NNAPI",
     },
     "zh": {
         "title": "LocalCap",
         "subtitle": "Android 设备的离线实时字幕与字幕生成应用。",
         "tab_captions": "实时字幕",
-        "tab_files": "字幕识别",
+        "tab_files": "文件字幕",
         "tab_plugins": "插件",
         "tab_settings": "设置",
         "heading": "实时字幕",
-        "status_running": "正在识别",
-        "action": "停止实时字幕",
+        "status_running": "字幕已开启",
         "current_model": "当前模型",
         "model_value": "Nemotron",
         "overlay": "实时字幕设置",
-        "overlay_value": "外观与行高",
+        "overlay_value": "浮窗外观",
         "resources": "应用占用",
-        "mem_badge": "420 MiB",
+        "mem_badge": "内存 420 MB",
         "cpu_badge": "CPU 18%",
         "acceleration": "硬件加速",
-        "acceleration_value": "NNAPI + CPU",
+        "acceleration_value": "NNAPI",
     },
 }
 
@@ -169,61 +167,59 @@ HTML_TEMPLATE = """<!doctype html>
     color: #1D1B20;
     margin-bottom: 22px;
   }}
-  .group-card {{
-    background: #F3EDF7;
-    border-radius: 24px;
-    overflow: hidden;
-    margin-bottom: 16px;
-  }}
-  .status-body {{
-    padding: 22px;
+  .hero-action {{
+    background: #6750A4;
+    color: #FFFFFF;
+    border-radius: 32px;
+    min-height: 124px;
+    padding: 28px 26px 28px 30px;
     display: flex;
-    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
     gap: 18px;
+    margin-bottom: 18px;
   }}
-  .status-row {{
+  .hero-action-title {{
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: -0.3px;
+  }}
+  .hero-action-right {{
     display: flex;
     align-items: center;
-    gap: 14px;
-  }}
-  .status-icon-wrap {{
-    width: 40px;
-    height: 40px;
-    border-radius: 20px;
-    background: #EADDFF;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-  }}
-  .status-text {{
-    flex: 1;
-    font-size: 19px;
-    font-weight: 600;
-    color: #1D1B20;
+    gap: 18px;
   }}
   .waveform {{
     display: flex;
     align-items: center;
     gap: 4px;
-    height: 26px;
+    height: 28px;
   }}
   .wave-bar {{
     width: 4px;
     border-radius: 2px;
-    background: #6750A4;
+    background: #FFFFFF;
   }}
-  .primary-btn {{
-    height: 58px;
-    border-radius: 29px;
-    background: #6750A4;
-    color: #FFFFFF;
+  .hero-circle {{
+    width: 62px;
+    height: 62px;
+    border-radius: 31px;
+    background: #FFFFFF;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 10px;
-    font-size: 18px;
-    font-weight: 600;
+  }}
+  .req-card {{
+    background: #ECE6F0;
+    border-radius: 24px;
+    overflow: hidden;
+    margin-bottom: 20px;
+  }}
+  .sec-card {{
+    background: #F7F2FA;
+    border-radius: 24px;
+    overflow: hidden;
+    margin-bottom: 14px;
   }}
   .nav-row {{
     display: flex;
@@ -231,16 +227,27 @@ HTML_TEMPLATE = """<!doctype html>
     padding: 18px 22px;
     gap: 16px;
   }}
+  .nav-row.compact {{
+    padding: 15px 22px;
+  }}
   .nav-label {{
     flex: 1;
     font-size: 18px;
     color: #1D1B20;
+    font-weight: 500;
+  }}
+  .nav-label.muted {{
+    font-size: 17px;
+    color: #49454F;
     font-weight: 400;
   }}
   .nav-value {{
     font-size: 16px;
     color: #49454F;
     font-weight: 500;
+  }}
+  .nav-value.strong {{
+    color: #1D1B20;
   }}
   .nav-value.primary {{
     color: #6750A4;
@@ -250,13 +257,13 @@ HTML_TEMPLATE = """<!doctype html>
     height: 1px;
     background: #CAC4D0;
     margin: 0 22px;
-    opacity: 0.7;
+    opacity: 0.55;
   }}
   .usage-row {{
-    padding: 18px 22px;
+    padding: 16px 22px 17px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 11px;
   }}
   .usage-top {{
     display: flex;
@@ -265,10 +272,15 @@ HTML_TEMPLATE = """<!doctype html>
   }}
   .usage-label {{
     flex: 1;
-    font-size: 18px;
-    color: #1D1B20;
+    font-size: 17px;
+    color: #49454F;
     font-weight: 400;
     margin-left: 4px;
+  }}
+  .usage-pills {{
+    display: flex;
+    gap: 8px;
+    margin-left: 40px;
   }}
   .metric-pill {{
     background: #E6E0E9;
@@ -276,7 +288,7 @@ HTML_TEMPLATE = """<!doctype html>
     font-size: 13px;
     font-weight: 600;
     padding: 5px 11px;
-    border-radius: 12px;
+    border-radius: 10px;
     font-variant-numeric: tabular-nums;
   }}
   .metric-pill.primary {{
@@ -291,7 +303,7 @@ HTML_TEMPLATE = """<!doctype html>
     overflow: hidden;
   }}
   .cpu-fill {{
-    width: 18%;
+    width: 24%;
     height: 100%;
     border-radius: 3px;
     background: #6750A4;
@@ -343,61 +355,60 @@ HTML_TEMPLATE = """<!doctype html>
         <div class="content">
           <div class="page-heading">{heading}</div>
 
-          <!-- Card 1: Active status + waveform + Stop button -->
-          <div class="group-card">
-            <div class="status-body">
-              <div class="status-row">
-                <div class="status-icon-wrap">
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="#6750A4"><path d="M19 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm-8 7H9.5v-.5h-2v3h2V13H11v1a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1zm7 0h-1.5v-.5h-2v3h2V13H18v1a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1z"/></svg>
-                </div>
-                <div class="status-text">{status_running}</div>
-                <div class="waveform">
-                  <div class="wave-bar" style="height: 10px;"></div>
-                  <div class="wave-bar" style="height: 22px;"></div>
-                  <div class="wave-bar" style="height: 15px;"></div>
-                  <div class="wave-bar" style="height: 25px;"></div>
-                  <div class="wave-bar" style="height: 12px;"></div>
-                </div>
+          <!-- Card 1: Whole-card primary action (active running state) -->
+          <div class="hero-action">
+            <div class="hero-action-title">{status_running}</div>
+            <div class="hero-action-right">
+              <div class="waveform">
+                <div class="wave-bar" style="height: 11px;"></div>
+                <div class="wave-bar" style="height: 23px;"></div>
+                <div class="wave-bar" style="height: 16px;"></div>
+                <div class="wave-bar" style="height: 26px;"></div>
+                <div class="wave-bar" style="height: 12px;"></div>
               </div>
-              <div class="primary-btn">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="#FFFFFF"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm3 13H9V9h6v6z"/></svg>
-                <span>{action}</span>
+              <div class="hero-circle">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="#6750A4"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
               </div>
             </div>
           </div>
 
-          <!-- Card 2: Grouped config (Current model + Live caption settings) -->
-          <div class="group-card">
+          <!-- Card 2: Required Current Model card -->
+          <div class="req-card">
             <div class="nav-row">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="#49454F"><path d="M4 8h4V4H4v4zm6 12h4v-4h-4v4zm-6 0h4v-4H4v4zm0-6h4v-4H4v4zm6 0h4v-4h-4v4zm6-10v4h4V4h-4zm-6 4h4V4h-4v4zm6 6h4v-4h-4v4zm0 6h4v-4h-4v4z"/></svg>
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="#6750A4"><path d="M4 8h4V4H4v4zm6 12h4v-4h-4v4zm-6 0h4v-4H4v4zm0-6h4v-4H4v4zm6 0h4v-4h-4v4zm6-10v4h4V4h-4zm-6 4h4V4h-4v4zm6 6h4v-4h-4v4zm0 6h4v-4h-4v4z"/></svg>
               <div class="nav-label">{current_model}</div>
-              <div class="nav-value">{model_value}</div>
+              <div class="nav-value strong">{model_value}</div>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="#49454F"><path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
             </div>
-            <div class="divider"></div>
-            <div class="nav-row">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="#49454F"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
-              <div class="nav-label">{overlay}</div>
+          </div>
+
+          <!-- Card 3: Secondary Live Caption Settings card -->
+          <div class="sec-card">
+            <div class="nav-row compact">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="#49454F"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
+              <div class="nav-label muted">{overlay}</div>
               <div class="nav-value">{overlay_value}</div>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="#49454F"><path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
             </div>
           </div>
 
-          <!-- Card 3: Grouped runtime status (App resource usage + CPU bar + Hardware acceleration) -->
-          <div class="group-card">
+          <!-- Card 4: Secondary Runtime Status card -->
+          <div class="sec-card">
             <div class="usage-row">
               <div class="usage-top">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="#49454F"><path d="M15 9H9v6h6V9zm-2 4h-2v-2h2v2zm8-2V9h-2V7c0-1.1-.9-2-2-2h-2V3h-2v2h-2V3H9v2H7c-1.1 0-2 .9-2 2v2H3v2h2v2H3v2h2v2c0 1.1.9 2 2 2h2v2h2v-2h2v2h2v-2h2c1.1 0 2-.9 2-2v-2h2v-2h-2v-2h2zm-4 6H7V7h10v10z"/></svg>
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="#49454F"><path d="M15 9H9v6h6V9zm-2 4h-2v-2h2v2zm8-2V9h-2V7c0-1.1-.9-2-2-2h-2V3h-2v2h-2V3H9v2H7c-1.1 0-2 .9-2 2v2H3v2h2v2H3v2h2v2c0 1.1.9 2 2 2h2v2h2v-2h2v2h2v-2h2c1.1 0 2-.9 2-2v-2h2v-2h-2v-2h2zm-4 6H7V7h10v10z"/></svg>
                 <div class="usage-label">{resources}</div>
+              </div>
+              <div class="usage-pills">
                 <div class="metric-pill">{mem_badge}</div>
                 <div class="metric-pill primary">{cpu_badge}</div>
               </div>
               <div class="cpu-track"><div class="cpu-fill"></div></div>
             </div>
             <div class="divider"></div>
-            <div class="nav-row">
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="#6750A4"><path d="M7 2v11h3v9l7-12h-4l4-8z"/></svg>
-              <div class="nav-label">{acceleration}</div>
+            <div class="nav-row compact">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="#6750A4"><path d="M7 2v11h3v9l7-12h-4l4-8z"/></svg>
+              <div class="nav-label muted">{acceleration}</div>
               <div class="nav-value primary">{acceleration_value}</div>
               <svg width="20" height="20" viewBox="0 0 24 24" fill="#49454F"><path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
             </div>
