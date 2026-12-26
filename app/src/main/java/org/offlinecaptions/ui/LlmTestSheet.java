@@ -246,7 +246,7 @@ final class LlmTestSheet extends LinearLayout {
         String url = settings.getString(CaptionSettings.AI_API_BASE_URL, "");
         String key = org.offlinecaptions.settings.SecretStore.readApiKey(getContext());
         String model = settings.getString(CaptionSettings.AI_API_MODEL, "");
-        String customHeaders = settings.getString(CaptionSettings.AI_API_CUSTOM_HEADERS, "");
+        String customHeaders = org.offlinecaptions.settings.SecretStore.readCustomHeaders(getContext());
         String extraBody = settings.getString(CaptionSettings.AI_API_EXTRA_BODY, "");
         String session = testSessionId;
         boolean proofread = proofreadSwitch.isChecked();
@@ -280,7 +280,8 @@ final class LlmTestSheet extends LinearLayout {
                 if ("local".equals(mode)) {
                     closeCachedLocal();
                 }
-                String msg = error.getMessage();
+                String msg = org.offlinecaptions.ai.AiRequestOptions.redactSecrets(
+                        error.getMessage(), key, customHeaders);
                 errorDetail = (msg == null || msg.isBlank()) ? error.getClass().getSimpleName() : msg;
             }
             long elapsedMs = SystemClock.elapsedRealtime() - startMs;
@@ -382,6 +383,11 @@ final class LlmTestSheet extends LinearLayout {
         post(() -> {
             ViewParent p = getParent();
             while (p != null) {
+                if (p instanceof androidx.core.widget.NestedScrollView nested && nested.getChildCount() > 0) {
+                    int bottom = nested.getChildAt(0).getBottom() + nested.getPaddingBottom();
+                    nested.smoothScrollTo(0, bottom);
+                    return;
+                }
                 if (p instanceof ScrollView scroll && scroll.getChildCount() > 0) {
                     int bottom = scroll.getChildAt(0).getBottom() + scroll.getPaddingBottom();
                     scroll.smoothScrollTo(0, bottom);

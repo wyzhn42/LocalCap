@@ -61,8 +61,11 @@ public final class AiRequestOptions {
             while (matcher.find()) {
                 String key = matcher.group(1).trim();
                 String val = unescapeJson(matcher.group(2));
-                if (!key.isEmpty()) {
-                    result.put(key, expandPlaceholders(val, sessionId, requestId, apiKey));
+                if (!key.isEmpty() && !hasHeaderControlChars(key) && !hasHeaderControlChars(val)) {
+                    String expanded = expandPlaceholders(val, sessionId, requestId, apiKey);
+                    if (!hasHeaderControlChars(expanded)) {
+                        result.put(key, expanded);
+                    }
                 }
             }
             return result;
@@ -78,8 +81,11 @@ public final class AiRequestOptions {
             }
             String key = item.substring(0, colon).trim();
             String val = item.substring(colon + 1).trim();
-            if (!key.isEmpty()) {
-                result.put(key, expandPlaceholders(val, sessionId, requestId, apiKey));
+            if (!key.isEmpty() && !hasHeaderControlChars(key) && !hasHeaderControlChars(val)) {
+                String expanded = expandPlaceholders(val, sessionId, requestId, apiKey);
+                if (!hasHeaderControlChars(expanded)) {
+                    result.put(key, expanded);
+                }
             }
         }
         return result;
@@ -113,34 +119,98 @@ public final class AiRequestOptions {
             return false;
         }
         try {
-            String host = URI.create(endpointUrl.trim()).getHost();
-            if (host == null) {
-                return false;
-            }
-            String lower = host.toLowerCase(Locale.ROOT);
-            if (lower.equals("localhost") || lower.equals("127.0.0.1") || lower.equals("::1")
-                    || lower.startsWith("10.") || lower.startsWith("192.168.")) {
-                return true;
-            }
-            if (lower.startsWith("172.")) {
-                String[] parts = lower.split("\\.");
-                if (parts.length >= 2) {
-                    int second = Integer.parseInt(parts[1]);
-                    return second >= 16 && second <= 31;
-                }
-            }
-            return false;
+            return isLocalHostName(URI.create(endpointUrl.trim()).getHost());
         } catch (IllegalArgumentException ignored) {
             return false;
         }
     }
 
+    static boolean isLocalHostName(String host) {
+        if (host == null || host.isBlank()) {
+            return false;
+        }
+        String lower = host.trim().toLowerCase(Locale.ROOT);
+        if (lower.startsWith("[") && lower.endsWith("]")) {
+            lower = lower.substring(1, lower.length() - 1);
+        }
+        if (lower.equals("localhost") || lower.equals("::1") || lower.equals("0:0:0:0:0:0:0:1")) {
+            return true;
+        }
+        int[] octets = parseIpv4(lower);
+        if (octets == null) {
+            return false;
+        }
+        return octets[0] == 127
+                || octets[0] == 10
+                || (octets[0] == 192 && octets[1] == 168)
+                || (octets[0] == 172 && octets[1] >= 16 && octets[1] <= 31);
+    }
+
+    private static int[] parseIpv4(String host) {
+        String[] parts = host.split("\\.", -1);
+        if (parts.length != 4) {
+            return null;
+        }
+        int[] octets = new int[4];
+        for (int i = 0; i < 4; i++) {
+            String part = parts[i];
+            if (part.isEmpty() || part.length() > 3) {
+                return null;
+            }
+            int value = 0;
+            for (int j = 0; j < part.length(); j++) {
+                char c = part.charAt(j);
+                if (c < '0' || c > '9') {
+                    return null;
+                }
+                value = value * 10 + (c - '0');
+            }
+            if (value > 255) {
+                return null;
+            }
+            octets[i] = value;
+        }
+        return octets;
+    }
+
+    static boolean isSensitiveHeaderName(String name) {
+        if (name == null || name.isBlank()) {
+            return false;
+        }
+        String lower = name.trim().toLowerCase(Locale.ROOT);
+        return lower.equals("authorization")
+                || lower.equals("proxy-authorization")
+                || lower.contains("key")
+                || lower.contains("token")
+                || lower.contains("secret")
+                || lower.contains("cookie")
+                || lower.contains("auth");
+    }
+
     public static void ensureTransportSafe(String endpointUrl, String apiKey) throws IOException {
+        ensureTransportSafe(endpointUrl, apiKey, null);
+    }
+
+    public static void ensureTransportSafe(String endpointUrl, String apiKey,
+                                           Map<String, String> resolvedHeaders) throws IOException {
         if (endpointUrl == null || endpointUrl.isBlank()) {
             return;
         }
         String lower = endpointUrl.trim().toLowerCase(Locale.ROOT);
-        if (lower.startsWith("http://") && apiKey != null && !apiKey.isBlank() && !isLocalHost(endpointUrl)) {
+        if (!lower.startsWith("http://") || isLocalHost(endpointUrl)) {
+            return;
+        }
+        boolean hasSecret = apiKey != null && !apiKey.isBlank();
+        if (!hasSecret && resolvedHeaders != null) {
+            for (Map.Entry<String, String> entry : resolvedHeaders.entrySet()) {
+                if (isSensitiveHeaderName(entry.getKey())
+                        && entry.getValue() != null && !entry.getValue().isBlank()) {
+                    hasSecret = true;
+                    break;
+                }
+            }
+        }
+        if (hasSecret) {
             throw new IOException("Refusing to send API key over unencrypted HTTP to a remote host. Use HTTPS.");
         }
     }
@@ -152,15 +222,60 @@ public final class AiRequestOptions {
         return text.replace(apiKey.trim(), "[REDACTED]");
     }
 
+    public static String redactSecrets(String text, String apiKey, String rawCustomHeaders) {
+        String redacted = redactSecret(text, apiKey);
+        if (redacted.isEmpty() || rawCustomHeaders == null || rawCustomHeaders.isBlank()) {
+            return redacted;
+        }
+        Map<String, String> custom = parseHeaders(rawCustomHeaders, "", "", apiKey);
+        for (Map.Entry<String, String> entry : custom.entrySet()) {
+            if (!isSensitiveHeaderName(entry.getKey())) {
+                continue;
+            }
+            String value = entry.getValue();
+            if (value == null) {
+                continue;
+            }
+            String trimmed = value.trim();
+            if (trimmed.length() >= 6) {
+                redacted = redacted.replace(trimmed, "[REDACTED]");
+            }
+            int space = trimmed.indexOf(' ');
+            if (space > 0) {
+                String credential = trimmed.substring(space + 1).trim();
+                if (credential.length() >= 6) {
+                    redacted = redacted.replace(credential, "[REDACTED]");
+                }
+            }
+        }
+        return redacted;
+    }
+
     public static void applyHeaders(HttpURLConnection conn, String endpointUrl, String apiKey,
                                     String rawCustomHeaders, String sessionId) throws IOException {
-        ensureTransportSafe(endpointUrl, apiKey);
-        conn.setInstanceFollowRedirects(false);
         Map<String, String> headers = resolveHeaders(
                 endpointUrl, apiKey, rawCustomHeaders, sessionId, UUID.randomUUID().toString());
+        ensureTransportSafe(endpointUrl, apiKey, headers);
+        conn.setInstanceFollowRedirects(false);
         for (Map.Entry<String, String> entry : headers.entrySet()) {
+            if (hasHeaderControlChars(entry.getKey()) || hasHeaderControlChars(entry.getValue())) {
+                throw new IOException("Invalid control characters in HTTP header");
+            }
             conn.setRequestProperty(entry.getKey(), entry.getValue());
         }
+    }
+
+    private static boolean hasHeaderControlChars(String text) {
+        if (text == null) {
+            return false;
+        }
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '\r' || c == '\n' || c == '\0') {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static void mergeExtraBody(JSONObject payload, String rawExtraBody) throws IOException {

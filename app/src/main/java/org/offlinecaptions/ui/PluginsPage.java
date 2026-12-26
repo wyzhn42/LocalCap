@@ -216,12 +216,20 @@ final class PluginsPage extends LinearLayout {
             card.addView(contents, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT));
 
+            int cardTitleColor = selectedNow
+                    ? color(context, com.google.android.material.R.attr.colorOnSecondaryContainer)
+                    : color(context, available ? ON_SURFACE : ON_VARIANT);
+            int cardMutedColor = selectedNow
+                    ? androidx.core.graphics.ColorUtils.setAlphaComponent(cardTitleColor, 210)
+                    : color(context, ON_VARIANT);
+
             // Header: model name + clear 3-tier high-contrast status badge with 14dp icon
             LinearLayout header = new LinearLayout(context);
             header.setOrientation(HORIZONTAL);
             header.setGravity(Gravity.CENTER_VERTICAL);
             TextView name = text(context, 0, 16, available ? ON_SURFACE : ON_VARIANT);
             name.setText(modelName(context, pack));
+            name.setTextColor(cardTitleColor);
             name.setTypeface(null, available ? Typeface.BOLD : Typeface.NORMAL);
             name.setAccessibilityHeading(true);
             header.addView(name, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -232,27 +240,27 @@ final class PluginsPage extends LinearLayout {
             header.addView(stateBadge(context, selectedNow, available), badgeLp);
             add(contents, header, 0);
 
-            // Compact meta row: version, size, and source (built-in / imported) without slashes
-            LinearLayout metaRow = new LinearLayout(context);
-            metaRow.setOrientation(HORIZONTAL);
-            metaRow.setGravity(Gravity.CENTER_VERTICAL);
+            // Compact wrapping meta row: version, size, and source (built-in / imported)
+            StatusCard.BadgeFlowLayout metaRow = new StatusCard.BadgeFlowLayout(context, dp(context, 10), dp(context, 4));
             TextView ver = metaText(context, context.getString(R.string.plugin_version_badge, pack.version()),
-                    color(context, ON_VARIANT));
+                    cardMutedColor);
             ver.setFontFeatureSettings("tnum");
             metaRow.addView(ver);
             TextView size = metaText(context, context.getString(R.string.plugin_size_badge,
-                    Math.round(pack.bytes() / 1048576.0)), color(context, ON_VARIANT));
+                    Math.round(pack.bytes() / 1048576.0)), cardMutedColor);
             size.setFontFeatureSettings("tnum");
-            LayoutParams sizeLp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            sizeLp.setMarginStart(dp(context, 10));
-            metaRow.addView(size, sizeLp);
+            metaRow.addView(size);
             if (available) {
+                int sourceColor = selectedNow
+                        ? cardTitleColor
+                        : color(context, option.bundled() ? androidx.appcompat.R.attr.colorPrimary : ON_VARIANT);
                 TextView src = metaText(context,
                         context.getString(option.bundled() ? R.string.plugin_source_bundled : R.string.plugin_source_imported),
-                        color(context, option.bundled() ? androidx.appcompat.R.attr.colorPrimary : ON_VARIANT));
-                LayoutParams srcLp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                srcLp.setMarginStart(dp(context, 10));
-                metaRow.addView(src, srcLp);
+                        sourceColor);
+                if (selectedNow && option.bundled()) {
+                    src.setTypeface(null, Typeface.BOLD);
+                }
+                metaRow.addView(src);
             }
             add(contents, metaRow, 4);
 
@@ -266,6 +274,7 @@ final class PluginsPage extends LinearLayout {
             };
             if (detailRes != 0) {
                 TextView detail = text(context, detailRes, 13, ON_VARIANT);
+                detail.setTextColor(cardMutedColor);
                 detail.setLineSpacing(dp(context, 2), 1.0f);
                 add(contents, detail, 6);
             }
@@ -297,7 +306,7 @@ final class PluginsPage extends LinearLayout {
 
             // Collapsible per-engine inference options (keeps cards compact while preserving every control)
             if (available && ("whisper".equals(pack.engine()) || "nemotron".equals(pack.engine()))) {
-                addCollapsibleInferenceOptions(card, contents, pack.engine());
+                addCollapsibleInferenceOptions(card, contents, pack.engine(), cardTitleColor, cardMutedColor);
             }
 
             add(modelList, card, 12);
@@ -383,7 +392,8 @@ final class PluginsPage extends LinearLayout {
         return box;
     }
 
-    private void addCollapsibleInferenceOptions(MaterialCardView card, LinearLayout contents, String engine) {
+    private void addCollapsibleInferenceOptions(MaterialCardView card, LinearLayout contents,
+                                                String engine, int titleColor, int mutedColor) {
         Context context = getContext();
         add(contents, new MaterialDivider(context), 10);
 
@@ -398,10 +408,11 @@ final class PluginsPage extends LinearLayout {
         TextView title = text(context, "whisper".equals(engine)
                 ? R.string.plugin_inference_options_nnapi
                 : R.string.plugin_inference_options, 14, ON_SURFACE);
+        title.setTextColor(titleColor);
         header.addView(title, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         ImageView chevron = new ImageView(context);
         chevron.setImageResource(R.drawable.ic_chevron);
-        chevron.setColorFilter(color(context, ON_VARIANT));
+        chevron.setColorFilter(mutedColor);
         chevron.setRotation(90f);
         chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         header.addView(chevron, new LayoutParams(dp(context, 20), dp(context, 20)));
@@ -410,7 +421,7 @@ final class PluginsPage extends LinearLayout {
         LinearLayout optionsBody = new LinearLayout(context);
         optionsBody.setOrientation(VERTICAL);
         optionsBody.setVisibility(View.GONE);
-        populateInferenceOptions(optionsBody, engine);
+        populateInferenceOptions(optionsBody, engine, titleColor, mutedColor);
         add(contents, optionsBody, 0);
 
         header.setOnClickListener(view -> {
@@ -421,51 +432,45 @@ final class PluginsPage extends LinearLayout {
         });
     }
 
-    private void populateInferenceOptions(LinearLayout container, String engine) {
+    private void populateInferenceOptions(LinearLayout container, String engine, int titleColor, int mutedColor) {
         Context context = getContext();
         if ("whisper".equals(engine)) {
             boolean nnapiOn = accelerationSupported && HardwareAcceleration.enabled(context);
-            MaterialSwitch tryNnapi = new MaterialSwitch(context);
-            tryNnapi.setText(R.string.inference_try_nnapi);
-            tryNnapi.setTextSize(15);
-            tryNnapi.setMinHeight(dp(context, 48));
-            tryNnapi.setChecked(nnapiOn);
-            tryNnapi.setEnabled(accelerationSupported);
-            add(container, tryNnapi, 4);
-            add(container, text(context, accelerationSupported ? R.string.inference_nnapi_support
-                    : R.string.acceleration_detail_runtime, 13, ON_VARIANT), 2);
+            MaterialSwitch[] nnapiHolder = new MaterialSwitch[1];
+            MaterialSwitch[] fp16Holder = new MaterialSwitch[1];
 
-            MaterialSwitch nnapiFp16 = new MaterialSwitch(context);
-            nnapiFp16.setText(R.string.inference_nnapi_fp16);
-            nnapiFp16.setTextSize(15);
-            nnapiFp16.setMinHeight(dp(context, 48));
-            nnapiFp16.setChecked(accelerationSupported && HardwareAcceleration.fp16Enabled(context));
-            nnapiFp16.setEnabled(nnapiOn);
-            add(container, nnapiFp16, 6);
-            add(container, text(context, R.string.inference_nnapi_fp16_detail, 13, ON_VARIANT), 2);
+            LinearLayout nnapiRow = Views.switchRow(context, R.string.inference_try_nnapi,
+                    accelerationSupported ? R.string.inference_nnapi_support : R.string.acceleration_detail_runtime,
+                    titleColor, mutedColor, nnapiOn, 0, null, nnapiHolder);
+            nnapiHolder[0].setEnabled(accelerationSupported);
+            add(container, nnapiRow, 2);
+
+            add(container, new MaterialDivider(context), 2);
+
+            LinearLayout fp16Row = Views.switchRow(context, R.string.inference_nnapi_fp16,
+                    R.string.inference_nnapi_fp16_detail, titleColor, mutedColor,
+                    accelerationSupported && HardwareAcceleration.fp16Enabled(context), 0, null, fp16Holder);
+            fp16Holder[0].setEnabled(nnapiOn);
+            add(container, fp16Row, 2);
 
             if (accelerationSupported) {
-                tryNnapi.setOnCheckedChangeListener((button, checked) -> {
-                    nnapiFp16.setEnabled(checked);
+                nnapiHolder[0].setOnCheckedChangeListener((button, checked) -> {
+                    fp16Holder[0].setEnabled(checked);
                     onAccelerationChanged.accept(checked);
                 });
-                nnapiFp16.setOnCheckedChangeListener((button, checked) -> {
+                fp16Holder[0].setOnCheckedChangeListener((button, checked) -> {
                     HardwareAcceleration.setFp16Enabled(context, checked);
                     onAccelerationChanged.accept(HardwareAcceleration.enabled(context));
                 });
             }
         } else if ("nemotron".equals(engine)) {
-            MaterialSwitch tuneNemotron = new MaterialSwitch(context);
-            tuneNemotron.setText(R.string.inference_nemotron_tuning);
-            tuneNemotron.setTextSize(15);
-            tuneNemotron.setMinHeight(dp(context, 48));
-            tuneNemotron.setChecked(settings.getBoolean(CaptionSettings.NEMOTRON_CPU_TUNING, false));
-            tuneNemotron.setOnCheckedChangeListener((button, checked) -> {
-                settings.edit().putBoolean(CaptionSettings.NEMOTRON_CPU_TUNING, checked).apply();
-                onAccelerationChanged.accept(HardwareAcceleration.enabled(context));
-            });
-            add(container, tuneNemotron, 4);
-            add(container, text(context, R.string.inference_nemotron_detail, 13, ON_VARIANT), 2);
+            LinearLayout tuneRow = Views.switchRow(context, R.string.inference_nemotron_tuning,
+                    R.string.inference_nemotron_detail, titleColor, mutedColor,
+                    settings.getBoolean(CaptionSettings.NEMOTRON_CPU_TUNING, false), 0, checked -> {
+                        settings.edit().putBoolean(CaptionSettings.NEMOTRON_CPU_TUNING, checked).apply();
+                        onAccelerationChanged.accept(HardwareAcceleration.enabled(context));
+                    }, null);
+            add(container, tuneRow, 2);
         }
     }
 

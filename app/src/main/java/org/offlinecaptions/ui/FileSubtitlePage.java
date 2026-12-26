@@ -175,7 +175,7 @@ final class FileSubtitlePage extends LinearLayout {
         add(heading, 0);
 
         // ── Summary / Progress Card (Active / Resumable / Completed) ─────────
-        summaryCard = containerCard(20);
+        summaryCard = containerCard(24, com.google.android.material.R.attr.colorSurfaceContainerHigh);
         LinearLayout summaryBody = new LinearLayout(context);
         summaryBody.setOrientation(VERTICAL);
         int cardPad = dp(context, 18);
@@ -342,15 +342,17 @@ final class FileSubtitlePage extends LinearLayout {
         modelValueView = label(13, colorOnSurfaceVariant());
         modelRow = configRow(R.drawable.ic_tab_plugins, R.string.current_model, modelValueView, onModel);
         modelRow.setId(R.id.file_model);
+        ((ImageView) modelRow.getChildAt(0)).setColorFilter(colorPrimary());
         Views.applyCardRowRipple(modelRow, 20, 20);
         configCard.addView(modelRow, matchWrap());
         add(configCard, 12);
 
         options = new StatusCard(context, R.string.file_settings_entry, R.drawable.ic_action_style, onOptions);
-        add(options, 12);
+        options.setSecondaryStyle(true);
+        add(options, 16);
 
         // ── Compact Read-Only Path Summary (Active / Resumable) ──────────────
-        pathSummaryCard = containerCard(20);
+        pathSummaryCard = containerCard(20, com.google.android.material.R.attr.colorSurfaceContainerLow);
         LinearLayout pathBody = new LinearLayout(context);
         pathBody.setOrientation(VERTICAL);
         pathBody.setPadding(dp(context, 10), dp(context, 6), dp(context, 10), dp(context, 6));
@@ -539,7 +541,7 @@ final class FileSubtitlePage extends LinearLayout {
         LinearLayout list = new LinearLayout(context);
         list.setOrientation(VERTICAL);
         list.setPadding(dp(context, 12), 0, dp(context, 12), dp(context, 20));
-        list.addView(sourceOption(context, R.drawable.ic_tab_files, R.string.file_pick,
+        list.addView(sourceOption(context, R.drawable.ic_file_video, R.string.file_pick,
                 R.string.file_pick_desc, () -> {
                     sheet.dismiss();
                     actions.pickFiles().run();
@@ -973,6 +975,10 @@ final class FileSubtitlePage extends LinearLayout {
         options.setBadges(badges);
     }
 
+    void setSettingsBadges(List<StatusCard.Badge> badges, CharSequence fallbackSummary) {
+        options.setBadges(badges, fallbackSummary);
+    }
+
     View footer() {
         return footer;
     }
@@ -1270,8 +1276,32 @@ final class FileSubtitlePage extends LinearLayout {
                 androidx.core.graphics.ColorUtils.setAlphaComponent(enabledText, 38)));
     }
 
+    private void styleSummaryCard(boolean active) {
+        Context context = getContext();
+        int bgAttr = active
+                ? com.google.android.material.R.attr.colorPrimaryContainer
+                : com.google.android.material.R.attr.colorSurfaceContainerHigh;
+        UiMotion.animateCardColor(summaryCard, MaterialColors.getColor(context, bgAttr, Color.TRANSPARENT));
+        int primaryFg = active
+                ? MaterialColors.getColor(context, com.google.android.material.R.attr.colorOnPrimaryContainer, colorOnSurface())
+                : colorOnSurface();
+        int mutedFg = active
+                ? androidx.core.graphics.ColorUtils.setAlphaComponent(primaryFg, 210)
+                : colorOnSurfaceVariant();
+        summaryPrimary.setTextColor(primaryFg);
+        summaryFraction.setTextColor(primaryFg);
+        summaryEta.setTextColor(mutedFg);
+        summarySubtitle.setTextColor(mutedFg);
+        int track = active
+                ? androidx.core.graphics.ColorUtils.setAlphaComponent(primaryFg, 56)
+                : colorTrack();
+        indeterminateBar.setIndicatorColor(colorPrimary());
+        indeterminateBar.setTrackColor(track);
+    }
+
     private void renderActiveSummary(State batch, boolean hasJobModel) {
         Context context = getContext();
+        styleSummaryCard(true);
         int total = batch.results().size();
         boolean known = batch.percent() >= 0;
 
@@ -1295,7 +1325,10 @@ final class FileSubtitlePage extends LinearLayout {
         if (known || total > 0) {
             indeterminateBar.setVisibility(View.GONE);
             segmentedBar.setVisibility(View.VISIBLE);
-            segmentedBar.setSegments(batch.results(), batch.percent(), colorPrimary(), colorPrimary(), colorError(), colorTrack());
+            int onPrimaryContainer = MaterialColors.getColor(context,
+                    com.google.android.material.R.attr.colorOnPrimaryContainer, colorOnSurface());
+            int activeTrack = androidx.core.graphics.ColorUtils.setAlphaComponent(onPrimaryContainer, 56);
+            segmentedBar.setSegments(batch.results(), batch.percent(), colorPrimary(), colorPrimary(), colorError(), activeTrack);
         } else {
             segmentedBar.setVisibility(View.GONE);
             indeterminateBar.setVisibility(View.VISIBLE);
@@ -1337,6 +1370,7 @@ final class FileSubtitlePage extends LinearLayout {
 
     private void renderPausedSummary(State batch) {
         Context context = getContext();
+        styleSummaryCard(false);
         int total = batch.results().size();
         long exported = batch.results().stream().filter(r -> r.step() == Step.EXPORTED).count();
         long failed = batch.results().stream().filter(r -> r.step() == Step.FAILED).count();
@@ -1374,6 +1408,7 @@ final class FileSubtitlePage extends LinearLayout {
 
     private void renderCompletedSummary(State batch, String destination) {
         Context context = getContext();
+        styleSummaryCard(false);
         long succeeded = batch.results().stream().filter(r -> r.step() == Step.EXPORTED).count();
         long failed = batch.results().stream().filter(r -> r.step() == Step.FAILED).count();
 
@@ -1449,7 +1484,7 @@ final class FileSubtitlePage extends LinearLayout {
                 : com.google.android.material.R.attr.colorOnPrimaryContainer;
         iconBox.setBackground(Views.rounded(context, MaterialColors.getColor(context, bgAttr, 0xFFEADDFF), 9));
         ImageView icon = new ImageView(context);
-        icon.setImageResource(isSrt ? R.drawable.ic_file_srt : R.drawable.ic_state_play);
+        icon.setImageResource(isSrt ? R.drawable.ic_file_srt : R.drawable.ic_file_video);
         icon.setColorFilter(MaterialColors.getColor(context, fgAttr, colorPrimary()));
         iconBox.addView(icon, new LayoutParams(dp(context, 16), dp(context, 16)));
         LayoutParams boxLp = new LayoutParams(dp(context, 30), dp(context, 30));
@@ -1835,7 +1870,7 @@ final class FileSubtitlePage extends LinearLayout {
     private MaterialCardView heroConfigCard(int iconRes, int titleRes, ImageView iconView,
                                             TextView valueView, boolean isStart, Runnable onClick) {
         Context context = getContext();
-        MaterialCardView card = containerCard(24);
+        MaterialCardView card = containerCard(24, com.google.android.material.R.attr.colorSurfaceContainerHigh);
         card.setClickable(true);
         card.setFocusable(true);
         card.setOnClickListener(view -> onClick.run());
@@ -1964,7 +1999,7 @@ final class FileSubtitlePage extends LinearLayout {
 
     private MaterialCardView buildFileQuestions() {
         Context context = getContext();
-        MaterialCardView card = containerCard(20);
+        MaterialCardView card = containerCard(20, com.google.android.material.R.attr.colorSurfaceContainerLow);
         LinearLayout container = new LinearLayout(context);
         container.setOrientation(VERTICAL);
 
@@ -1980,21 +2015,20 @@ final class FileSubtitlePage extends LinearLayout {
                 R.string.file_faq_audio_track_answer, false);
         Views.addQaItem(answers, R.drawable.ic_state_time, R.string.file_faq_lock_screen,
                 R.string.file_faq_lock_screen_answer, false);
-        Views.addQaItem(answers, R.drawable.ic_action_folder, R.string.file_faq_resume,
+        Views.addQaItem(answers, R.drawable.ic_state_pause, R.string.file_faq_resume,
                 R.string.file_faq_resume_answer, false);
 
         LinearLayout header = new LinearLayout(context);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setMinimumHeight(dp(context, 48));
-        header.setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12));
+        header.setPadding(dp(context, 16), dp(context, 11), dp(context, 16), dp(context, 11));
         header.setFocusable(true);
         header.setClickable(true);
         Views.applyCardRowRipple(header, 20, 20);
         header.setContentDescription(context.getString(R.string.file_faq_show));
 
-        TextView title = label(15, colorOnSurface());
+        TextView title = label(14, colorOnSurfaceVariant());
         title.setText(R.string.file_faq_title);
-        title.setTypeface(null, Typeface.BOLD);
         header.addView(title, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
         ImageView chevron = new ImageView(context);
@@ -2096,10 +2130,13 @@ final class FileSubtitlePage extends LinearLayout {
     }
 
     private MaterialCardView containerCard(int radiusDp) {
+        return containerCard(radiusDp, com.google.android.material.R.attr.colorSurfaceContainer);
+    }
+
+    private MaterialCardView containerCard(int radiusDp, int bgAttr) {
         Context context = getContext();
         MaterialCardView card = new MaterialCardView(context);
-        card.setCardBackgroundColor(MaterialColors.getColor(context,
-                com.google.android.material.R.attr.colorSurfaceContainer, Color.TRANSPARENT));
+        card.setCardBackgroundColor(MaterialColors.getColor(context, bgAttr, Color.TRANSPARENT));
         card.setStrokeWidth(0);
         card.setCardElevation(0);
         card.setRadius(dp(context, radiusDp));

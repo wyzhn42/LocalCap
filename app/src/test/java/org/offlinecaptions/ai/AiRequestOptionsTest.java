@@ -58,4 +58,47 @@ public class AiRequestOptionsTest {
         assertEquals("Invalid key [REDACTED] provided",
                 AiRequestOptions.redactSecret("Invalid key sk-secret123456 provided", "sk-secret123456"));
     }
+
+    @Test
+    public void rejectsDomainPrefixSpoofingAndSupportsIpv6Loopback() throws Exception {
+        assertFalse(AiRequestOptions.isLocalHost("http://10.attacker.example/v1/chat/completions"));
+        assertFalse(AiRequestOptions.isLocalHost("http://192.168.attacker.example/v1/chat/completions"));
+        assertFalse(AiRequestOptions.isLocalHost("http://172.16.attacker.example/v1/chat/completions"));
+        assertTrue(AiRequestOptions.isLocalHost("http://[::1]:11434/api/chat"));
+        assertTrue(AiRequestOptions.isLocalHost("http://172.20.1.5:11434/api/chat"));
+        assertFalse(AiRequestOptions.isLocalHost("http://172.32.1.5:11434/api/chat"));
+
+        boolean blockedSpoof = false;
+        try {
+            AiRequestOptions.ensureTransportSafe("http://10.attacker.example/v1/chat/completions", "sk-secret123456");
+        } catch (java.io.IOException expected) {
+            blockedSpoof = true;
+        }
+        assertTrue(blockedSpoof);
+        AiRequestOptions.ensureTransportSafe("http://[::1]:11434/api/chat", "sk-secret123456");
+    }
+
+    @Test
+    public void blocksRemoteHttpCustomAuthHeadersRedactsCustomSecretsAndRejectsCrlf() {
+        Map<String, String> authHeaders = AiRequestOptions.resolveHeaders(
+                "http://api.openai.com/v1/chat/completions", "",
+                "Authorization: Bearer sk-custom-secret-999999\nX-API-Key: key-custom-888888", "s", "r");
+        boolean blocked = false;
+        try {
+            AiRequestOptions.ensureTransportSafe("http://api.openai.com/v1/chat/completions", "", authHeaders);
+        } catch (java.io.IOException expected) {
+            blocked = true;
+        }
+        assertTrue(blocked);
+
+        String redacted = AiRequestOptions.redactSecrets(
+                "Bad token sk-custom-secret-999999 and key-custom-888888", "",
+                "Authorization: Bearer sk-custom-secret-999999\nX-API-Key: key-custom-888888");
+        assertEquals("Bad token [REDACTED] and [REDACTED]", redacted);
+
+        Map<String, String> parsed = AiRequestOptions.parseHeaders(
+                "{\"X-Test\": \"val1\\r\\nX-Injected: evil\", \"X-Safe\": \"ok\"}", "s", "r", "k");
+        assertFalse(parsed.containsKey("X-Test"));
+        assertEquals("ok", parsed.get("X-Safe"));
+    }
 }

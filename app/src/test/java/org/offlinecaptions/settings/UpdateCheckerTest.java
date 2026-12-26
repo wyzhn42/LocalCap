@@ -45,4 +45,15 @@ public class UpdateCheckerTest {
         assertNotNull(info);
         assertTrue(info.prerelease());
     }
+
+    @Test
+    public void ignoresThirdPartyRepoUrlsAndDecodesUnicodeEscapes() {
+        String thirdParty = "{\"tag_name\":\"v9.9.9\","
+                + "\"html_url\":\"https://github.com/evil-org/fake-localcap/releases/tag/v9.9.9\","
+                + "\"body\":\"- Add \\u4e2d\\u6587 support\\u2026\"}";
+        UpdateChecker.ReleaseInfo info = UpdateChecker.parseLatestReleaseJson(thirdParty);
+        assertNotNull(info);
+        assertEquals("", info.htmlUrl());
+        assertEquals("- Add 中文 support…", info.body());
+    }
 }

@@ -20,7 +20,6 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.slider.Slider;
 
 import org.offlinecaptions.R;
@@ -44,23 +43,20 @@ final class OverlayStyleSheet extends LinearLayout {
         this.onChanged = onChanged;
         setOrientation(VERTICAL);
 
-        MaterialSwitch showStop = new MaterialSwitch(context);
-        showStop.setId(R.id.show_stop_switch);
-        showStop.setText(R.string.show_stop);
-        showStop.setTextSize(15);
-        showStop.setMinHeight(dp(context, 48));
-        showStop.setChecked(CaptionSettings.appearance(settings).showStopButton());
-        showStop.setOnCheckedChangeListener((button, checked) -> {
-            settings.edit().putBoolean(CaptionSettings.SHOW_STOP, checked).apply();
-            refreshPreview();
-            if (onChanged != null) onChanged.run();
-        });
+        LinearLayout showStopRow = Views.switchRow(context, R.string.show_stop, 0,
+                color(context, ON_SURFACE), color(context, ON_VARIANT),
+                CaptionSettings.appearance(settings).showStopButton(), R.id.show_stop_switch,
+                checked -> {
+                    settings.edit().putBoolean(CaptionSettings.SHOW_STOP, checked).apply();
+                    refreshPreview();
+                    if (onChanged != null) onChanged.run();
+                }, null);
 
         add(this, text(context, R.string.preview_label, 13, ON_VARIANT), 0);
         previewFrame = new CenteredFrame(context, Integer.MAX_VALUE);
         previewFrame.setPadding(dp(context, 4), dp(context, 10), dp(context, 4), dp(context, 10));
-        previewFrame.setBackground(Views.rounded(context,
-                color(context, com.google.android.material.R.attr.colorTertiaryContainer), 16));
+        // Neutral dark backdrop simulates typical video playback so 0% opacity white captions stay legible in Light Mode.
+        previewFrame.setBackground(Views.rounded(context, 0xFF23212B, 16));
         previewBox = new LinearLayout(context);
         previewBox.setOrientation(LinearLayout.HORIZONTAL);
         previewBox.setGravity(Gravity.CENTER_VERTICAL);
@@ -99,7 +95,7 @@ final class OverlayStyleSheet extends LinearLayout {
         slider(IntSetting.WIDTH, R.string.width_label, R.string.percent_value, R.id.overlay_width_slider);
         slider(IntSetting.OPACITY, R.string.opacity_label, R.string.percent_value, R.id.overlay_opacity_slider);
         slider(IntSetting.LINES, R.string.lines_label, R.string.lines_value, R.id.overlay_lines_slider);
-        add(this, showStop, 4);
+        add(this, showStopRow, 4);
         refreshPreview();
     }
 

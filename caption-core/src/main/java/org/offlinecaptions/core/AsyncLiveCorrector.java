@@ -21,6 +21,10 @@ public final class AsyncLiveCorrector implements Closeable {
     private final AtomicLong epoch = new AtomicLong();
     private final AtomicLong lastAcceptedTicket = new AtomicLong();
     private final Deque<String> recentLines = new ArrayDeque<>(4);
+    private final Object closeLock = new Object();
+    private boolean closed;
+    private boolean running;
+    private boolean correctorClosed;
 
     public AsyncLiveCorrector(SubtitleCorrector corrector) {
         this(corrector, null);
@@ -40,6 +44,11 @@ public final class AsyncLiveCorrector implements Closeable {
         if (finalizedUtterance == null || finalizedUtterance.isBlank()) {
             return;
         }
+        synchronized (closeLock) {
+            if (closed) {
+                return;
+            }
+        }
         long ticket = generation.incrementAndGet();
         long currentEpoch = epoch.get();
         String context;
@@ -50,24 +59,40 @@ public final class AsyncLiveCorrector implements Closeable {
             }
             recentLines.addLast(finalizedUtterance);
         }
-        executor.execute(() -> {
-            if (epoch.get() != currentEpoch) {
-                return;
-            }
-            try {
-                String refined = corrector.correctLive(finalizedUtterance, context);
-                if (epoch.get() == currentEpoch && ticket > lastAcceptedTicket.get()
-                        && refined != null && !refined.isBlank()
-                        && !refined.trim().equals(finalizedUtterance.trim())) {
-                    lastAcceptedTicket.accumulateAndGet(ticket, Math::max);
-                    onCorrected.accept(refined.trim());
+        try {
+            executor.execute(() -> {
+                synchronized (closeLock) {
+                    if (closed || epoch.get() != currentEpoch) {
+                        return;
+                    }
+                    running = true;
                 }
-            } catch (IOException | RuntimeException error) {
-                if (onError != null) {
-                    onError.accept(error);
+                try {
+                    String refined = corrector.correctLive(finalizedUtterance, context);
+                    if (epoch.get() == currentEpoch && ticket > lastAcceptedTicket.get()
+                            && refined != null && !refined.isBlank()
+                            && !refined.trim().equals(finalizedUtterance.trim())) {
+                        lastAcceptedTicket.accumulateAndGet(ticket, Math::max);
+                        onCorrected.accept(refined.trim());
+                    }
+                } catch (IOException | RuntimeException error) {
+                    if (onError != null) {
+                        onError.accept(error);
+                    }
+                } finally {
+                    boolean shouldClose;
+                    synchronized (closeLock) {
+                        running = false;
+                        shouldClose = closed;
+                    }
+                    if (shouldClose) {
+                        closeCorrectorOnce();
+                    }
                 }
-            }
-        });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            // Closed concurrently while submitting.
+        }
     }
 
     public void invalidatePending() {
@@ -78,15 +103,41 @@ public final class AsyncLiveCorrector implements Closeable {
     @Override
     public void close() {
         invalidatePending();
+        boolean closeNow;
+        synchronized (closeLock) {
+            if (closed) {
+                return;
+            }
+            closed = true;
+            closeNow = !running;
+        }
         executor.shutdownNow();
+        if (closeNow) {
+            closeCorrectorOnce();
+            return;
+        }
+        boolean wasInterrupted = Thread.interrupted();
+        try {
+            executor.awaitTermination(3, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (InterruptedException interrupted) {
+            wasInterrupted = true;
+        } finally {
+            if (wasInterrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
+    private void closeCorrectorOnce() {
+        synchronized (closeLock) {
+            if (correctorClosed) {
+                return;
+            }
+            correctorClosed = true;
+        }
         if (corrector instanceof Closeable closeable) {
             try {
-                // Only free native resources once no inference is running.
-                if (executor.awaitTermination(3, java.util.concurrent.TimeUnit.SECONDS)) {
-                    closeable.close();
-                }
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
+                closeable.close();
             } catch (Exception ignored) {
                 // Best-effort release.
             }

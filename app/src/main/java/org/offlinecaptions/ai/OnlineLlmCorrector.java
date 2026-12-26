@@ -165,13 +165,29 @@ public final class OnlineLlmCorrector implements SubtitleCorrector {
                 os.write(payload.toString().getBytes(StandardCharsets.UTF_8));
             }
             int code = conn.getResponseCode();
-            InputStream stream = code >= 200 && code < 300 ? conn.getInputStream() : conn.getErrorStream();
-            String body = stream == null ? "" : AiEndpointProber.readStream(stream);
-            if (code < 200 || code >= 300) {
-                String summary = AiRequestOptions.redactSecret(summarizeErrorBody(body), apiKey);
+            boolean ok = code >= 200 && code < 300;
+            InputStream stream = ok ? conn.getInputStream() : conn.getErrorStream();
+            String body = stream == null ? "" : AiEndpointProber.readStream(
+                    stream, ok ? AiEndpointProber.MAX_RESPONSE_BYTES : AiEndpointProber.MAX_ERROR_BYTES);
+            if (!ok) {
+                String summary = AiRequestOptions.redactSecrets(summarizeErrorBody(body), apiKey, customHeaders);
                 throw new IOException(summary.isEmpty() ? "HTTP " + code : "HTTP " + code + ": " + summary);
             }
             return extractContent(body);
+        } catch (java.io.InterruptedIOException error) {
+            String message = AiRequestOptions.redactSecrets(error.getMessage(), apiKey, customHeaders);
+            if (message.equals(error.getMessage())) {
+                throw error;
+            }
+            java.io.InterruptedIOException redacted = new java.io.InterruptedIOException(message);
+            redacted.initCause(error);
+            throw redacted;
+        } catch (IOException error) {
+            String message = AiRequestOptions.redactSecrets(error.getMessage(), apiKey, customHeaders);
+            if (message.equals(error.getMessage())) {
+                throw error;
+            }
+            throw new IOException(message, error);
         } finally {
             conn.disconnect();
         }
