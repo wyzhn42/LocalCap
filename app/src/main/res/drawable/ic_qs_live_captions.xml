@@ -1,0 +1,22 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Adapted from ic_localcap_monochrome for the 24x24dp Quick Settings tile slot -->
+    <path
+        android:pathData="M6.3,4.59H17.7A3.42,3.42 0,0 1,21.12 8.01V13.33A3.42,3.42 0,0 1,17.7 16.75H9.72L6.3,19.41V16.75A3.42,3.42 0,0 1,2.88 13.33V8.01A3.42,3.42 0,0 1,6.3 4.59Z"
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.6"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M6.3,8.77a0.95,0.95 0,1 1,1.9 0a0.95,0.95 0,1 1,-1.9 0"
+        android:fillColor="#FFFFFFFF" />
+    <path
+        android:pathData="M10.1,8.77H16.75M6.49,12.57H12.95M15.42,12.57H16.75"
+        android:fillColor="@android:color/transparent"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.52"
+        android:strokeLineCap="round" />
+</vector>

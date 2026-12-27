@@ -205,4 +205,15 @@
     <string name="translate_mode_preview_target_desc">仅显示译文</string>
     <string name="translate_mode_preview_bilingual_desc">原文与译文合并在同一字幕块</string>
     <string name="translate_mode_preview_split_desc">实时浮窗分上下两栏，文件导出时合并双语</string>
+    <string name="qs_tile_state_on">已开启</string>
+    <string name="qs_tile_state_preparing">准备中…</string>
+    <string name="qs_tile_state_off">已关闭</string>
+    <string name="qs_tile_state_file_busy">文件处理中</string>
+    <string name="qs_tile_state_model_busy">导入模型中</string>
+    <string name="qs_tile_state_no_model">未安装模型</string>
+    <string name="qs_tile_add_title">添加到控制中心磁贴</string>
+    <string name="qs_tile_add_detail">从下拉控制中心快捷开关实时字幕</string>
+    <string name="qs_tile_add_added">已添加到控制中心</string>
+    <string name="qs_tile_add_exists">磁贴已在控制中心</string>
+    <string name="qs_tile_add_failed">无法直接添加，请在控制中心编辑中添加</string>
 </resources>

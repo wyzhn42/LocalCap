@@ -42,6 +42,7 @@ public final class CaptionService extends Service {
 
     private static final Set<Runnable> STATUS_LISTENERS = new HashSet<>();
     private static int status = R.string.status_off;
+    private static android.content.Context appContext;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final AtomicReference<CaptionUpdate> pendingCaption = new AtomicReference<>();
@@ -80,10 +81,20 @@ public final class CaptionService extends Service {
     }
 
     private static void setStatus(int message) {
+        boolean changed = status != message;
         status = message;
         for (Runnable listener : STATUS_LISTENERS) {
             listener.run();
         }
+        if (changed && appContext != null) {
+            CaptionTileService.requestSync(appContext);
+        }
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        appContext = getApplicationContext();
     }
 
     @Override
