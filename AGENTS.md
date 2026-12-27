@@ -29,7 +29,7 @@
 ## 发版
 
 - 更新 `gradle.properties` 的版本名和递增版本码，验证目标提交。**用户未明确要求发版或修改版本时，禁止擅自修改 `gradle.properties` 中的版本号。**推送与版本名一致的 `vX.Y.Z` 标签，由 Actions 构建三个 APK 和模型目录中的独立插件 ZIP。APK 签名、所有资产通过校验后，仅上传 APK 与 ZIP；下载表格和 SHA-256 写入 Release 正文。日常开发可使用功能分支，发版后必须清干净非 `main` 分支。发版后核对资产、链接、SHA-256 和原签名证书。
-- 写更新日志（`docs/release-notes/vX.Y.Z.md`）时，仅使用英文条目，且每行必须以 `- ` 开头（不加标题或空行，以兼容 `release-assets.py` 校验）。每条严格使用 `- Add/Fix/Improve <short phrase>`（不写实现细节）或 `- Improve Other minor issues`，不重要的内容不要列出来。例如：
+- 写更新日志（`docs/release-notes/vX.Y.Z.md`）时，仅使用英文条目，且每行必须以 `- ` 开头（不加标题或空行，以兼容 `release-assets.py` 校验）。每条严格使用 `- Add/Fix/Improve <short phrase>`（不写实现细节）或 `- Improve Other minor issues`。**仅记录用户可感知的重大功能或布局改动**；单个图标替换、圆角微调、文案/徽章细节等非重大修改**严禁单列条目**，统一归入 `- Improve Other minor issues`。例如：
   `- Add New app name and package ID` / `- Improve Plugin page layout` / `- Improve Other minor issues`。
   - **pre-release** 的更新日志相对于上一个 `pre-release`（或最近的正式版）编写。
   - **正式 release** 的更新日志必须相对于上一个**正式 release**（非 `prerelease`）汇总编写。
