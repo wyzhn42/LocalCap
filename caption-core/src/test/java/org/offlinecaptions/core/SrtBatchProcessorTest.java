@@ -95,4 +95,30 @@ public class SrtBatchProcessorTest {
         assertEquals("Hello world\n你好，世界", parsed.get(0).text());
         assertEquals("Nice to meet you\n很高兴见到你", parsed.get(1).text());
     }
+
+    @Test
+    public void reportsFailedBatchesAndParsesFlexibleSrt() {
+        String input = "100:00:01.000 --> 100:00:02.500\nOver hundred hours\n   \n"
+                + "2\n100:00:03,000 --> 100:00:04,000\nSecond\n";
+        List<SubtitleCorrector.Cue> parsed = SrtBatchProcessor.parse(input);
+        assertEquals(2, parsed.size());
+        assertEquals("Over hundred hours", parsed.get(0).text());
+        assertEquals("Second", parsed.get(1).text());
+
+        SubtitleCorrector broken = new SubtitleCorrector() {
+            @Override
+            public List<String> correctBatch(List<Cue> cues, String priorContext) throws IOException {
+                throw new IOException("unauthorized");
+            }
+
+            @Override
+            public String correctLive(String utterance, String recentContext) {
+                return utterance;
+            }
+        };
+        SrtBatchProcessor.BatchResult result = SrtBatchProcessor.correctSrtDetailed(input, broken, 1, null);
+        assertEquals(2, result.totalBatches());
+        assertEquals(2, result.failedBatches());
+        assertEquals(true, result.allFailed());
+    }
 }

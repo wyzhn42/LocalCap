@@ -57,22 +57,22 @@
     <string name="release_open_failed">Could not open the GitHub release page.</string>
     <string name="version_info">%1$s %2$s</string>
     <string name="tab_files">File subtitles</string>
-    <string name="file_input_folder">Video folder</string>
-    <string name="file_scanning">Looking for videos…</string>
+    <string name="file_input_folder">Import from a folder</string>
+    <string name="file_scanning">Looking for files…</string>
     <string name="file_input_empty">No videos found in this folder or its subfolders.</string>
     <string name="file_scan_failed">Could not read this folder. Choose a folder again.</string>
     <string name="file_show_all">View all files</string>
     <string name="file_show_results">View all results</string>
     <string name="file_folder">Save to</string>
-    <string name="file_pick">Choose videos or audio files</string>
+    <string name="file_pick">Choose audio or video files</string>
     <string name="file_pick_folder">Choose a folder</string>
     <string name="file_folder_selected">Selected folder</string>
-    <string name="file_generate">Generate SRT</string>
+    <string name="file_generate">Start processing</string>
     <string name="file_cancel">Cancel export</string>
     <string name="file_cancelling">Cancelling…</string>
     <string name="file_cancelled">Cancelled</string>
     <string name="file_queued">Waiting</string>
-    <string name="file_running">Generating subtitles</string>
+    <string name="file_running">Processing subtitles</string>
     <string name="file_saved">Saved as %1$s</string>
     <string name="file_default_name">Media file %1$d</string>
     <string name="file_failed">Subtitles were not generated</string>
@@ -80,9 +80,9 @@
     <string name="file_export_failed">Could not generate subtitles for this file. Check that it plays and you can save to the folder.</string>
     <string name="file_folder_failed">Could not open the save folder. Choose a folder again.</string>
     <string name="file_start_failed">Could not start subtitle export. Try again.</string>
-    <string name="file_view">View export progress</string>
+    <string name="file_view">View progress</string>
     <string name="file_view_live">Open live captions</string>
-    <string name="file_stop_live">Stop live captions before generating SRT subtitles. The app will keep your file selection.</string>
+    <string name="file_stop_live">Stop live captions before starting. The app will keep your file selection.</string>
     <string name="file_model_busy">Finish the subtitle job before switching models.</string>
     <plurals name="file_count">
         <item quantity="one">%d file selected</item>
@@ -90,7 +90,7 @@
     </plurals>
     <string name="about">About</string>
     <string name="file_source">Input files</string>
-    <string name="file_choose_source">Choose files or a folder</string>
+    <string name="file_choose_source">Not selected</string>
     <string name="overlay_controls">Adjust caption display</string>
     <string name="language_label">App language</string>
     <string name="language_system">Follow system</string>
@@ -107,8 +107,8 @@
     <string name="ai_engine_local_qwen3">Qwen3 0.6B</string>
     <string name="ai_api_config_label">API configuration</string>
     <string name="ai_api_config_unset">Not configured</string>
-    <string name="ai_local_plugin_ready">Installed and ready</string>
-    <string name="ai_local_plugin_missing">Not installed — tap to open Plugins</string>
+    <string name="ai_local_plugin_ready">Installed</string>
+    <string name="ai_local_plugin_missing">Not installed</string>
     <string name="ai_api_url">API endpoint or domain</string>
     <string name="ai_api_url_hint">e.g. api.openai.com or full URL</string>
     <string name="ai_api_key">API Key (stored locally)</string>
@@ -142,11 +142,13 @@
     <string name="ai_local_hint">Uses the installed Qwen3 0.6B plugin for file subtitles and translation.</string>
     <string name="update_checking">Checking GitHub for updates…</string>
     <string name="update_available_title">Update available: %1$s</string>
-    <string name="update_available_body">Current: %1$s\nLatest: %2$s\n\n%3$s</string>
     <string name="update_download">Download</string>
     <string name="update_latest">You are up to date (%1$s)</string>
     <string name="update_check_failed">Update check failed: %1$s</string>
     <string name="update_open_releases">Open releases</string>
+    <string name="update_card_subtitle">Tap to view release notes</string>
+    <string name="update_dismiss">Dismiss update notice</string>
+    <string name="update_dialog_versions">Current: %1$s\nLatest: %2$s</string>
     <string name="preview_text" translatable="false">Let’s pick up where we left off.\nWe can keep watching with captions.</string>
     <string name="edition_lite" translatable="false">Lite</string>
     <string name="edition_standard" translatable="false">Standard</string>
@@ -160,7 +162,7 @@
     <string name="ai_test_chat_open">Test language model chat</string>
     <string name="ai_test_title">Test language model chat</string>
     <string name="ai_test_proofread_mode">Use subtitle correction prompt</string>
-    <string name="ai_test_empty">Send a message below to check that the model replies normally.</string>
+    <string name="ai_test_empty">No messages yet</string>
     <string name="ai_test_input_hint">Enter a test message</string>
     <string name="ai_test_send">Send</string>
     <string name="ai_test_sample">Fill sample</string>
@@ -172,7 +174,7 @@
     <string name="ai_test_assistant_header">Model (%1$d ms)</string>
     <string name="ai_test_error_header">Request failed</string>
     <string name="ai_test_empty_reply">The model returned an empty reply.</string>
-    <string name="ai_test_online_no_url">Enter an API endpoint or domain in Settings first.</string>
+    <string name="ai_test_online_no_url">Enter an API URL or host first.</string>
     <string name="ai_test_local_not_installed">Install the Qwen3 0.6B plugin from the Plugins tab first.</string>
     <string name="ai_test_local_runtime_missing">Local GGUF inference runtime is not included in this build.</string>
     <string name="ai_test_target_local">Local Qwen3 0.6B plugin</string>
@@ -188,9 +190,9 @@
     <string name="badge_pause_split">Pause split</string>
     <string name="translate_live_switch">(Experimental) Enable live translation</string>
     <string name="translate_file_switch">Enable subtitle translation</string>
-    <string name="file_pick_srt">Existing SRT subtitles</string>
-    <string name="file_srt_needs_llm">Configure a language model in Settings first.</string>
-    <string name="file_translate_action">Translate SRT</string>
+    <string name="file_pick_srt">Choose existing subtitles</string>
+    <string name="file_srt_needs_llm">Configure a language model in Settings → Language model first.</string>
+    <string name="file_translate_action">Translate subtitles</string>
     <string name="translate_switch_detail">Target language: %1$s</string>
     <string name="translate_target_label">Target language</string>
     <string name="translate_off">Not set</string>
@@ -213,7 +215,7 @@
     <string name="translate_target_custom_empty">Enter a target language</string>
     <string name="translate_mode_preview_target_desc">Shows translation only</string>
     <string name="translate_mode_preview_bilingual_desc">Source and translation in one block</string>
-    <string name="translate_mode_preview_split_desc">Split panes in live overlay; merged bilingual in SRT export</string>
+    <string name="translate_mode_preview_split_desc">Split panes in live overlay; merged bilingual in file export</string>
     <string name="translate_preview_src_en" translatable="false">The weather is nice today. Let’s go for a walk.</string>
     <string name="translate_preview_dst_zh" translatable="false">今天天气真不错，我们出去走走吧。</string>
 </resources>

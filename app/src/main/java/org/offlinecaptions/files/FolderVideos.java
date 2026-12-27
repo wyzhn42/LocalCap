@@ -7,6 +7,8 @@ import android.os.CancellationSignal;
 import android.provider.DocumentsContract;
 import android.provider.DocumentsContract.Document;
 
+import org.offlinecaptions.core.SubtitleFormats;
+
 import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -72,10 +74,10 @@ public final class FolderVideos {
     }
 
     private static boolean isSubtitle(String name, String mime) {
-        if ("application/x-subrip".equalsIgnoreCase(mime)) {
+        if ("application/x-subrip".equalsIgnoreCase(mime) || "text/vtt".equalsIgnoreCase(mime)) {
             return true;
         }
-        return name != null && name.toLowerCase(Locale.ROOT).endsWith(".srt");
+        return SubtitleFormats.isSubtitleName(name);
     }
 
     private static boolean isAudio(String name, String mime) {

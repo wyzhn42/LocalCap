@@ -1,11 +1,15 @@
 <resources>
-    <string name="file_faq_title">文件识别常见问题</string>
-    <string name="file_faq_show">展开文件识别常见问题</string>
-    <string name="file_faq_hide">收起文件识别常见问题</string>
+    <string name="file_faq_title">文件字幕常见问题</string>
+    <string name="file_faq_show">展开文件字幕常见问题</string>
+    <string name="file_faq_hide">收起文件字幕常见问题</string>
+    <string name="file_faq_overview">“文件字幕”功能支持哪些操作？</string>
+    <string name="file_faq_overview_answer">“文件字幕”功能支持为音频和视频批量生成字幕，以及批量翻译或删除已有字幕。要开始使用，请首先选定输入与输出路径，然后填写相关参数。</string>
+    <string name="file_faq_formats">支持导入哪些文件？</string>
+    <string name="file_faq_formats_answer">应用支持音频、视频，以及 SRT、VTT、ASS、SSA、LRC、SBV 格式的字幕文件，可直接导入整个文件夹。</string>
     <string name="file_faq_audio_track">视频有多条音轨时，应用会识别哪一条？</string>
-    <string name="file_faq_audio_track_answer">默认会自动优先匹配当前识别模型支持的语言，若未标注或未匹配到则使用第一条音轨；你也可以在「字幕导出设置」的「音轨选择」中手动指定。</string>
-    <string name="file_faq_lock_screen">锁屏后，字幕还会继续生成吗？</string>
-    <string name="file_faq_lock_screen_answer">锁屏后，应用可以在后台继续生成字幕。</string>
+    <string name="file_faq_audio_track_answer">应用默认会优先匹配当前识别模型支持的语言。你也可以在「设置 → 文件字幕 → 音轨选择」中手动指定。</string>
+    <string name="file_faq_lock_screen">锁屏或切换应用后，任务是否会继续处理？</string>
+    <string name="file_faq_lock_screen_answer">锁屏或切换应用后，任务会在后台继续处理。若应用被系统结束，任务将中断，仅保留上次保存的进度。</string>
     <string name="file_faq_resume">任务中断后，可以从保存的进度继续吗？</string>
-    <string name="file_faq_resume_answer">再次打开应用后，如果应用仍有权限读取原文件并写入你所选择的文件夹，可以点击「继续生成字幕」，从上次保存的位置接着处理。</string>
+    <string name="file_faq_resume_answer">你可以在下次启动应用时，从当前位置继续处理。</string>
 </resources>

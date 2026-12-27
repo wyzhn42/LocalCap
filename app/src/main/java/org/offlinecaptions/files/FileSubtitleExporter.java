@@ -13,6 +13,7 @@ import org.offlinecaptions.core.PauseCueSegmenter;
 import org.offlinecaptions.core.PcmResampler;
 import org.offlinecaptions.core.SrtWriter;
 import org.offlinecaptions.core.SrtIntro;
+import org.offlinecaptions.core.SubtitleFormats;
 import org.offlinecaptions.core.TimedSpeechRecognizer;
 import org.offlinecaptions.core.TimedSpeechRecognizer.TimedText;
 
@@ -136,17 +137,31 @@ final class FileSubtitleExporter {
     private String publish(ExportCheckpoint checkpoint, String inputName, String modelName,
                            String executionDevice, org.offlinecaptions.core.SubtitleCorrector corrector)
             throws IOException {
+        return publish(checkpoint, inputName, modelName, executionDevice, corrector, false);
+    }
+
+    private String publish(ExportCheckpoint checkpoint, String inputName, String modelName,
+                           String executionDevice, org.offlinecaptions.core.SubtitleCorrector corrector,
+                           boolean requireTranslation)
+            throws IOException {
         if (checkpoint.generatedAtMs == 0) {
             checkpoint.generatedAtMs = System.currentTimeMillis();
             checkpoint.save();
+        }
+        String corrected = null;
+        if (corrector != null) {
+            String raw = new String(Files.readAllBytes(checkpoint.srt), StandardCharsets.UTF_8);
+            var batch = org.offlinecaptions.core.SrtBatchProcessor.correctSrtDetailed(raw, corrector, 16, null);
+            if (requireTranslation && batch.allFailed()) {
+                throw new IOException("Subtitle translation failed for all batches");
+            }
+            corrected = batch.content();
         }
         Uri document = reserve(checkpoint, inputName);
         // Rewrite the same document on resume if interrupted during publishing.
         try (OutputStream output = resolver.openOutputStream(document, "wt")) {
             if (output == null) throw new IOException("Could not write an SRT document");
-            if (corrector != null) {
-                String raw = new String(Files.readAllBytes(checkpoint.srt), StandardCharsets.UTF_8);
-                String corrected = org.offlinecaptions.core.SrtBatchProcessor.correctSrt(raw, corrector);
+            if (corrected != null) {
                 try (var input = new java.io.BufferedReader(new java.io.StringReader(corrected));
                      var text = new OutputStreamWriter(output, StandardCharsets.UTF_8)) {
                     SrtIntro.write(input, text, Instant.ofEpochMilli(checkpoint.generatedAtMs),
@@ -163,9 +178,42 @@ final class FileSubtitleExporter {
         return displayName(resolver, document, inputName + ".srt");
     }
 
-    String writeSrt(ExportCheckpoint checkpoint, String inputName, String suffix, String content)
+    /** Writes subtitle text in the format of {@code inputName} (SRT for media inputs). */
+    String writeSubtitle(ExportCheckpoint checkpoint, String inputName, String suffix, String content)
             throws IOException {
         if (checkpoint.target == null) {
+            int extension = inputName.lastIndexOf('.');
+            String base = extension > 0 ? inputName.substring(0, extension) : inputName;
+            base = base.replace('/', '_').replace('\\', '_');
+            String cleanSuffix = (suffix == null || suffix.isBlank()) ? "translated" : suffix.trim();
+            String type = SubtitleFormats.outputExtension(inputName);
+            String name = base + "." + cleanSuffix + "." + type;
+            synchronized (this) {
+                for (int n = 2; usedNames.contains(name.toLowerCase(Locale.ROOT)); n++) {
+                    name = base + "." + cleanSuffix + " (" + n + ")." + type;
+                }
+                Uri document = DocumentsContract.createDocument(resolver, directory,
+                        SubtitleFormats.mimeType(inputName), name);
+                if (document == null) throw new IOException("Could not create a subtitle document");
+                checkpoint.target = document;
+                checkpoint.save();
+                usedNames.add(name.toLowerCase(Locale.ROOT));
+            }
+        }
+        try (OutputStream output = resolver.openOutputStream(checkpoint.target, "wt")) {
+            if (output == null) throw new IOException("Could not write a subtitle document");
+            output.write(content.getBytes(StandardCharsets.UTF_8));
+        }
+        return displayName(resolver, checkpoint.target, inputName);
+    }
+
+    /** Writes a collision-safe secondary SRT copy and records its URI on {@code checkpoint} for resume. */
+    String writeCopy(ExportCheckpoint checkpoint, String inputName, String suffix, String content,
+                     Instant generatedAt, String modelName, String executionDevice)
+            throws IOException {
+        Uri document = checkpoint.translatedTarget;
+        String fallbackName = inputName;
+        if (document == null) {
             int extension = inputName.lastIndexOf('.');
             String base = extension > 0 ? inputName.substring(0, extension) : inputName;
             base = base.replace('/', '_').replace('\\', '_');
@@ -175,37 +223,23 @@ final class FileSubtitleExporter {
                 for (int n = 2; usedNames.contains(name.toLowerCase(Locale.ROOT)); n++) {
                     name = base + "." + cleanSuffix + " (" + n + ").srt";
                 }
-                Uri document = DocumentsContract.createDocument(resolver, directory, "application/x-subrip", name);
+                document = DocumentsContract.createDocument(resolver, directory, "application/x-subrip", name);
                 if (document == null) throw new IOException("Could not create an SRT document");
-                checkpoint.target = document;
-                checkpoint.save();
+                try {
+                    checkpoint.translatedTarget = document;
+                    checkpoint.save();
+                } catch (IOException error) {
+                    checkpoint.translatedTarget = null;
+                    try {
+                        DocumentsContract.deleteDocument(resolver, document);
+                    } catch (IOException | RuntimeException cleanup) {
+                        error.addSuppressed(cleanup);
+                    }
+                    throw error;
+                }
                 usedNames.add(name.toLowerCase(Locale.ROOT));
             }
-        }
-        try (OutputStream output = resolver.openOutputStream(checkpoint.target, "wt")) {
-            if (output == null) throw new IOException("Could not write an SRT document");
-            output.write(content.getBytes(StandardCharsets.UTF_8));
-        }
-        return displayName(resolver, checkpoint.target, inputName);
-    }
-
-    /** Writes a collision-safe secondary SRT copy without touching checkpoint.target. */
-    String writeCopy(String inputName, String suffix, String content,
-                     Instant generatedAt, String modelName, String executionDevice)
-            throws IOException {
-        int extension = inputName.lastIndexOf('.');
-        String base = extension > 0 ? inputName.substring(0, extension) : inputName;
-        base = base.replace('/', '_').replace('\\', '_');
-        String cleanSuffix = (suffix == null || suffix.isBlank()) ? "translated" : suffix.trim();
-        String name = base + "." + cleanSuffix + ".srt";
-        Uri document;
-        synchronized (this) {
-            for (int n = 2; usedNames.contains(name.toLowerCase(Locale.ROOT)); n++) {
-                name = base + "." + cleanSuffix + " (" + n + ").srt";
-            }
-            document = DocumentsContract.createDocument(resolver, directory, "application/x-subrip", name);
-            if (document == null) throw new IOException("Could not create an SRT document");
-            usedNames.add(name.toLowerCase(Locale.ROOT));
+            fallbackName = name;
         }
         try (OutputStream output = resolver.openOutputStream(document, "wt")) {
             if (output == null) throw new IOException("Could not write an SRT document");
@@ -214,7 +248,7 @@ final class FileSubtitleExporter {
                 SrtIntro.write(input, text, generatedAt, modelName, executionDevice);
             }
         }
-        return displayName(resolver, document, name);
+        return displayName(resolver, document, fallbackName);
     }
 
     /** Decodes media once and writes original SRT, translated SRT, or both. */
@@ -250,20 +284,23 @@ final class FileSubtitleExporter {
         if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
         if (checkpoint.cues == 0) return null;
         if (writeOriginal && writeTranslated) {
-            String originalName = publish(checkpoint, name, modelName, checkpoint.executionDevice, corrector);
+            String originalName = publish(checkpoint, name, modelName, checkpoint.executionDevice, corrector, false);
             if (translator != null) {
                 String raw = new String(Files.readAllBytes(checkpoint.srt), StandardCharsets.UTF_8);
-                String translated = org.offlinecaptions.core.SrtBatchProcessor.correctSrt(raw, translator);
-                String transName = writeCopy(name, translatedSuffix, translated,
+                var batch = org.offlinecaptions.core.SrtBatchProcessor.correctSrtDetailed(raw, translator, 16, null);
+                if (batch.allFailed()) {
+                    throw new IOException("Subtitle translation failed for all batches");
+                }
+                String transName = writeCopy(checkpoint, name, translatedSuffix, batch.content(),
                         Instant.ofEpochMilli(checkpoint.generatedAtMs), modelName, checkpoint.executionDevice);
                 return originalName + ", " + transName;
             }
             return originalName;
         }
         if (writeTranslated) {
-            return publish(checkpoint, name, modelName, checkpoint.executionDevice, translator);
+            return publish(checkpoint, name, modelName, checkpoint.executionDevice, translator, true);
         }
-        return publish(checkpoint, name, modelName, checkpoint.executionDevice, corrector);
+        return publish(checkpoint, name, modelName, checkpoint.executionDevice, corrector, false);
     }
 
     static String displayName(ContentResolver resolver, Uri uri, String fallback) {

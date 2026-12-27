@@ -67,14 +67,25 @@ public final class Views {
 
     /** Applies a corner-masked Material 3 ripple matching a 20dp rounded card edge. */
     static void applyCardRowRipple(View view, int topRadiusDp, int bottomRadiusDp) {
+        applyCornerRipple(view, topRadiusDp, topRadiusDp, bottomRadiusDp, bottomRadiusDp);
+    }
+
+    /** Applies an RTL-aware corner-masked Material 3 ripple for grouped or split card cells. */
+    static void applyCornerRipple(View view, int topStartDp, int topEndDp, int bottomEndDp, int bottomStartDp) {
         if (view == null) return;
         Context context = view.getContext();
+        boolean rtl = context.getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+        float ts = dp(context, topStartDp);
+        float te = dp(context, topEndDp);
+        float be = dp(context, bottomEndDp);
+        float bs = dp(context, bottomStartDp);
+        float[] radii = rtl
+                ? new float[] { te, te, ts, ts, bs, bs, be, be }
+                : new float[] { ts, ts, te, te, be, be, bs, bs };
         int highlight = color(context, androidx.appcompat.R.attr.colorControlHighlight);
-        float tr = dp(context, topRadiusDp);
-        float br = dp(context, bottomRadiusDp);
         GradientDrawable mask = new GradientDrawable();
         mask.setColor(Color.WHITE);
-        mask.setCornerRadii(new float[] { tr, tr, tr, tr, br, br, br, br });
+        mask.setCornerRadii(radii);
         view.setBackground(new RippleDrawable(ColorStateList.valueOf(highlight), null, mask));
     }
 
@@ -173,7 +184,7 @@ public final class Views {
     }
 
     static TextView sectionHeading(Context context, int title) {
-        TextView view = text(context, title, 18, ON_SURFACE);
+        TextView view = text(context, title, 14, androidx.appcompat.R.attr.colorPrimary);
         view.setTypeface(null, Typeface.BOLD);
         ViewCompat.setAccessibilityHeading(view, true);
         return view;
