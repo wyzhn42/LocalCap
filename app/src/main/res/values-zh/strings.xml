@@ -32,7 +32,7 @@
     <string name="lines_value">%1$d 行</string>
     <string name="show_stop">在浮窗中显示停止按钮</string>
     <string name="preview_label">字幕预览</string>
-    <string name="preview_text">我们接着刚才的内容继续看，\n实时字幕会同步显示在这里。</string>
+    <string name="preview_text">Let’s pick up where we left off.\nWe can keep watching with captions.</string>
     <string name="channel_name">实时字幕</string>
     <string name="notification_text">字幕已开启</string>
     <string name="model_heading">选择识别模型</string>
@@ -119,7 +119,7 @@
     <string name="ai_api_probe_ok">连接成功：%1$s</string>
     <string name="ai_api_probe_fail">探测失败：%1$s</string>
     <string name="ai_secret_save_failed">无法在当前设备上加密保存</string>
-    <string name="ai_live_correction">（实验性）大语言模型润色</string>
+    <string name="ai_live_correction">大语言模型润色</string>
     <string name="ai_live_local_notice_title">在实时字幕中使用本地模型</string>
     <string name="ai_live_local_notice_message">本地模型会占用额外 CPU 与内存，可能增加延迟。</string>
     <string name="plugin_qwen_llm_limit">本地模型参数较小，文本纠正效果有限。</string>
@@ -177,7 +177,8 @@
     <string name="badge_translate">翻译：%1$s</string>
     <string name="badge_track">音轨：%1$s</string>
     <string name="badge_pause_split">按停顿分段</string>
-    <string name="translate_live_switch">（实验性）启用实时翻译</string>
+    <string name="badge_experimental">实验性</string>
+    <string name="translate_live_switch">启用实时翻译</string>
     <string name="translate_file_switch">启用字幕翻译</string>
     <string name="file_pick_srt">选择已有字幕</string>
     <string name="file_srt_needs_llm">请先在「设置 → 大语言模型」中配置大语言模型。</string>
@@ -216,4 +217,9 @@
     <string name="qs_tile_add_added">已添加到控制中心</string>
     <string name="qs_tile_add_exists">磁贴已在控制中心</string>
     <string name="qs_tile_add_failed">无法直接添加，请在控制中心编辑中添加</string>
+    <string name="qs_tile_sheet_desc">添加后，下拉系统控制中心即可一键开关实时字幕，无需切回应用。</string>
+    <string name="qs_tile_sheet_confirm">添加磁贴</string>
+    <string name="qs_preview_bluetooth">蓝牙</string>
+    <string name="qs_preview_dnd">勿扰模式</string>
+    <string name="qs_preview_flashlight">手电筒</string>
 </resources>

@@ -59,9 +59,12 @@ final class FileSubtitlePage extends LinearLayout {
     private final Runnable onModel;
     private final Runnable onOptions;
 
+    private final TextView pageHeading;
+
     // Hero summary card (shown in Active / Resumable / Completed)
     private final MaterialCardView summaryCard;
     private final TextView summaryPrimary;
+    private final MorphingLoadingView summaryMorph;
     private final TextView summaryFraction;
     private final TextView summaryEta;
     private final SegmentedProgressBar segmentedBar;
@@ -172,14 +175,15 @@ final class FileSubtitlePage extends LinearLayout {
         int padding = dp(context, 24);
         setPadding(padding, padding, padding, padding);
 
-        TextView heading = label(28, colorOnSurface());
-        heading.setText(R.string.tab_files);
-        heading.setTypeface(null, Typeface.BOLD);
-        heading.setAccessibilityHeading(true);
-        add(heading, 0);
+        pageHeading = label(28, colorOnSurface());
+        pageHeading.setText(R.string.tab_files);
+        pageHeading.setTypeface(null, Typeface.BOLD);
+        pageHeading.setAccessibilityHeading(true);
+        add(pageHeading, 0);
 
         // ── Summary / Progress Card (Active / Resumable / Completed) ─────────
-        summaryCard = containerCard(24, com.google.android.material.R.attr.colorSurfaceContainerHigh);
+        summaryCard = AppCards.hero(context, AppCards.RADIUS_HERO_SUB,
+                com.google.android.material.R.attr.colorSurfaceContainerHigh, false);
         LinearLayout summaryBody = new LinearLayout(context);
         summaryBody.setOrientation(VERTICAL);
         int cardPad = dp(context, 18);
@@ -189,10 +193,23 @@ final class FileSubtitlePage extends LinearLayout {
         topRow.setOrientation(HORIZONTAL);
         topRow.setGravity(Gravity.CENTER_VERTICAL);
 
+        LinearLayout primaryWrap = new LinearLayout(context);
+        primaryWrap.setOrientation(HORIZONTAL);
+        primaryWrap.setGravity(Gravity.CENTER_VERTICAL);
+
         summaryPrimary = label(28, colorOnSurface());
         summaryPrimary.setFontFeatureSettings("tnum");
         summaryPrimary.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-        topRow.addView(summaryPrimary, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        primaryWrap.addView(summaryPrimary, new LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        summaryMorph = new MorphingLoadingView(context);
+        summaryMorph.setVisibility(View.GONE);
+        LayoutParams morphLp = new LayoutParams(dp(context, 20), dp(context, 20));
+        morphLp.setMarginStart(dp(context, 10));
+        primaryWrap.addView(summaryMorph, morphLp);
+
+        topRow.addView(primaryWrap, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
         LinearLayout rightStats = new LinearLayout(context);
         rightStats.setOrientation(VERTICAL);
@@ -346,12 +363,12 @@ final class FileSubtitlePage extends LinearLayout {
         add(flowRow, 16);
 
         // ── Model Card (Idle / Ready / Completed when media work applies) ────
-        configCard = containerCard(20);
+        configCard = AppCards.clickableStandard(context);
+        configCard.setOnClickListener(view -> onModel.run());
         modelValueView = label(13, colorOnSurfaceVariant());
-        modelRow = configRow(R.drawable.ic_tab_plugins, R.string.current_model, modelValueView, onModel);
+        modelRow = configRow(AppIcons.TAB_PLUGINS, R.string.current_model, modelValueView, null);
         modelRow.setId(R.id.file_model);
         ((ImageView) modelRow.getChildAt(0)).setColorFilter(colorPrimary());
-        Views.applyCardRowRipple(modelRow, 20, 20);
         configCard.addView(modelRow, matchWrap());
         add(configCard, 14);
 
@@ -986,6 +1003,14 @@ final class FileSubtitlePage extends LinearLayout {
         options.setBadges(badges, fallbackSummary);
     }
 
+    TextView headingView() {
+        return pageHeading;
+    }
+
+    MaterialCardView summaryCard() {
+        return summaryCard;
+    }
+
     View footer() {
         return footer;
     }
@@ -1297,6 +1322,8 @@ final class FileSubtitlePage extends LinearLayout {
 
         summaryPrimary.setTextSize(28);
         summaryPrimary.setText(known ? batch.percent() + "%" : context.getString(R.string.file_state_running_short));
+        summaryMorph.setVisibility(View.VISIBLE);
+        summaryMorph.setActive(true, colorPrimary());
 
         if (batch.cancelling()) {
             summaryEta.setVisibility(View.VISIBLE);
@@ -1369,6 +1396,8 @@ final class FileSubtitlePage extends LinearLayout {
 
         summaryPrimary.setTextSize(22);
         summaryPrimary.setText(R.string.file_state_paused);
+        summaryMorph.setActive(false, colorPrimary());
+        summaryMorph.setVisibility(View.GONE);
         boolean showChips = total > 12 || failed > 0;
         if (showChips) {
             chipsRow.setVisibility(View.VISIBLE);
@@ -1405,6 +1434,8 @@ final class FileSubtitlePage extends LinearLayout {
         summaryPrimary.setTextSize(22);
         chipsRow.setVisibility(View.GONE);
         summaryPrimary.setText(R.string.file_state_finished);
+        summaryMorph.setActive(false, colorPrimary());
+        summaryMorph.setVisibility(View.GONE);
         summaryFraction.setVisibility(View.VISIBLE);
         summaryFraction.setText(failed > 0
                 ? context.getString(R.string.file_summary_outcome_fail, succeeded, failed)
@@ -1722,6 +1753,14 @@ final class FileSubtitlePage extends LinearLayout {
         badgeParams.leftMargin = dp(context, 12);
         row.addView(badge, badgeParams);
 
+        if (result.step() == Step.PROCESSING) {
+            MorphingLoadingView rowMorph = new MorphingLoadingView(context);
+            rowMorph.setActive(true, colorPrimary());
+            LayoutParams rmLp = new LayoutParams(dp(context, 14), dp(context, 14));
+            rmLp.setMarginStart(dp(context, 6));
+            row.addView(rowMorph, rmLp);
+        }
+
         return row;
     }
 
@@ -1730,10 +1769,8 @@ final class FileSubtitlePage extends LinearLayout {
 
     private NoticeCard createNoticeCard() {
         Context context = getContext();
-        MaterialCardView card = new MaterialCardView(context);
-        card.setRadius(dp(context, 16));
-        card.setStrokeWidth(0);
-        card.setCardElevation(0);
+        MaterialCardView card = AppCards.notice(context,
+                com.google.android.material.R.attr.colorSurfaceContainerHigh, false);
         card.setVisibility(View.GONE);
 
         LinearLayout row = new LinearLayout(context);
@@ -1806,44 +1843,41 @@ final class FileSubtitlePage extends LinearLayout {
     }
 
     private static NoticeStyle noticeStyle(int messageRes) {
-        if (messageRes == R.string.file_scanning
-                || messageRes == R.string.file_pausing
-                || messageRes == R.string.file_cancelling
-                || messageRes == R.string.file_block_model_importing) {
+        if (AppIcons.isWaitingMessage(messageRes)) {
             return new NoticeStyle(0, true, NoticeTone.NORMAL);
         }
         if (isErrorNotice(messageRes)) {
-            return new NoticeStyle(R.drawable.ic_state_error, false, NoticeTone.ERROR);
+            return new NoticeStyle(AppIcons.ERROR, false, NoticeTone.ERROR);
         }
         if (messageRes == R.string.file_resume_ready) {
-            return new NoticeStyle(R.drawable.ic_state_check, false, NoticeTone.ACCENT);
+            return new NoticeStyle(AppIcons.CHECK, false, NoticeTone.ACCENT);
         }
         if (messageRes == R.string.file_cancelled) {
-            return new NoticeStyle(R.drawable.ic_state_stop, false, NoticeTone.NORMAL);
+            return new NoticeStyle(AppIcons.STOP, false, NoticeTone.NORMAL);
         }
         if (messageRes == R.string.file_block_no_output) {
-            return new NoticeStyle(R.drawable.ic_action_folder, false, NoticeTone.ACCENT);
+            return new NoticeStyle(AppIcons.FOLDER, false, NoticeTone.ACCENT);
         }
         if (messageRes == R.string.file_block_no_model) {
-            return new NoticeStyle(R.drawable.ic_tab_plugins, false, NoticeTone.ACCENT);
+            return new NoticeStyle(AppIcons.TAB_PLUGINS, false, NoticeTone.ACCENT);
         }
         if (messageRes == R.string.file_srt_needs_llm
                 || messageRes == R.string.file_subtitles_need_translation) {
-            return new NoticeStyle(R.drawable.ic_action_translate, false, NoticeTone.ACCENT);
+            return new NoticeStyle(AppIcons.TRANSLATE, false, NoticeTone.ACCENT);
         }
         if (messageRes == R.string.file_subtitles_need_action) {
-            return new NoticeStyle(R.drawable.ic_file_srt, false, NoticeTone.ACCENT);
+            return new NoticeStyle(AppIcons.FILE_SRT, false, NoticeTone.ACCENT);
         }
         if (messageRes == R.string.file_stop_live) {
-            return new NoticeStyle(R.drawable.ic_tab_captions, false, NoticeTone.ACCENT);
+            return new NoticeStyle(AppIcons.TAB_CAPTIONS, false, NoticeTone.ACCENT);
         }
         if (messageRes == R.string.file_block_none_checked) {
-            return new NoticeStyle(R.drawable.ic_tab_files, false, NoticeTone.ACCENT);
+            return new NoticeStyle(AppIcons.TAB_FILES, false, NoticeTone.ACCENT);
         }
         if (messageRes == R.string.file_block_nothing) {
-            return new NoticeStyle(R.drawable.ic_about, false, NoticeTone.NORMAL);
+            return new NoticeStyle(AppIcons.INFO, false, NoticeTone.NORMAL);
         }
-        return new NoticeStyle(R.drawable.ic_state_warning, false, NoticeTone.NORMAL);
+        return new NoticeStyle(AppIcons.WARNING, false, NoticeTone.NORMAL);
     }
 
     private static boolean isErrorNotice(int messageRes) {
@@ -1861,9 +1895,8 @@ final class FileSubtitlePage extends LinearLayout {
                                             TextView titleView, TextView valueView, ImageView checkView,
                                             boolean isStart, Runnable onClick) {
         Context context = getContext();
-        MaterialCardView card = containerCard(24, com.google.android.material.R.attr.colorSecondaryContainer);
-        card.setClickable(true);
-        card.setFocusable(true);
+        MaterialCardView card = AppCards.hero(context, AppCards.RADIUS_HERO_SUB,
+                com.google.android.material.R.attr.colorSecondaryContainer, true);
         card.setOnClickListener(view -> onClick.run());
 
         LinearLayout cell = new LinearLayout(context);
@@ -1964,9 +1997,11 @@ final class FileSubtitlePage extends LinearLayout {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(context, 60));
         row.setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12));
-        row.setClickable(true);
-        row.setFocusable(true);
-        row.setOnClickListener(view -> onClick.run());
+        if (onClick != null) {
+            row.setClickable(true);
+            row.setFocusable(true);
+            row.setOnClickListener(view -> onClick.run());
+        }
 
         ImageView icon = new ImageView(context);
         icon.setImageResource(iconRes);
@@ -2172,13 +2207,10 @@ final class FileSubtitlePage extends LinearLayout {
     }
 
     private MaterialCardView containerCard(int radiusDp, int bgAttr) {
-        Context context = getContext();
-        MaterialCardView card = new MaterialCardView(context);
-        card.setCardBackgroundColor(MaterialColors.getColor(context, bgAttr, Color.TRANSPARENT));
-        card.setStrokeWidth(0);
-        card.setCardElevation(0);
-        card.setRadius(dp(context, radiusDp));
-        return card;
+        if (radiusDp == AppCards.RADIUS_STANDARD) {
+            return AppCards.standard(getContext(), bgAttr);
+        }
+        return AppCards.hero(getContext(), radiusDp, bgAttr, false);
     }
 
     private MaterialDivider divider(int insetStartDp) {

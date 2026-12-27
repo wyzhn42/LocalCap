@@ -81,11 +81,7 @@ final class LlmTestSheet extends LinearLayout {
         int padding = dp(context, 24);
         setPadding(padding, dp(context, 4), padding, padding);
 
-        MaterialCardView targetCard = new MaterialCardView(context);
-        targetCard.setCardBackgroundColor(color(context, com.google.android.material.R.attr.colorSurfaceContainer));
-        targetCard.setStrokeWidth(0);
-        targetCard.setCardElevation(0);
-        targetCard.setRadius(dp(context, 20));
+        MaterialCardView targetCard = AppCards.standard(context);
         LinearLayout targetBody = new LinearLayout(context);
         targetBody.setOrientation(VERTICAL);
         int targetPad = dp(context, 14);
@@ -120,11 +116,7 @@ final class LlmTestSheet extends LinearLayout {
         modeRow.setOnClickListener(v -> proofreadSwitch.toggle());
         add(this, modeRow, 12);
 
-        MaterialCardView transcriptCard = new MaterialCardView(context);
-        transcriptCard.setCardBackgroundColor(color(context, com.google.android.material.R.attr.colorSurfaceContainer));
-        transcriptCard.setStrokeWidth(0);
-        transcriptCard.setCardElevation(0);
-        transcriptCard.setRadius(dp(context, 20));
+        MaterialCardView transcriptCard = AppCards.standard(context);
         LinearLayout transcriptContainer = new LinearLayout(context);
         transcriptContainer.setOrientation(VERTICAL);
         int cardPad = dp(context, 16);

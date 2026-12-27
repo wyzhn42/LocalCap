@@ -431,4 +431,263 @@ final class UiMotion {
             return false;
         });
     }
+
+    /**
+     * ScrollView subclass that notifies an optional listener on any user ACTION_DOWN touch
+     * without consuming or interfering with child touch/click handling.
+     */
+    static final class InterceptingScrollView extends android.widget.ScrollView {
+        private Runnable onUserTouch;
+
+        InterceptingScrollView(Context context) {
+            super(context);
+        }
+
+        void setOnUserTouch(Runnable listener) {
+            this.onUserTouch = listener;
+        }
+
+        @Override
+        public boolean onInterceptTouchEvent(MotionEvent ev) {
+            if (ev.getActionMasked() == MotionEvent.ACTION_DOWN && onUserTouch != null) {
+                Runnable r = onUserTouch;
+                onUserTouch = null;
+                r.run();
+            }
+            return super.onInterceptTouchEvent(ev);
+        }
+
+        @Override
+        @SuppressLint("ClickableViewAccessibility")
+        public boolean onTouchEvent(MotionEvent ev) {
+            if (ev.getActionMasked() == MotionEvent.ACTION_DOWN && onUserTouch != null) {
+                Runnable r = onUserTouch;
+                onUserTouch = null;
+                r.run();
+            }
+            return super.onTouchEvent(ev);
+        }
+    }
+
+    private static final long HIGHLIGHT_DURATION_MS = 3000L;
+    private static final java.util.WeakHashMap<View, Runnable> ACTIVE_HIGHLIGHTS =
+            new java.util.WeakHashMap<>();
+
+    /**
+     * Smoothly scrolls {@code scrollView} so {@code scrollTarget} is clearly visible, then
+     * highlights {@code highlightTarget} with a Material 3 tonal overlay for 3 seconds or until
+     * the user touches/interacts with the page.
+     */
+    static void scrollAndHighlight(android.widget.ScrollView scrollView, View scrollTarget, View highlightTarget) {
+        if (scrollView == null || highlightTarget == null) return;
+        View anchor = scrollTarget != null ? scrollTarget : highlightTarget;
+        Context context = scrollView.getContext();
+        scrollView.post(() -> {
+            if (!anchor.isAttachedToWindow() || !highlightTarget.isAttachedToWindow()) return;
+            int top = relativeTop(anchor, scrollView);
+            int destY = Math.max(0, top - Views.dp(context, 20));
+            if (animationsEnabled(context)) {
+                scrollView.smoothScrollTo(0, destY);
+            } else {
+                scrollView.scrollTo(0, destY);
+            }
+            highlightTarget(scrollView, highlightTarget);
+        });
+    }
+
+    private static int relativeTop(View child, View ancestor) {
+        int top = 0;
+        View current = child;
+        while (current != null && current != ancestor) {
+            top += current.getTop();
+            if (current.getParent() instanceof View parentView) {
+                current = parentView;
+            } else {
+                break;
+            }
+        }
+        return top;
+    }
+
+    private static void highlightTarget(android.widget.ScrollView scrollView, View target) {
+        Runnable existing = ACTIVE_HIGHLIGHTS.remove(target);
+        if (existing != null) existing.run();
+
+        Context context = target.getContext();
+        int primary = Views.color(context, androidx.appcompat.R.attr.colorPrimary);
+        float radiusPx = target instanceof MaterialCardView mcv
+                ? mcv.getRadius()
+                : Views.dp(context, AppCards.RADIUS_STANDARD);
+
+        android.graphics.drawable.GradientDrawable overlay = new android.graphics.drawable.GradientDrawable();
+        overlay.setCornerRadius(radiusPx);
+        overlay.setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(primary, 36));
+        overlay.setStroke(Views.dp(context, 2),
+                androidx.core.graphics.ColorUtils.setAlphaComponent(primary, 170));
+        overlay.setBounds(0, 0, target.getWidth(), target.getHeight());
+        overlay.setAlpha(0);
+        target.getOverlay().add(overlay);
+
+        View.OnLayoutChangeListener layoutSync = (v, l, t, r, b, ol, ot, or2, ob) ->
+                overlay.setBounds(0, 0, r - l, b - t);
+        target.addOnLayoutChangeListener(layoutSync);
+
+        final ValueAnimator[] activeAnim = new ValueAnimator[1];
+        final boolean[] dismissed = { false };
+
+        Runnable[] dismissRef = new Runnable[1];
+        Runnable autoDismiss = () -> {
+            if (dismissRef[0] != null) dismissRef[0].run();
+        };
+
+        Runnable dismiss = () -> {
+            if (dismissed[0]) return;
+            dismissed[0] = true;
+            target.removeCallbacks(autoDismiss);
+            ACTIVE_HIGHLIGHTS.remove(target);
+            if (scrollView instanceof InterceptingScrollView isv) {
+                isv.setOnUserTouch(null);
+            }
+            if (activeAnim[0] != null) {
+                activeAnim[0].cancel();
+                activeAnim[0] = null;
+            }
+            if (!target.isAttachedToWindow() || !animationsEnabled(context)) {
+                target.removeOnLayoutChangeListener(layoutSync);
+                target.getOverlay().remove(overlay);
+                return;
+            }
+            ValueAnimator fadeOut = ValueAnimator.ofInt(overlay.getAlpha(), 0);
+            fadeOut.setDuration(220L);
+            fadeOut.setInterpolator(EMPHASIZED_ACCELERATE);
+            fadeOut.addUpdateListener(a -> overlay.setAlpha((int) a.getAnimatedValue()));
+            fadeOut.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    target.removeOnLayoutChangeListener(layoutSync);
+                    target.getOverlay().remove(overlay);
+                }
+            });
+            fadeOut.start();
+        };
+        dismissRef[0] = dismiss;
+        ACTIVE_HIGHLIGHTS.put(target, dismiss);
+
+        if (scrollView instanceof InterceptingScrollView isv) {
+            isv.setOnUserTouch(dismiss);
+        }
+
+        if (animationsEnabled(context)) {
+            ValueAnimator fadeIn = ValueAnimator.ofInt(0, 255);
+            fadeIn.setDuration(260L);
+            fadeIn.setInterpolator(EMPHASIZED_DECELERATE);
+            fadeIn.addUpdateListener(a -> overlay.setAlpha((int) a.getAnimatedValue()));
+            fadeIn.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    if (dismissed[0] || !target.isAttachedToWindow()) return;
+                    // Gentle breathing pulse while highlighted
+                    ValueAnimator pulse = ValueAnimator.ofInt(255, 130, 245);
+                    pulse.setDuration(1100L);
+                    pulse.setRepeatCount(ValueAnimator.INFINITE);
+                    pulse.setInterpolator(STANDARD);
+                    pulse.addUpdateListener(a -> overlay.setAlpha((int) a.getAnimatedValue()));
+                    activeAnim[0] = pulse;
+                    pulse.start();
+                }
+            });
+            activeAnim[0] = fadeIn;
+            fadeIn.start();
+        } else {
+            overlay.setAlpha(230);
+        }
+
+        target.postDelayed(autoDismiss, HIGHLIGHT_DURATION_MS);
+    }
+
+    /**
+     * Animated dual-label title container for MaterialToolbar supporting simultaneous
+     * Material 3 fade + vertical slide transitions between the app title and scrolled page titles.
+     */
+    static final class ToolbarTitleSwitcher extends android.widget.FrameLayout {
+        private final android.widget.TextView labelA;
+        private final android.widget.TextView labelB;
+        private boolean showingA = true;
+        private CharSequence currentText = "";
+
+        ToolbarTitleSwitcher(Context context) {
+            super(context);
+            labelA = createTitleView(context);
+            labelB = createTitleView(context);
+            labelB.setAlpha(0f);
+            labelB.setVisibility(INVISIBLE);
+            LayoutParams lp = new LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    android.view.Gravity.CENTER_VERTICAL);
+            addView(labelA, lp);
+            addView(labelB, new LayoutParams(lp));
+        }
+
+        private static android.widget.TextView createTitleView(Context context) {
+            android.widget.TextView tv = new android.widget.TextView(context);
+            tv.setTextSize(20);
+            tv.setTextColor(Views.color(context, Views.ON_SURFACE));
+            tv.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+            tv.setSingleLine(true);
+            tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            return tv;
+        }
+
+        /**
+         * Transitions to {@code nextTitle}.
+         *
+         * @param slideUp true when entering a page title (scroll down); false when returning to app title (scroll up).
+         */
+        void setTitle(CharSequence nextTitle, boolean animate, boolean slideUp) {
+            CharSequence target = nextTitle == null ? "" : nextTitle;
+            if (android.text.TextUtils.equals(currentText, target)) return;
+            currentText = target;
+
+            android.widget.TextView out = showingA ? labelA : labelB;
+            android.widget.TextView in = showingA ? labelB : labelA;
+            showingA = !showingA;
+
+            out.animate().cancel();
+            in.animate().cancel();
+
+            if (!animate || !isLaidOut() || !animationsEnabled(getContext())) {
+                out.setVisibility(INVISIBLE);
+                out.setAlpha(0f);
+                out.setTranslationY(0f);
+                in.setText(target);
+                in.setVisibility(VISIBLE);
+                in.setAlpha(1f);
+                in.setTranslationY(0f);
+                return;
+            }
+
+            float shift = Views.dp(getContext(), 10) * (slideUp ? 1f : -1f);
+            out.animate()
+                    .alpha(0f)
+                    .translationY(-shift)
+                    .setDuration(140L)
+                    .setInterpolator(EMPHASIZED_ACCELERATE)
+                    .withEndAction(() -> {
+                        out.setVisibility(INVISIBLE);
+                        out.setTranslationY(0f);
+                    })
+                    .start();
+
+            in.setText(target);
+            in.setVisibility(VISIBLE);
+            in.setAlpha(0f);
+            in.setTranslationY(shift);
+            in.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .setDuration(220L)
+                    .setInterpolator(EMPHASIZED_DECELERATE)
+                    .start();
+        }
+    }
 }
