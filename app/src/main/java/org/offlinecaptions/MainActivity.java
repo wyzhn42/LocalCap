@@ -355,7 +355,7 @@ public final class MainActivity extends AppCompatActivity {
                 screen.renderResourceUsage(sample.memoryBytes(), memory, cpu, sample.cpuShare());
                 renderRecognitionStatus();
             });
-        }, 0, 3, TimeUnit.SECONDS);
+        }, 0, 1, TimeUnit.SECONDS);
     }
 
     private void renderRecognitionStatus() {
