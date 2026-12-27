@@ -26,10 +26,11 @@ public final class UpdateChecker {
         return t;
     });
 
+    private static final int MAX_RESPONSE_BYTES = 1024 * 1024;
     private static final Pattern TAG_PATTERN =
             Pattern.compile("\"tag_name\"\\s*:\\s*\"([^\"\\\\]+)\"");
     private static final Pattern URL_PATTERN =
-            Pattern.compile("\"html_url\"\\s*:\\s*\"(https://github\\.com/[^\"]+/releases/tag/[^\"]+)\"");
+            Pattern.compile("\"html_url\"\\s*:\\s*\"(https://github\\.com/wyzhn42/LocalCap/releases/tag/[A-Za-z0-9._-]+)\"");
     private static final Pattern BODY_PATTERN =
             Pattern.compile("\"body\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
     private static final Pattern PRERELEASE_PATTERN =
@@ -119,7 +120,10 @@ public final class UpdateChecker {
         String url = "";
         Matcher urlMatcher = URL_PATTERN.matcher(json);
         if (urlMatcher.find()) {
-            url = urlMatcher.group(1).trim();
+            String candidate = urlMatcher.group(1).trim();
+            if (!candidate.contains("..")) {
+                url = candidate;
+            }
         }
         String body = "";
         Matcher bodyMatcher = BODY_PATTERN.matcher(json);
@@ -222,7 +226,12 @@ public final class UpdateChecker {
     private static String readStream(InputStream stream) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buf = new byte[4096];
+        int total = 0;
         for (int n; (n = stream.read(buf)) != -1; ) {
+            total += n;
+            if (total > MAX_RESPONSE_BYTES) {
+                throw new IOException("Release metadata exceeded " + MAX_RESPONSE_BYTES + " bytes");
+            }
             out.write(buf, 0, n);
         }
         return out.toString(StandardCharsets.UTF_8.name());

@@ -1,10 +1,13 @@
 package org.offlinecaptions.ui;
 
 import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
 import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.provider.Settings;
 import android.transition.ChangeBounds;
 import android.transition.Fade;
@@ -19,6 +22,9 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.Interpolator;
 import android.view.animation.PathInterpolator;
+import android.widget.ImageView;
+
+import com.google.android.material.card.MaterialCardView;
 
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -238,6 +244,167 @@ final class UiMotion {
                     transition.removeListener(this);
                 }
             });
+        }
+    }
+
+    private static final java.util.WeakHashMap<View, ValueAnimator> COLOR_ANIMATORS =
+            new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<View, Integer> TARGET_COLORS =
+            new java.util.WeakHashMap<>();
+    private static final java.util.WeakHashMap<ImageView, Integer> CURRENT_ICONS =
+            new java.util.WeakHashMap<>();
+
+    /** Smoothly animates a MaterialCardView background color between states. */
+    static void animateCardColor(MaterialCardView card, int targetColor) {
+        if (card == null) return;
+        Integer prevTarget = TARGET_COLORS.get(card);
+        if (prevTarget != null && prevTarget == targetColor) return;
+        TARGET_COLORS.put(card, targetColor);
+
+        ValueAnimator running = COLOR_ANIMATORS.remove(card);
+        if (running != null) running.cancel();
+
+        ColorStateList currentList = card.getCardBackgroundColor();
+        int fromColor = currentList != null ? currentList.getDefaultColor() : targetColor;
+        if (!card.isLaidOut() || !card.isShown() || !animationsEnabled(card.getContext())
+                || fromColor == targetColor) {
+            card.setCardBackgroundColor(targetColor);
+            return;
+        }
+        ValueAnimator anim = ValueAnimator.ofArgb(fromColor, targetColor);
+        anim.setDuration(ENTER_MS);
+        anim.setInterpolator(EMPHASIZED_DECELERATE);
+        anim.addUpdateListener(a -> card.setCardBackgroundColor((int) a.getAnimatedValue()));
+        anim.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (COLOR_ANIMATORS.get(card) == anim) COLOR_ANIMATORS.remove(card);
+            }
+        });
+        COLOR_ANIMATORS.put(card, anim);
+        anim.start();
+    }
+
+    /** Smoothly animates a rounded view background color between states. */
+    static void animateRoundedColor(View view, int targetColor, int radiusDp) {
+        if (view == null) return;
+        Integer prevTarget = TARGET_COLORS.get(view);
+        if (prevTarget != null && prevTarget == targetColor) return;
+        int fromColor = prevTarget != null ? prevTarget : targetColor;
+        TARGET_COLORS.put(view, targetColor);
+
+        ValueAnimator running = COLOR_ANIMATORS.remove(view);
+        if (running != null) running.cancel();
+
+        if (!view.isLaidOut() || !view.isShown() || !animationsEnabled(view.getContext())
+                || prevTarget == null || fromColor == targetColor) {
+            view.setBackground(Views.rounded(view.getContext(), targetColor, radiusDp));
+            return;
+        }
+        ValueAnimator anim = ValueAnimator.ofArgb(fromColor, targetColor);
+        anim.setDuration(220L);
+        anim.setInterpolator(EMPHASIZED_DECELERATE);
+        anim.addUpdateListener(a ->
+                view.setBackground(Views.rounded(view.getContext(), (int) a.getAnimatedValue(), radiusDp)));
+        anim.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (COLOR_ANIMATORS.get(view) == anim) COLOR_ANIMATORS.remove(view);
+            }
+        });
+        COLOR_ANIMATORS.put(view, anim);
+        anim.start();
+    }
+
+    /** Cross-scales an ImageView when its icon resource changes, honoring reduced motion. */
+    static void animateIconSwap(ImageView view, int drawableRes, int tintColor) {
+        if (view == null) return;
+        Integer current = CURRENT_ICONS.get(view);
+        boolean changed = current != null && current != drawableRes;
+        CURRENT_ICONS.put(view, drawableRes);
+        if (!changed || !view.isLaidOut() || !view.isShown() || !animationsEnabled(view.getContext())) {
+            view.animate().cancel();
+            view.setAlpha(1f);
+            view.setScaleX(1f);
+            view.setScaleY(1f);
+            view.setImageResource(drawableRes);
+            view.setColorFilter(tintColor);
+            return;
+        }
+        view.animate().cancel();
+        view.animate()
+                .alpha(0f)
+                .scaleX(0.72f)
+                .scaleY(0.72f)
+                .setDuration(95L)
+                .setInterpolator(EMPHASIZED_ACCELERATE)
+                .withEndAction(() -> {
+                    view.setImageResource(drawableRes);
+                    view.setColorFilter(tintColor);
+                    view.animate()
+                            .alpha(1f)
+                            .scaleX(1f)
+                            .scaleY(1f)
+                            .setDuration(165L)
+                            .setInterpolator(EMPHASIZED_DECELERATE)
+                            .start();
+                })
+                .start();
+    }
+
+    /** Smoothly animates an inline element appearing or disappearing inside a row. */
+    static void animateInlineVisibility(View view, boolean show) {
+        if (view == null) return;
+        boolean currentlyVisible = view.getVisibility() == View.VISIBLE;
+        if (!view.isLaidOut() && !currentlyVisible && !show) {
+            return;
+        }
+        ViewGroup parent = view.getParent() instanceof ViewGroup vg ? vg : null;
+        if (parent == null || !parent.isLaidOut() || !parent.isShown()
+                || !animationsEnabled(view.getContext())) {
+            view.animate().cancel();
+            view.setAlpha(1f);
+            view.setScaleX(1f);
+            view.setScaleY(1f);
+            view.setVisibility(show ? View.VISIBLE : View.GONE);
+            return;
+        }
+        if (show) {
+            if (currentlyVisible && view.getAlpha() >= 0.99f) return;
+            view.animate().cancel();
+            if (!currentlyVisible) {
+                beginTransition(parent);
+                view.setAlpha(0f);
+                view.setScaleX(0.82f);
+                view.setScaleY(0.82f);
+                view.setVisibility(View.VISIBLE);
+            }
+            view.animate()
+                    .alpha(1f)
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setDuration(200L)
+                    .setInterpolator(EMPHASIZED_DECELERATE)
+                    .start();
+        } else {
+            if (!currentlyVisible) return;
+            view.animate().cancel();
+            view.animate()
+                    .alpha(0f)
+                    .scaleX(0.82f)
+                    .scaleY(0.82f)
+                    .setDuration(130L)
+                    .setInterpolator(EMPHASIZED_ACCELERATE)
+                    .withEndAction(() -> {
+                        if (view.getParent() instanceof ViewGroup p) {
+                            beginTransition(p);
+                        }
+                        view.setVisibility(View.GONE);
+                        view.setAlpha(1f);
+                        view.setScaleX(1f);
+                        view.setScaleY(1f);
+                    })
+                    .start();
         }
     }
 

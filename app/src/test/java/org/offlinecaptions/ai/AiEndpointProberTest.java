@@ -36,4 +36,24 @@ public class AiEndpointProberTest {
                 AiEndpointProber.parseModelList("{\"models\":[{\"name\":\"qwen3:0.6b\"}]}"));
         assertTrue(AiEndpointProber.parseModelList("not json").isEmpty());
     }
+
+    @Test
+    public void keepsHttpsForRemotePrefixDomainsAndHandlesIpv6AndUppercaseScheme() {
+        assertEquals("https://localhost.attacker.example", AiEndpointProber.normalizeBase("localhost.attacker.example"));
+        assertEquals("https://10.attacker.example", AiEndpointProber.normalizeBase("10.attacker.example"));
+        assertEquals("https://192.168.attacker.example", AiEndpointProber.normalizeBase("192.168.attacker.example"));
+        assertEquals("http://[::1]:11434", AiEndpointProber.normalizeBase("[::1]:11434"));
+        assertEquals("https://api.openai.com", AiEndpointProber.normalizeBase("HTTPS://api.openai.com/"));
+    }
+
+    @Test
+    public void rejectsOversizedResponseBodiesInReadStream() {
+        boolean threw = false;
+        try {
+            AiEndpointProber.readStream(new java.io.ByteArrayInputStream(new byte[128]), 64);
+        } catch (java.io.IOException expected) {
+            threw = true;
+        }
+        assertTrue(threw);
+    }
 }

@@ -121,4 +121,66 @@ public class SrtBatchProcessorTest {
         assertEquals(2, result.failedBatches());
         assertEquals(true, result.allFailed());
     }
+
+    @Test
+    public void strictModePropagatesErrorsAndCancellation() {
+        String input = """
+                1
+                00:00:01,000 --> 00:00:03,000
+                Hello world
+
+                2
+                00:00:03,500 --> 00:00:05,000
+                Second line
+                """;
+        SubtitleCorrector failing = new SubtitleCorrector() {
+            @Override
+            public List<String> correctBatch(List<Cue> cues, String priorContext) throws IOException {
+                throw new IOException("HTTP 401");
+            }
+
+            @Override
+            public String correctLive(String utterance, String recentContext) {
+                return utterance;
+            }
+        };
+        boolean threwIo = false;
+        try {
+            SrtBatchProcessor.correctSrtStrict(input, failing, 1, null);
+        } catch (IOException expected) {
+            threwIo = true;
+        } catch (InterruptedException unexpected) {
+            throw new AssertionError(unexpected);
+        }
+        org.junit.Assert.assertTrue(threwIo);
+
+        SubtitleCorrector interrupted = new SubtitleCorrector() {
+            int calls = 0;
+
+            @Override
+            public List<String> correctBatch(List<Cue> cues, String priorContext) throws IOException {
+                if (++calls == 1) {
+                    Thread.currentThread().interrupt();
+                    return List.of("你好，世界");
+                }
+                throw new AssertionError("Should not process batch 2 after interrupt");
+            }
+
+            @Override
+            public String correctLive(String utterance, String recentContext) {
+                return utterance;
+            }
+        };
+        boolean threwInterrupted = false;
+        try {
+            SrtBatchProcessor.correctSrtStrict(input, interrupted, 1, null);
+        } catch (InterruptedException expected) {
+            threwInterrupted = true;
+        } catch (IOException unexpected) {
+            throw new AssertionError(unexpected);
+        } finally {
+            Thread.interrupted();
+        }
+        org.junit.Assert.assertTrue(threwInterrupted);
+    }
 }

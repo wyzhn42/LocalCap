@@ -25,9 +25,12 @@ final class StatusCard extends MaterialCardView {
     record Badge(CharSequence text, boolean active) {}
 
     private final CharSequence label;
+    private final LinearLayout row;
     private final TextView value;
+    private final TextView inlineValue;
     private final TextView titleView;
     private final BadgeFlowLayout badgeRow;
+    private boolean secondaryStyle;
 
     StatusCard(Context context, int title, int icon, Runnable onClick) {
         super(context);
@@ -44,17 +47,35 @@ final class StatusCard extends MaterialCardView {
         setOnClickListener(view -> onClick.run());
         UiMotion.attachPressFeedback(this);
 
-        LinearLayout row = new LinearLayout(context);
+        row = new LinearLayout(context);
         row.setGravity(Gravity.CENTER_VERTICAL);
         int padding = dp(context, 16);
         row.setPadding(padding, dp(context, 12), padding, dp(context, 12));
         row.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         LinearLayout labels = new LinearLayout(context);
         labels.setOrientation(LinearLayout.VERTICAL);
+
+        LinearLayout headerRow = new LinearLayout(context);
+        headerRow.setOrientation(LinearLayout.HORIZONTAL);
+        headerRow.setGravity(Gravity.CENTER_VERTICAL);
         titleView = new TextView(context);
         titleView.setText(label);
         StatusMark.show(titleView, icon, com.google.android.material.R.attr.colorOnSurfaceVariant);
-        labels.addView(titleView);
+        headerRow.addView(titleView, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+
+        inlineValue = new TextView(context);
+        inlineValue.setTextSize(13.5f);
+        inlineValue.setTextColor(variant);
+        inlineValue.setSingleLine(true);
+        inlineValue.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        inlineValue.setMaxWidth(dp(context, 140));
+        inlineValue.setVisibility(View.GONE);
+        LinearLayout.LayoutParams inlineLp = new LinearLayout.LayoutParams(
+                LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        inlineLp.setMarginStart(dp(context, 8));
+        headerRow.addView(inlineValue, inlineLp);
+        labels.addView(headerRow, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
         value = new TextView(context);
         value.setTextColor(MaterialColors.getColor(context, com.google.android.material.R.attr.colorOnSurface,
                 Color.BLACK));
@@ -73,40 +94,72 @@ final class StatusCard extends MaterialCardView {
         ImageView chevron = new ImageView(context);
         chevron.setImageResource(R.drawable.ic_chevron);
         chevron.setColorFilter(variant);
-        row.addView(chevron, new LinearLayout.LayoutParams(dp(context, 24), dp(context, 24)));
+        LinearLayout.LayoutParams chevLp = new LinearLayout.LayoutParams(dp(context, 20), dp(context, 20));
+        chevLp.setMarginStart(dp(context, 4));
+        row.addView(chevron, chevLp);
         addView(row);
         setValue("");
     }
 
+    /** Demotes card to lower-emphasis surfaceContainerLow and compact padding for secondary entries. */
+    void setSecondaryStyle(boolean enabled) {
+        secondaryStyle = enabled;
+        Context context = getContext();
+        int bgAttr = enabled
+                ? com.google.android.material.R.attr.colorSurfaceContainerLow
+                : com.google.android.material.R.attr.colorSurfaceContainer;
+        setCardBackgroundColor(MaterialColors.getColor(context, bgAttr, Color.TRANSPARENT));
+        int vPad = dp(context, enabled ? 11 : 12);
+        row.setPadding(dp(context, 16), vPad, dp(context, 16), vPad);
+        titleView.setTextColor(MaterialColors.getColor(context,
+                enabled ? com.google.android.material.R.attr.colorOnSurfaceVariant
+                        : com.google.android.material.R.attr.colorOnSurface, Color.BLACK));
+        titleView.setTextSize(enabled ? 14 : 15);
+    }
+
     void setValue(CharSequence text) {
         boolean hasValue = text != null && text.length() > 0;
-        titleView.setTextSize(hasValue ? 14 : 17);
+        titleView.setTextSize(secondaryStyle ? 14 : (hasValue ? 14 : 17));
         value.setText(text);
         value.setVisibility(hasValue ? View.VISIBLE : View.GONE);
+        inlineValue.setVisibility(View.GONE);
         badgeRow.setVisibility(View.GONE);
         setContentDescription(hasValue ? getContext().getString(R.string.label_and_value, label, text) : label);
     }
 
     void setBadges(List<Badge> badges) {
+        setBadges(badges, "");
+    }
+
+    void setBadges(List<Badge> badges, CharSequence fallbackSummary) {
         Context context = getContext();
-        UiMotion.beginTransition(badgeRow);
-        badgeRow.removeAllViews();
         boolean hasBadges = badges != null && !badges.isEmpty();
-        titleView.setTextSize(hasBadges ? 14 : 17);
+        boolean wasVisible = badgeRow.getVisibility() == View.VISIBLE;
+        if (wasVisible != hasBadges && getParent() instanceof ViewGroup parent) {
+            UiMotion.beginTransition(parent);
+        } else {
+            UiMotion.beginTransition(badgeRow);
+        }
+        badgeRow.removeAllViews();
+        titleView.setTextSize(secondaryStyle ? 14 : (hasBadges ? 14 : 17));
         value.setVisibility(View.GONE);
         badgeRow.setVisibility(hasBadges ? View.VISIBLE : View.GONE);
+        boolean showFallback = !hasBadges && fallbackSummary != null && fallbackSummary.length() > 0;
+        inlineValue.setText(showFallback ? fallbackSummary : "");
+        inlineValue.setVisibility(showFallback ? View.VISIBLE : View.GONE);
         if (!hasBadges) {
-            setContentDescription(label);
+            setContentDescription(showFallback
+                    ? context.getString(R.string.label_and_value, label, fallbackSummary) : label);
             return;
         }
         int neutralBg = MaterialColors.getColor(context,
-                com.google.android.material.R.attr.colorSurfaceVariant, Color.LTGRAY);
+                com.google.android.material.R.attr.colorSurfaceContainerHighest, Color.LTGRAY);
         int neutralFg = MaterialColors.getColor(context,
                 com.google.android.material.R.attr.colorOnSurfaceVariant, Color.DKGRAY);
         int activeBg = MaterialColors.getColor(context,
-                com.google.android.material.R.attr.colorSecondaryContainer, Color.LTGRAY);
+                com.google.android.material.R.attr.colorPrimaryContainer, Color.LTGRAY);
         int activeFg = MaterialColors.getColor(context,
-                com.google.android.material.R.attr.colorOnSecondaryContainer, Color.BLACK);
+                com.google.android.material.R.attr.colorOnPrimaryContainer, Color.BLACK);
 
         StringBuilder desc = new StringBuilder();
         for (Badge item : badges) {

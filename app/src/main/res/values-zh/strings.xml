@@ -32,6 +32,7 @@
     <string name="lines_value">%1$d 行</string>
     <string name="show_stop">在浮窗中显示停止按钮</string>
     <string name="preview_label">字幕预览</string>
+    <string name="preview_text">我们接着刚才的内容继续看，\n实时字幕会同步显示在这里。</string>
     <string name="channel_name">实时字幕</string>
     <string name="notification_text">字幕已开启</string>
     <string name="model_heading">选择识别模型</string>
@@ -117,6 +118,7 @@
     <string name="ai_api_probing">正在扫描常见接口…</string>
     <string name="ai_api_probe_ok">连接成功：%1$s</string>
     <string name="ai_api_probe_fail">探测失败：%1$s</string>
+    <string name="ai_secret_save_failed">无法在当前设备上加密保存</string>
     <string name="ai_live_correction">（实验性）大语言模型润色</string>
     <string name="ai_live_local_notice_title">在实时字幕中使用本地模型</string>
     <string name="ai_live_local_notice_message">本地模型会占用额外 CPU 与内存，可能增加延迟。</string>

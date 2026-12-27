@@ -134,6 +134,45 @@ public final class ModelPackStoreTest {
         assertEquals(null, ModelLibrary.selectSpeech(List.of(missing), ""));
     }
 
+    @Test
+    public void serializesConcurrentImportsAcrossSeparateStoreInstances() throws Exception {
+        ModelPack second = new ModelPack("second-v1", "whisper", "Second",
+                List.of(new ModelPack.Asset(PATH, 3, DIGEST)));
+        ModelPackStore firstStore = new ModelPackStore(root, List.of(PACK, second));
+        ModelPackStore secondStore = new ModelPackStore(root, List.of(PACK, second));
+        var entered = new java.util.concurrent.CountDownLatch(1);
+        var errors = new java.util.concurrent.CopyOnWriteArrayList<Throwable>();
+
+        Thread t1 = new Thread(() -> {
+            try {
+                firstStore.importArchive(archive(PACK.id(), PATH, "abc"), pct -> {
+                    if (pct > 0) {
+                        entered.countDown();
+                        try { Thread.sleep(50); } catch (InterruptedException ignored) {}
+                    }
+                });
+            } catch (Throwable error) {
+                errors.add(error);
+            }
+        });
+        Thread t2 = new Thread(() -> {
+            try {
+                entered.await(2, java.util.concurrent.TimeUnit.SECONDS);
+                secondStore.importArchive(archive(second.id(), PATH, "abc"), ignored -> {});
+            } catch (Throwable error) {
+                errors.add(error);
+            }
+        });
+        t1.start();
+        t2.start();
+        t1.join(5000);
+        t2.join(5000);
+
+        assertTrue("Unexpected errors: " + errors, errors.isEmpty());
+        assertTrue(firstStore.isInstalled(PACK));
+        assertTrue(secondStore.isInstalled(second));
+    }
+
     private void assertInvalid(ByteArrayInputStream archive) {
         ModelPackStore.ImportException error = assertThrows(ModelPackStore.ImportException.class,
                 () -> store.importArchive(archive, ignored -> {}));

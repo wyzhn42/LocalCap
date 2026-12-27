@@ -33,7 +33,10 @@ public final class ModelPackStore {
     private static final int LICENSE_LIMIT = 128 * 1024;
     private static final int BUFFER_SIZE = 64 * 1024;
     private static final char[] HEX = "0123456789abcdef".toCharArray();
+    private static final java.util.concurrent.ConcurrentHashMap<Path, Object> ROOT_LOCKS =
+            new java.util.concurrent.ConcurrentHashMap<>();
     private final Path root;
+    private final Path normalizedRoot;
     private final Map<String, ModelPack> catalog = new LinkedHashMap<>();
 
     public enum ImportProblem { INVALID_PACKAGE, NOT_ENOUGH_SPACE }
@@ -49,6 +52,7 @@ public final class ModelPackStore {
 
     public ModelPackStore(Path root, Collection<ModelPack> catalog) {
         this.root = root;
+        this.normalizedRoot = root.toAbsolutePath().normalize();
         for (ModelPack pack : catalog) {
             if (this.catalog.putIfAbsent(pack.id(), pack) != null) {
                 throw new IllegalArgumentException("Duplicate plugin ID: " + pack.id());
@@ -96,40 +100,53 @@ public final class ModelPackStore {
         }
     }
 
-    public synchronized ModelPack importArchive(InputStream input, IntConsumer progress) throws IOException {
-        try (ZipInputStream archive = new ZipInputStream(new BufferedInputStream(input))) {
-            ZipEntry metadata = archive.getNextEntry();
-            if (metadata == null || !MARKER.equals(metadata.getName()) || metadata.isDirectory()) {
-                throw invalid();
+    public ModelPack importArchive(InputStream input, IntConsumer progress) throws IOException {
+        Object lock = ROOT_LOCKS.computeIfAbsent(normalizedRoot, ignored -> new Object());
+        synchronized (lock) {
+            try (ZipInputStream archive = new ZipInputStream(new BufferedInputStream(input))) {
+                ZipEntry metadata = archive.getNextEntry();
+                if (metadata == null || !MARKER.equals(metadata.getName()) || metadata.isDirectory()) {
+                    throw invalid();
+                }
+                ModelPack pack = lookup(readId(archive));
+                if (pack == null) {
+                    throw invalid();
+                }
+                Files.createDirectories(root);
+                cleanupStaleStagingDirectories(root);
+                if (isInstalled(pack)) {
+                    // Still verify the provided archive: a matching ID alone does not prove its version.
+                    extract(archive, pack, null, progress);
+                    progress.accept(100);
+                    return pack;
+                }
+                if (root.toFile().getUsableSpace() < pack.bytes()) {
+                    throw new ImportException(ImportProblem.NOT_ENOUGH_SPACE);
+                }
+                Path staging = Files.createTempDirectory(root, ".importing-");
+                try {
+                    extract(archive, pack, staging, progress);
+                    checkInterrupted();
+                    Path installed = directory(pack);
+                    // Only an incomplete directory can be replaced here. Healthy packs return above.
+                    deleteDirectory(installed);
+                    Files.move(staging, installed, StandardCopyOption.ATOMIC_MOVE);
+                    progress.accept(100);
+                    return pack;
+                } finally {
+                    deleteDirectory(staging);
+                }
             }
-            ModelPack pack = lookup(readId(archive));
-            if (pack == null) {
-                throw invalid();
-            }
-            Files.createDirectories(root);
-            Path staging = root.resolve(".importing");
-            deleteDirectory(staging);
-            if (isInstalled(pack)) {
-                // Still verify the provided archive: a matching ID alone does not prove its version.
-                extract(archive, pack, null, progress);
-                progress.accept(100);
-                return pack;
-            }
-            if (root.toFile().getUsableSpace() < pack.bytes()) {
-                throw new ImportException(ImportProblem.NOT_ENOUGH_SPACE);
-            }
-            Files.createDirectory(staging);
-            try {
-                extract(archive, pack, staging, progress);
-                checkInterrupted();
-                Path installed = directory(pack);
-                // Only an incomplete directory can be replaced here. Healthy packs return above.
-                deleteDirectory(installed);
-                Files.move(staging, installed, StandardCopyOption.ATOMIC_MOVE);
-                progress.accept(100);
-                return pack;
-            } finally {
-                deleteDirectory(staging);
+        }
+    }
+
+    private static void cleanupStaleStagingDirectories(Path root) throws IOException {
+        try (Stream<Path> entries = Files.list(root)) {
+            for (Path entry : (Iterable<Path>) entries::iterator) {
+                String name = entry.getFileName().toString();
+                if (".importing".equals(name) || name.startsWith(".importing-")) {
+                    deleteDirectory(entry);
+                }
             }
         }
     }

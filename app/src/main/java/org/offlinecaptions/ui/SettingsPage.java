@@ -187,14 +187,19 @@ final class SettingsPage extends LinearLayout {
         Views.applyCardRowRipple(rowOf(llmModeValue), 20, 0);
         addDivider(llmCard);
 
-        AiCorrectionSheet aiConfig = new AiCorrectionSheet(context, settings, () -> {
-            refreshLlmAvailability();
-            refreshLlmSection(context);
-            onSettingsChanged.run();
-        });
+        final AiCorrectionSheet[] aiConfigHolder = new AiCorrectionSheet[1];
         llmOnlineConfigValue = addPickerRow(llmCard, R.string.ai_api_config_label, 0,
                 onlineConfigSummary(context),
-                valueView -> showEmbeddedSheet(context, R.string.ai_api_config_label, aiConfig));
+                valueView -> {
+                    if (aiConfigHolder[0] == null) {
+                        aiConfigHolder[0] = new AiCorrectionSheet(context, settings, () -> {
+                            refreshLlmAvailability();
+                            refreshLlmSection(context);
+                            onSettingsChanged.run();
+                        });
+                    }
+                    showEmbeddedSheet(context, R.string.ai_api_config_label, aiConfigHolder[0]);
+                });
         llmOnlineConfigRow = rowOf(llmOnlineConfigValue);
         Views.applyCardRowRipple(llmOnlineConfigRow, 0, 0);
 
@@ -676,7 +681,8 @@ final class SettingsPage extends LinearLayout {
         valueView.setText(initialValue);
         valueView.setSingleLine(true);
         valueView.setEllipsize(TextUtils.TruncateAt.END);
-        valueView.setMaxWidth(dp(context, 160));
+        int valueMaxDp = context.getResources().getConfiguration().screenWidthDp >= 600 ? 280 : 160;
+        valueView.setMaxWidth(dp(context, valueMaxDp));
         header.addView(valueView);
 
         ImageView chevron = new ImageView(context);

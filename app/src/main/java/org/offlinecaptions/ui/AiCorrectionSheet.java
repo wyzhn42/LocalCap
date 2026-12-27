@@ -71,6 +71,7 @@ final class AiCorrectionSheet extends LinearLayout {
         ImageView advancedChevron = new ImageView(context);
         advancedChevron.setImageResource(R.drawable.ic_chevron);
         advancedChevron.setColorFilter(Views.color(context, ON_VARIANT));
+        advancedChevron.setRotation(90f);
         advancedHeader.addView(advancedChevron, new LayoutParams(dp(context, 18), dp(context, 18)));
         add(this, advancedHeader, 8);
 
@@ -80,18 +81,18 @@ final class AiCorrectionSheet extends LinearLayout {
         TextInputEditText customHeadersInput = field(advancedBody, R.string.ai_custom_headers,
                 R.string.ai_custom_headers_hint, CaptionSettings.AI_API_CUSTOM_HEADERS,
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
-                false, true);
+                false, true, true);
         TextInputEditText extraBodyInput = field(advancedBody, R.string.ai_extra_body,
                 R.string.ai_extra_body_hint, CaptionSettings.AI_API_EXTRA_BODY,
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
-                false, true);
+                false, true, false);
         add(this, advancedBody, 0);
 
         advancedHeader.setOnClickListener(v -> {
             UiMotion.beginExpand(this);
             boolean expanding = advancedBody.getVisibility() != View.VISIBLE;
             advancedBody.setVisibility(expanding ? View.VISIBLE : View.GONE);
-            advancedChevron.animate().rotation(expanding ? 90f : 0f).setDuration(180L).start();
+            advancedChevron.animate().rotation(expanding ? 270f : 90f).setDuration(180L).start();
         });
 
         probeStatus = text(context, 0, 13, ON_VARIANT);
@@ -133,6 +134,11 @@ final class AiCorrectionSheet extends LinearLayout {
 
     private TextInputEditText field(LinearLayout parent, int labelRes, int hintRes, String prefKey,
                                     int inputType, boolean secret, boolean multiline) {
+        return field(parent, labelRes, hintRes, prefKey, inputType, secret, multiline, secret);
+    }
+
+    private TextInputEditText field(LinearLayout parent, int labelRes, int hintRes, String prefKey,
+                                    int inputType, boolean maskedSecret, boolean multiline, boolean encryptedStore) {
         Context context = getContext();
         TextInputLayout layout = new TextInputLayout(context);
         layout.setHint(context.getString(labelRes));
@@ -144,27 +150,41 @@ final class AiCorrectionSheet extends LinearLayout {
         } else {
             input.setSingleLine(true);
         }
-        if (secret) {
+        if (maskedSecret) {
             // Apply PasswordTransformationMethod after setSingleLine so the key stays masked by default.
             input.setTransformationMethod(PasswordTransformationMethod.getInstance());
-            input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
             input.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
                     | android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
             layout.setEndIconMode(TextInputLayout.END_ICON_PASSWORD_TOGGLE);
+        } else if (encryptedStore) {
+            input.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);
+        }
+        if (encryptedStore) {
+            input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         }
         if (hintRes != 0) {
             layout.setHelperText(context.getString(hintRes));
         }
-        input.setText(secret
-                ? org.offlinecaptions.settings.SecretStore.readApiKey(context)
-                : settings.getString(prefKey, ""));
+        boolean isCustomHeaders = CaptionSettings.AI_API_CUSTOM_HEADERS.equals(prefKey);
+        String initialValue;
+        if (encryptedStore) {
+            initialValue = isCustomHeaders
+                    ? org.offlinecaptions.settings.SecretStore.readCustomHeaders(context)
+                    : org.offlinecaptions.settings.SecretStore.readApiKey(context);
+        } else {
+            initialValue = settings.getString(prefKey, "");
+        }
+        input.setText(initialValue);
         input.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
             @Override public void afterTextChanged(Editable s) {
                 String value = s == null ? "" : s.toString().trim();
-                if (secret) {
-                    org.offlinecaptions.settings.SecretStore.writeApiKey(context, value);
+                if (encryptedStore) {
+                    boolean saved = isCustomHeaders
+                            ? org.offlinecaptions.settings.SecretStore.writeCustomHeaders(context, value)
+                            : org.offlinecaptions.settings.SecretStore.writeApiKey(context, value);
+                    layout.setError(saved ? null : context.getString(R.string.ai_secret_save_failed));
                 } else {
                     settings.edit().putString(prefKey, value).apply();
                 }

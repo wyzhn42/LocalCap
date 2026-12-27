@@ -136,14 +136,14 @@ final class FileSubtitleExporter {
 
     private String publish(ExportCheckpoint checkpoint, String inputName, String modelName,
                            String executionDevice, org.offlinecaptions.core.SubtitleCorrector corrector)
-            throws IOException {
+            throws IOException, InterruptedException {
         return publish(checkpoint, inputName, modelName, executionDevice, corrector, false);
     }
 
     private String publish(ExportCheckpoint checkpoint, String inputName, String modelName,
                            String executionDevice, org.offlinecaptions.core.SubtitleCorrector corrector,
                            boolean requireTranslation)
-            throws IOException {
+            throws IOException, InterruptedException {
         if (checkpoint.generatedAtMs == 0) {
             checkpoint.generatedAtMs = System.currentTimeMillis();
             checkpoint.save();
@@ -151,11 +151,12 @@ final class FileSubtitleExporter {
         String corrected = null;
         if (corrector != null) {
             String raw = new String(Files.readAllBytes(checkpoint.srt), StandardCharsets.UTF_8);
-            var batch = org.offlinecaptions.core.SrtBatchProcessor.correctSrtDetailed(raw, corrector, 16, null);
-            if (requireTranslation && batch.allFailed()) {
-                throw new IOException("Subtitle translation failed for all batches");
+            if (requireTranslation) {
+                corrected = org.offlinecaptions.core.SrtBatchProcessor.correctSrtStrict(raw, corrector, 16, null);
+            } else {
+                corrected = org.offlinecaptions.core.SrtBatchProcessor.correctSrt(raw, corrector, 16, null);
             }
-            corrected = batch.content();
+            if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
         }
         Uri document = reserve(checkpoint, inputName);
         // Rewrite the same document on resume if interrupted during publishing.
@@ -287,11 +288,10 @@ final class FileSubtitleExporter {
             String originalName = publish(checkpoint, name, modelName, checkpoint.executionDevice, corrector, false);
             if (translator != null) {
                 String raw = new String(Files.readAllBytes(checkpoint.srt), StandardCharsets.UTF_8);
-                var batch = org.offlinecaptions.core.SrtBatchProcessor.correctSrtDetailed(raw, translator, 16, null);
-                if (batch.allFailed()) {
-                    throw new IOException("Subtitle translation failed for all batches");
-                }
-                String transName = writeCopy(checkpoint, name, translatedSuffix, batch.content(),
+                String translated = org.offlinecaptions.core.SrtBatchProcessor.correctSrtStrict(
+                        raw, translator, 16, null);
+                if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+                String transName = writeCopy(checkpoint, name, translatedSuffix, translated,
                         Instant.ofEpochMilli(checkpoint.generatedAtMs), modelName, checkpoint.executionDevice);
                 return originalName + ", " + transName;
             }
