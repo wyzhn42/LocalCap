@@ -73,10 +73,14 @@ final class FileSubtitlePage extends LinearLayout {
     private final ViewGroup flowRow;
     private final MaterialCardView sourceCard;
     private final ImageView sourceIcon;
+    private final TextView sourceTitle;
     private final TextView sourceValue;
+    private final ImageView sourceCheck;
     private final MaterialCardView folderCard;
     private final ImageView folderIcon;
+    private final TextView folderTitle;
     private final TextView folderValue;
+    private final ImageView folderCheck;
     private final ImageView flowArrow;
     private final MaterialCardView configCard;
     private final LinearLayout modelRow;
@@ -257,15 +261,19 @@ final class FileSubtitlePage extends LinearLayout {
 
         // ── Hero Input → Output Cards (Idle / Ready / Completed) ─────────────
         sourceIcon = new ImageView(context);
+        sourceTitle = label(16, colorOnSurface());
         sourceValue = label(13, colorOnSurfaceVariant());
+        sourceCheck = new ImageView(context);
         sourceCard = heroConfigCard(R.drawable.ic_tab_files, R.string.file_source,
-                sourceIcon, sourceValue, true, this::showSourcePicker);
+                sourceIcon, sourceTitle, sourceValue, sourceCheck, true, this::showSourcePicker);
         sourceCard.setId(R.id.file_input_folder);
 
         folderIcon = new ImageView(context);
+        folderTitle = label(16, colorOnSurface());
         folderValue = label(13, colorOnSurfaceVariant());
+        folderCheck = new ImageView(context);
         folderCard = heroConfigCard(R.drawable.ic_action_folder, R.string.file_folder,
-                folderIcon, folderValue, false, actions.pickOutputFolder());
+                folderIcon, folderTitle, folderValue, folderCheck, false, actions.pickOutputFolder());
         folderCard.setId(R.id.file_destination);
 
         flowArrow = new ImageView(context);
@@ -345,14 +353,13 @@ final class FileSubtitlePage extends LinearLayout {
         ((ImageView) modelRow.getChildAt(0)).setColorFilter(colorPrimary());
         Views.applyCardRowRipple(modelRow, 20, 20);
         configCard.addView(modelRow, matchWrap());
-        add(configCard, 12);
+        add(configCard, 14);
 
         options = new StatusCard(context, R.string.file_settings_entry, R.drawable.ic_action_style, onOptions);
-        options.setSecondaryStyle(true);
-        add(options, 16);
+        add(options, 14);
 
         // ── Compact Read-Only Path Summary (Active / Resumable) ──────────────
-        pathSummaryCard = containerCard(20, com.google.android.material.R.attr.colorSurfaceContainerLow);
+        pathSummaryCard = containerCard(20);
         LinearLayout pathBody = new LinearLayout(context);
         pathBody.setOrientation(VERTICAL);
         pathBody.setPadding(dp(context, 10), dp(context, 6), dp(context, 10), dp(context, 6));
@@ -1086,39 +1093,22 @@ final class FileSubtitlePage extends LinearLayout {
         // 1. Update hero Input/Output cards and Model card (Idle / Ready / Completed)
         sourceValue.setText(sourceDisplay);
         modelValueView.setText(modelValue);
-        boolean destMissing = showFolder && effectiveDest.isEmpty();
+        boolean destSelected = showFolder && !effectiveDest.isEmpty();
 
-        applyTonalBadge(sourceIcon, !hasSource
-                ? com.google.android.material.R.attr.colorPrimaryContainer
-                : com.google.android.material.R.attr.colorSecondaryContainer,
-                !hasSource
-                        ? com.google.android.material.R.attr.colorOnPrimaryContainer
-                        : com.google.android.material.R.attr.colorOnSecondaryContainer);
-        sourceValue.setTextColor(colorOnSurfaceVariant());
+        styleHeroFlowCard(sourceCard, sourceIcon, sourceTitle, sourceValue, sourceCheck,
+                true, hasSource);
 
         folderValue.setText(showFolder ? destDisplay : context.getString(R.string.file_folder_not_needed));
-        folderValue.setTextColor(destMissing ? colorPrimary() : colorOnSurfaceVariant());
-        applyTonalBadge(folderIcon, !showFolder
-                ? com.google.android.material.R.attr.colorSurfaceContainerHighest
-                : destMissing
-                        ? com.google.android.material.R.attr.colorPrimaryContainer
-                        : com.google.android.material.R.attr.colorSecondaryContainer,
-                !showFolder
-                        ? com.google.android.material.R.attr.colorOnSurfaceVariant
-                        : destMissing
-                                ? com.google.android.material.R.attr.colorOnPrimaryContainer
-                                : com.google.android.material.R.attr.colorOnSecondaryContainer);
-        folderCard.setAlpha(showFolder ? 1f : 0.45f);
+        styleHeroFlowCard(folderCard, folderIcon, folderTitle, folderValue, folderCheck,
+                showFolder, destSelected);
 
         android.graphics.drawable.GradientDrawable arrowBg = Views.rounded(context,
-                MaterialColors.getColor(context, showFolder
-                        ? com.google.android.material.R.attr.colorPrimaryContainer
-                        : com.google.android.material.R.attr.colorSurfaceContainerHighest, Color.LTGRAY), 16);
-        arrowBg.setStroke(dp(context, 3), MaterialColors.getColor(context,
-                com.google.android.material.R.attr.colorSurface, Color.TRANSPARENT));
+                MaterialColors.getColor(context, com.google.android.material.R.attr.colorSurface, Color.WHITE), 16);
+        arrowBg.setStroke(dp(context, 1), MaterialColors.getColor(context,
+                com.google.android.material.R.attr.colorOutlineVariant, Color.LTGRAY));
         flowArrow.setBackground(arrowBg);
         flowArrow.setColorFilter(MaterialColors.getColor(context, showFolder
-                ? com.google.android.material.R.attr.colorOnPrimaryContainer
+                ? androidx.appcompat.R.attr.colorPrimary
                 : com.google.android.material.R.attr.colorOnSurfaceVariant, colorOnSurface()));
         flowArrow.setAlpha(showFolder ? 1f : 0.55f);
 
@@ -1866,11 +1856,12 @@ final class FileSubtitlePage extends LinearLayout {
                 || messageRes == R.string.model_no_space;
     }
 
-    /** Prominent half-width hero card with 44dp tonal icon badge, 16sp bold title, and up to 2-line 13sp value. */
+    /** Prominent half-width hero card with 44dp tonal icon badge, optional completion check, 16sp bold title, and 13sp value. */
     private MaterialCardView heroConfigCard(int iconRes, int titleRes, ImageView iconView,
-                                            TextView valueView, boolean isStart, Runnable onClick) {
+                                            TextView titleView, TextView valueView, ImageView checkView,
+                                            boolean isStart, Runnable onClick) {
         Context context = getContext();
-        MaterialCardView card = containerCard(24, com.google.android.material.R.attr.colorSurfaceContainerHigh);
+        MaterialCardView card = containerCard(24, com.google.android.material.R.attr.colorSecondaryContainer);
         card.setClickable(true);
         card.setFocusable(true);
         card.setOnClickListener(view -> onClick.run());
@@ -1883,21 +1874,34 @@ final class FileSubtitlePage extends LinearLayout {
                 dp(context, isStart ? 16 : 22), dp(context, 16),
                 dp(context, isStart ? 22 : 16), dp(context, 16));
 
+        LinearLayout topRow = new LinearLayout(context);
+        topRow.setOrientation(HORIZONTAL);
+        topRow.setGravity(Gravity.TOP);
+
         iconView.setImageResource(iconRes);
         iconView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         int iconPad = dp(context, 10);
         iconView.setPadding(iconPad, iconPad, iconPad, iconPad);
         iconView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        cell.addView(iconView, new LayoutParams(dp(context, 44), dp(context, 44)));
+        topRow.addView(iconView, new LayoutParams(dp(context, 44), dp(context, 44)));
 
-        TextView title = label(16, colorOnSurface());
-        title.setText(titleRes);
-        title.setTypeface(null, Typeface.BOLD);
-        title.setMaxLines(2);
-        title.setEllipsize(TextUtils.TruncateAt.END);
+        topRow.addView(new View(context), new LayoutParams(0, 1, 1f));
+
+        checkView.setImageResource(R.drawable.ic_state_check);
+        checkView.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        checkView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        checkView.setVisibility(View.GONE);
+        topRow.addView(checkView, new LayoutParams(dp(context, 18), dp(context, 18)));
+
+        cell.addView(topRow, matchWrap());
+
+        titleView.setText(titleRes);
+        titleView.setTypeface(null, Typeface.BOLD);
+        titleView.setMaxLines(2);
+        titleView.setEllipsize(TextUtils.TruncateAt.END);
         LayoutParams titleParams = matchWrap();
         titleParams.topMargin = dp(context, 16);
-        cell.addView(title, titleParams);
+        cell.addView(titleView, titleParams);
 
         valueView.setMaxLines(2);
         valueView.setEllipsize(TextUtils.TruncateAt.MIDDLE);
@@ -1910,12 +1914,46 @@ final class FileSubtitlePage extends LinearLayout {
         return card;
     }
 
-    private void applyTonalBadge(ImageView iconView, int bgAttr, int fgAttr) {
+    /**
+     * Symmetric Material You state styling for required Input / Output hero cards:
+     * unselected -> soft secondaryContainer; selected -> lit primaryContainer + solid primary icon + check badge.
+     */
+    private void styleHeroFlowCard(MaterialCardView card, ImageView iconView, TextView titleView,
+                                   TextView valueView, ImageView checkView, boolean enabled, boolean selected) {
         Context context = getContext();
-        int bg = MaterialColors.getColor(context, bgAttr, Color.LTGRAY);
-        int fg = MaterialColors.getColor(context, fgAttr, colorOnSurface());
-        iconView.setBackground(Views.rounded(context, bg, 14));
-        iconView.setColorFilter(fg);
+        int cardBg;
+        int iconBg;
+        int iconFg;
+        int titleFg;
+        int valueFg;
+        if (!enabled) {
+            cardBg = MaterialColors.getColor(context, com.google.android.material.R.attr.colorSurfaceContainer, Color.LTGRAY);
+            iconBg = MaterialColors.getColor(context, com.google.android.material.R.attr.colorSurfaceContainerHighest, Color.LTGRAY);
+            iconFg = colorOnSurfaceVariant();
+            titleFg = colorOnSurface();
+            valueFg = colorOnSurfaceVariant();
+        } else if (selected) {
+            cardBg = MaterialColors.getColor(context, com.google.android.material.R.attr.colorPrimaryContainer, Color.LTGRAY);
+            iconBg = colorPrimary();
+            iconFg = MaterialColors.getColor(context, com.google.android.material.R.attr.colorOnPrimary, Color.WHITE);
+            titleFg = MaterialColors.getColor(context, com.google.android.material.R.attr.colorOnPrimaryContainer, colorOnSurface());
+            valueFg = androidx.core.graphics.ColorUtils.setAlphaComponent(titleFg, 204);
+        } else {
+            cardBg = MaterialColors.getColor(context, com.google.android.material.R.attr.colorSecondaryContainer, Color.LTGRAY);
+            int onSec = MaterialColors.getColor(context, com.google.android.material.R.attr.colorOnSecondaryContainer, colorOnSurface());
+            iconBg = androidx.core.graphics.ColorUtils.blendARGB(cardBg, onSec, 0.12f);
+            iconFg = onSec;
+            titleFg = onSec;
+            valueFg = androidx.core.graphics.ColorUtils.setAlphaComponent(onSec, 204);
+        }
+        UiMotion.animateCardColor(card, cardBg);
+        UiMotion.animateRoundedColor(iconView, iconBg, 14);
+        iconView.setColorFilter(iconFg);
+        titleView.setTextColor(titleFg);
+        valueView.setTextColor(valueFg);
+        checkView.setColorFilter(colorPrimary());
+        UiMotion.animateInlineVisibility(checkView, enabled && selected);
+        card.setAlpha(enabled ? 1f : 0.45f);
     }
 
     /** Single-column grouped list row with leading icon, 15sp title, 13sp value, and trailing chevron. */

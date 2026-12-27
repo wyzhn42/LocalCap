@@ -73,7 +73,8 @@ This specification summarizes a 3-round visual layout audit and defines the UI s
 ## 8. Progress Indicators (Linear, Proportional, Circular)
 
 - **`CircularProgressIndicator`**: Use for compact spaces, single-item loading, or indeterminate tasks (for example: model ZIP import progress in Plugins, the currently processing row in File Subtitles, and concurrent file export status on the Home tab).
-- **`LinearProgressIndicator`**: Use for bounded wide metrics such as the `4dp` CPU load bar on Home. Track corner radius is `thickness / 2` (full pill caps).
+- **`LinearProgressIndicator`**: Use for bounded wide metrics such as the `3dp` CPU load bar on Home (`trackStopIndicatorSize = 0`, `indicatorTrackGapSize = 0`, neutral pill badges and muted indicator when idle/low load). Track corner radius is `thickness / 2` (full pill caps).
+- **File Subtitles Required Hero Cards (`FileSubtitlePage`)**: Both `Input files` and `Save to` share symmetric Material 3 state tones (`colorSecondaryContainer` when unselected; `colorPrimaryContainer` with solid `colorPrimary` icon container and `ic_state_check` badge when selected), while regular configuration cards below uniformly use `colorSurfaceContainer`.
 - **Large-batch visualization (`FileSubtitlePage`)**:
   - `<= 12` files: show rounded per-file segments.
   - `> 12` files: switch to a continuous proportional stacked bar (`colorPrimary` completed, `colorError` failed, soft primary in-progress, `colorSurfaceContainerHighest` waiting) paired with separate count chips (`已完成 N`, `失败 M`, `等待 K`), and show a sliding-window queue centered around the active file.

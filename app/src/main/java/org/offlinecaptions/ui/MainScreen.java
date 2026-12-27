@@ -309,8 +309,8 @@ public final class MainScreen {
         captionNoticeCard.addView(noticeRow, matchWrap());
         add(captionsContainer, captionNoticeCard, 10);
 
-        // Card 2: Required Current Model card (standalone, higher tonal prominence)
-        MaterialCardView modelCard = surfaceCard(context, com.google.android.material.R.attr.colorSurfaceContainerHigh);
+        // Card 2: Current Model card (unified surfaceContainer with primary icon accent)
+        MaterialCardView modelCard = groupedCard(context);
         currentModelValue = valueLabel(context);
         LinearLayout modelRow = homeNavRow(context, R.drawable.ic_tab_plugins, R.string.current_model,
                 currentModelValue, true, false, this::openModels);
@@ -321,8 +321,8 @@ public final class MainScreen {
         modelCard.addView(modelRow, matchWrap());
         add(captionsContainer, modelCard, 14);
 
-        // Card 3: Secondary Live Caption Settings card (demoted tone, active badges only)
-        liveSettingsCard = surfaceCard(context, com.google.android.material.R.attr.colorSurfaceContainerLow);
+        // Card 3: Live Caption Settings card (unified surfaceContainer, active badges only)
+        liveSettingsCard = groupedCard(context);
         LinearLayout liveEntry = new LinearLayout(context);
         liveEntry.setOrientation(LinearLayout.VERTICAL);
         liveEntry.setClickable(true);
@@ -333,62 +333,62 @@ public final class MainScreen {
         liveSettingsValue = valueLabel(context);
         liveSettingsValue.setText(R.string.home_live_settings_value);
         liveRow = homeNavRow(context, R.drawable.ic_action_style, R.string.live_settings_entry,
-                liveSettingsValue, true, true, null);
+                liveSettingsValue, true, false, null);
         liveEntry.addView(liveRow, matchWrap());
 
         liveBadgeRow = new StatusCard.BadgeFlowLayout(context, dp(context, 6), dp(context, 6));
-        liveBadgeRow.setPaddingRelative(dp(context, 50), 0, dp(context, 16), dp(context, 12));
+        liveBadgeRow.setPaddingRelative(dp(context, 50), 0, dp(context, 16), dp(context, 14));
         liveBadgeRow.setVisibility(View.GONE);
         liveEntry.addView(liveBadgeRow, matchWrap());
         liveSettingsCard.addView(liveEntry, matchWrap());
-        add(captionsContainer, liveSettingsCard, 16);
+        add(captionsContainer, liveSettingsCard, 14);
 
-        // Card 4: Secondary Runtime Status Card (App usage with wrapping badges + CPU bar + Hardware acceleration)
-        MaterialCardView runtimeCard = surfaceCard(context, com.google.android.material.R.attr.colorSurfaceContainerLow);
+        // Card 4: Runtime Status card (App usage with neutral badges + soft CPU bar + Hardware acceleration)
+        MaterialCardView runtimeCard = groupedCard(context);
         LinearLayout runtimeBody = new LinearLayout(context);
         runtimeBody.setOrientation(LinearLayout.VERTICAL);
 
         LinearLayout usageRow = new LinearLayout(context);
         usageRow.setOrientation(LinearLayout.VERTICAL);
-        usageRow.setPadding(dp(context, 16), dp(context, 11), dp(context, 16), dp(context, 12));
+        usageRow.setPadding(dp(context, 16), dp(context, 14), dp(context, 16), dp(context, 14));
         LinearLayout usageTop = new LinearLayout(context);
         usageTop.setOrientation(LinearLayout.HORIZONTAL);
         usageTop.setGravity(Gravity.CENTER_VERTICAL);
         ImageView memIcon = rowIcon(context, R.drawable.ic_dashboard_memory);
         usageTop.addView(memIcon, rowIconParams(context));
-        TextView usageLabel = text(context, R.string.dashboard_resources, 14, ON_VARIANT);
+        TextView usageLabel = text(context, R.string.dashboard_resources, 15, ON_SURFACE);
         usageTop.addView(usageLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         usageRow.addView(usageTop, matchWrap());
 
         usageBadges = new StatusCard.BadgeFlowLayout(context, dp(context, 6), dp(context, 6));
-        memoryBadge = metricPill(context,
-                color(context, com.google.android.material.R.attr.colorSurfaceContainerHighest),
-                color(context, ON_VARIANT));
+        int neutralPillBg = color(context, com.google.android.material.R.attr.colorSurfaceContainerHighest);
+        int neutralPillFg = color(context, ON_VARIANT);
+        memoryBadge = metricPill(context, neutralPillBg, neutralPillFg);
         memoryBadge.setText(R.string.dashboard_unavailable);
         usageBadges.addView(memoryBadge, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        cpuBadge = metricPill(context,
-                color(context, com.google.android.material.R.attr.colorPrimaryContainer),
-                color(context, com.google.android.material.R.attr.colorOnPrimaryContainer));
+        cpuBadge = metricPill(context, neutralPillBg, neutralPillFg);
         cpuBadge.setVisibility(View.GONE);
         usageBadges.addView(cpuBadge, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LinearLayout.LayoutParams usageBadgesLp = matchWrap();
-        usageBadgesLp.topMargin = dp(context, 6);
+        usageBadgesLp.topMargin = dp(context, 8);
         usageBadgesLp.setMarginStart(dp(context, 34));
         usageRow.addView(usageBadges, usageBadgesLp);
 
         cpuBar = new LinearProgressIndicator(context);
         cpuBar.setTrackCornerRadius(dp(context, 2));
-        cpuBar.setTrackThickness(dp(context, 4));
-        cpuBar.setIndicatorColor(color(context, androidx.appcompat.R.attr.colorPrimary));
-        cpuBar.setTrackColor(color(context, com.google.android.material.R.attr.colorSurfaceContainerHighest));
+        cpuBar.setTrackThickness(dp(context, 3));
+        cpuBar.setTrackStopIndicatorSize(0);
+        cpuBar.setIndicatorTrackGapSize(0);
+        cpuBar.setIndicatorColor(androidx.core.graphics.ColorUtils.setAlphaComponent(neutralPillFg, 120));
+        cpuBar.setTrackColor(neutralPillBg);
         cpuBar.setProgress(0);
-        cpuBar.setAlpha(0.65f);
+        cpuBar.setAlpha(0.6f);
         LinearLayout.LayoutParams cpuBarLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        cpuBarLp.topMargin = dp(context, 8);
+        cpuBarLp.topMargin = dp(context, 10);
         cpuBarLp.setMarginStart(dp(context, 34));
         usageRow.addView(cpuBar, cpuBarLp);
         runtimeBody.addView(usageRow, matchWrap());
@@ -397,13 +397,13 @@ public final class MainScreen {
         accelerationValue = valueLabel(context);
         accelerationValue.setText(R.string.dashboard_unavailable);
         LinearLayout accelRow = homeNavRow(context, R.drawable.ic_dashboard_acceleration,
-                R.string.dashboard_acceleration, accelerationValue, true, true,
+                R.string.dashboard_acceleration, accelerationValue, true, false,
                 () -> openSheet(SHEET_INFERENCE_SETTINGS));
         Views.applyCardRowRipple(accelRow, 0, 20);
         accelerationIcon = (ImageView) accelRow.getChildAt(0);
         runtimeBody.addView(accelRow, matchWrap());
         runtimeCard.addView(runtimeBody);
-        add(captionsContainer, runtimeCard, 10);
+        add(captionsContainer, runtimeCard, 14);
 
         inferenceSettings = column(context, 24);
         inferenceSettings.setPadding(dp(context, 24), dp(context, 4), dp(context, 24), dp(context, 24));
@@ -962,13 +962,19 @@ public final class MainScreen {
         boolean hasCpu = !TextUtils.isEmpty(cpu);
         if (hasCpu) cpuBadge.setText(cpu);
         UiMotion.animateInlineVisibility(cpuBadge, hasCpu);
+        int idleIndicator = androidx.core.graphics.ColorUtils.setAlphaComponent(color(context, ON_VARIANT), 120);
+        int activeIndicator = androidx.core.graphics.ColorUtils.setAlphaComponent(
+                color(context, androidx.appcompat.R.attr.colorPrimary), 204);
         if (Double.isNaN(cpuShare)) {
+            cpuBar.setIndicatorColor(idleIndicator);
             cpuBar.setProgressCompat(0, true);
-            cpuBar.setAlpha(0.65f);
+            cpuBar.setAlpha(0.6f);
         } else {
             int pct = Math.max(0, Math.min(100, (int) Math.round(cpuShare * 100.0)));
+            boolean activeLoad = pct > 15;
+            cpuBar.setIndicatorColor(activeLoad ? activeIndicator : idleIndicator);
             cpuBar.setProgressCompat(pct, true);
-            cpuBar.setAlpha(pct > 5 ? 1f : 0.65f);
+            cpuBar.setAlpha(activeLoad ? 0.85f : 0.6f);
         }
     }
 

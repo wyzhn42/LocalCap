@@ -210,16 +210,16 @@ HTML_TEMPLATE = """<!doctype html>
     justify-content: center;
   }}
   .req-card {{
-    background: #ECE6F0;
+    background: #F3EDF7;
     border-radius: 24px;
     overflow: hidden;
-    margin-bottom: 20px;
+    margin-bottom: 16px;
   }}
   .sec-card {{
-    background: #F7F2FA;
+    background: #F3EDF7;
     border-radius: 24px;
     overflow: hidden;
-    margin-bottom: 14px;
+    margin-bottom: 16px;
   }}
   .nav-row {{
     display: flex;
@@ -228,7 +228,7 @@ HTML_TEMPLATE = """<!doctype html>
     gap: 16px;
   }}
   .nav-row.compact {{
-    padding: 15px 22px;
+    padding: 17px 22px;
   }}
   .nav-label {{
     flex: 1;
@@ -237,9 +237,9 @@ HTML_TEMPLATE = """<!doctype html>
     font-weight: 500;
   }}
   .nav-label.muted {{
-    font-size: 17px;
-    color: #49454F;
-    font-weight: 400;
+    font-size: 18px;
+    color: #1D1B20;
+    font-weight: 500;
   }}
   .nav-value {{
     font-size: 16px;
@@ -260,7 +260,7 @@ HTML_TEMPLATE = """<!doctype html>
     opacity: 0.55;
   }}
   .usage-row {{
-    padding: 16px 22px 17px;
+    padding: 17px 22px 18px;
     display: flex;
     flex-direction: column;
     gap: 11px;
@@ -272,9 +272,9 @@ HTML_TEMPLATE = """<!doctype html>
   }}
   .usage-label {{
     flex: 1;
-    font-size: 17px;
-    color: #49454F;
-    font-weight: 400;
+    font-size: 18px;
+    color: #1D1B20;
+    font-weight: 500;
     margin-left: 4px;
   }}
   .usage-pills {{
@@ -291,22 +291,20 @@ HTML_TEMPLATE = """<!doctype html>
     border-radius: 10px;
     font-variant-numeric: tabular-nums;
   }}
-  .metric-pill.primary {{
-    background: #EADDFF;
-    color: #21005D;
-  }}
   .cpu-track {{
     margin-left: 40px;
-    height: 5px;
-    border-radius: 3px;
+    height: 4px;
+    border-radius: 2px;
     background: #E6E0E9;
     overflow: hidden;
+    opacity: 0.8;
   }}
   .cpu-fill {{
     width: 24%;
     height: 100%;
-    border-radius: 3px;
+    border-radius: 2px;
     background: #6750A4;
+    opacity: 0.8;
   }}
   svg {{ display: block; flex-shrink: 0; }}
 </style>
@@ -401,7 +399,7 @@ HTML_TEMPLATE = """<!doctype html>
               </div>
               <div class="usage-pills">
                 <div class="metric-pill">{mem_badge}</div>
-                <div class="metric-pill primary">{cpu_badge}</div>
+                <div class="metric-pill">{cpu_badge}</div>
               </div>
               <div class="cpu-track"><div class="cpu-fill"></div></div>
             </div>
