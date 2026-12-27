@@ -50,7 +50,7 @@ final class StatusCard extends MaterialCardView {
         row = new LinearLayout(context);
         row.setGravity(Gravity.CENTER_VERTICAL);
         int padding = dp(context, 16);
-        row.setPadding(padding, dp(context, 12), padding, dp(context, 12));
+        row.setPadding(padding, dp(context, 14), padding, dp(context, 14));
         row.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         LinearLayout labels = new LinearLayout(context);
         labels.setOrientation(LinearLayout.VERTICAL);
@@ -60,6 +60,9 @@ final class StatusCard extends MaterialCardView {
         headerRow.setGravity(Gravity.CENTER_VERTICAL);
         titleView = new TextView(context);
         titleView.setText(label);
+        titleView.setTextColor(MaterialColors.getColor(context, com.google.android.material.R.attr.colorOnSurface,
+                Color.BLACK));
+        titleView.setTextSize(15);
         StatusMark.show(titleView, icon, com.google.android.material.R.attr.colorOnSurfaceVariant);
         headerRow.addView(titleView, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
 
@@ -109,7 +112,7 @@ final class StatusCard extends MaterialCardView {
                 ? com.google.android.material.R.attr.colorSurfaceContainerLow
                 : com.google.android.material.R.attr.colorSurfaceContainer;
         setCardBackgroundColor(MaterialColors.getColor(context, bgAttr, Color.TRANSPARENT));
-        int vPad = dp(context, enabled ? 11 : 12);
+        int vPad = dp(context, enabled ? 11 : 14);
         row.setPadding(dp(context, 16), vPad, dp(context, 16), vPad);
         titleView.setTextColor(MaterialColors.getColor(context,
                 enabled ? com.google.android.material.R.attr.colorOnSurfaceVariant
@@ -119,7 +122,7 @@ final class StatusCard extends MaterialCardView {
 
     void setValue(CharSequence text) {
         boolean hasValue = text != null && text.length() > 0;
-        titleView.setTextSize(secondaryStyle ? 14 : (hasValue ? 14 : 17));
+        titleView.setTextSize(secondaryStyle ? 14 : 15);
         value.setText(text);
         value.setVisibility(hasValue ? View.VISIBLE : View.GONE);
         inlineValue.setVisibility(View.GONE);
@@ -141,7 +144,7 @@ final class StatusCard extends MaterialCardView {
             UiMotion.beginTransition(badgeRow);
         }
         badgeRow.removeAllViews();
-        titleView.setTextSize(secondaryStyle ? 14 : (hasBadges ? 14 : 17));
+        titleView.setTextSize(secondaryStyle ? 14 : 15);
         value.setVisibility(View.GONE);
         badgeRow.setVisibility(hasBadges ? View.VISIBLE : View.GONE);
         boolean showFallback = !hasBadges && fallbackSummary != null && fallbackSummary.length() > 0;
