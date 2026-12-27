@@ -33,21 +33,14 @@ import android.widget.TextView;
 
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
-import androidx.interpolator.view.animation.FastOutSlowInInterpolator;
 
 import com.google.android.material.appbar.MaterialToolbar;
 import com.google.android.material.bottomnavigation.BottomNavigationView;
-import com.google.android.material.bottomsheet.BottomSheetBehavior;
 import com.google.android.material.bottomsheet.BottomSheetDialog;
-import com.google.android.material.button.MaterialButton;
 import com.google.android.material.card.MaterialCardView;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-import com.google.android.material.divider.MaterialDivider;
-import com.google.android.material.materialswitch.MaterialSwitch;
 import com.google.android.material.navigation.NavigationBarView;
 import com.google.android.material.navigationrail.NavigationRailView;
 import com.google.android.material.progressindicator.CircularProgressIndicator;
-import com.google.android.material.progressindicator.LinearProgressIndicator;
 
 import org.offlinecaptions.R;
 import org.offlinecaptions.files.FileSubtitleService;
@@ -75,9 +68,12 @@ public final class MainScreen {
     private final Context context;
     private final SharedPreferences settings;
     private final LinearLayout root;
+    private final UiMotion.ToolbarTitleSwitcher titleSwitcher;
     private final NavigationBarView navigation;
     private final ScrollView captionsPage;
+    private final TextView captionsHeading;
     private final LinearLayout filesPage;
+    private final ScrollView filesScroll;
     private final FileSubtitlePage fileSubtitles;
     private final ScrollView pluginsScroll;
     private final PluginsPage pluginsPage;
@@ -104,10 +100,11 @@ public final class MainScreen {
     private final LinearLayout liveRow;
     private final TextView liveSettingsValue;
     private final StatusCard.BadgeFlowLayout liveBadgeRow;
-    private final StatusCard.BadgeFlowLayout usageBadges;
-    private final TextView memoryBadge;
-    private final TextView cpuBadge;
-    private final LinearProgressIndicator cpuBar;
+    private final TextView memoryValueView;
+    private final MiniSparklineView memorySparkline;
+    private final TextView cpuValueView;
+    private final CircularProgressIndicator cpuRing;
+    private final MiniSparklineView cpuSparkline;
     private final ImageView accelerationIcon;
     private final TextView accelerationValue;
     private final TextView accelSheetStatus;
@@ -120,6 +117,8 @@ public final class MainScreen {
     private int lastNoticeRes;
     private CharSequence selectedModelValue = "";
     private CharSequence activeModelValue = "";
+    private String selectedModelId = "";
+    private String pendingPluginHighlightId;
     private boolean hasSelectedModel;
     private BottomSheetDialog sheet;
     private int currentSheet;
@@ -140,8 +139,14 @@ public final class MainScreen {
         root = column(context, 0);
         root.setBackgroundColor(color(context, com.google.android.material.R.attr.colorSurface));
         MaterialToolbar toolbar = new MaterialToolbar(context);
-        toolbar.setTitle(R.string.app_title);
-        toolbar.setTitleTextColor(color(context, ON_SURFACE));
+        toolbar.setTitle((CharSequence) null);
+        titleSwitcher = new UiMotion.ToolbarTitleSwitcher(context);
+        titleSwitcher.setTitle(context.getText(R.string.app_title), false, false);
+        MaterialToolbar.LayoutParams titleLp = new MaterialToolbar.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        titleLp.setMarginStart(dp(context, 8));
+        titleLp.setMarginEnd(dp(context, 16));
+        toolbar.addView(titleSwitcher, titleLp);
         add(root, toolbar, 0);
 
         boolean wide = context.getResources().getConfiguration().screenWidthDp >= 600;
@@ -178,26 +183,19 @@ public final class MainScreen {
 
         captionsContainer = column(context, 24);
         captionsPage = page(pages, captionsContainer);
-        add(captionsContainer, heading(context, R.string.tab_captions), 0);
+        captionsHeading = heading(context, R.string.tab_captions);
+        add(captionsContainer, captionsHeading, 0);
 
-        // Optional stable update notice card (shown only when a newer official release exists)
-        updateCard = new MaterialCardView(context);
-        updateCard.setCardBackgroundColor(color(context, com.google.android.material.R.attr.colorPrimaryContainer));
-        updateCard.setStrokeWidth(0);
-        updateCard.setCardElevation(0);
-        updateCard.setRadius(dp(context, 18));
-        updateCard.setClickable(true);
-        updateCard.setFocusable(true);
+        // Optional stable update notice card (unified 20dp radius via AppCards)
+        updateCard = AppCards.notice(context, com.google.android.material.R.attr.colorPrimaryContainer, true);
         updateCard.setVisibility(View.GONE);
         LinearLayout updateRow = new LinearLayout(context);
         updateRow.setOrientation(LinearLayout.HORIZONTAL);
         updateRow.setGravity(Gravity.CENTER_VERTICAL);
         updateRow.setPadding(dp(context, 16), dp(context, 12), dp(context, 8), dp(context, 12));
 
-        ImageView updateIcon = new ImageView(context);
-        updateIcon.setImageResource(R.drawable.ic_action_download);
-        updateIcon.setColorFilter(color(context, com.google.android.material.R.attr.colorOnPrimaryContainer));
-        updateIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        ImageView updateIcon = AppIcons.create(context, AppIcons.DOWNLOAD,
+                color(context, com.google.android.material.R.attr.colorOnPrimaryContainer));
         LinearLayout.LayoutParams uIconLp = new LinearLayout.LayoutParams(dp(context, 22), dp(context, 22));
         uIconLp.setMarginEnd(dp(context, 12));
         updateRow.addView(updateIcon, uIconLp);
@@ -216,7 +214,7 @@ public final class MainScreen {
         updateRow.addView(updateTexts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         updateDismiss = new ImageView(context);
-        updateDismiss.setImageResource(R.drawable.ic_close);
+        updateDismiss.setImageResource(AppIcons.CLOSE);
         updateDismiss.setColorFilter(color(context, com.google.android.material.R.attr.colorOnPrimaryContainer));
         int closePad = dp(context, 10);
         updateDismiss.setPadding(closePad, closePad, closePad, closePad);
@@ -229,16 +227,10 @@ public final class MainScreen {
         updateCard.addView(updateRow, matchWrap());
         add(captionsContainer, updateCard, 12);
 
-        // Card 1: Whole-card primary action (Android MainSwitchBar-style, zero subtitle, zero decorative icon)
-        statusCard = new MaterialCardView(context);
+        // Card 1: Whole-card primary action (Android MainSwitchBar-style, 28dp hero via AppCards)
+        statusCard = AppCards.hero(context, AppCards.RADIUS_HERO_HOME,
+                com.google.android.material.R.attr.colorPrimaryContainer, true);
         statusCard.setId(R.id.caption_action);
-        statusCard.setCardBackgroundColor(color(context, com.google.android.material.R.attr.colorPrimaryContainer));
-        statusCard.setStrokeWidth(0);
-        statusCard.setCardElevation(0);
-        statusCard.setRadius(dp(context, 28));
-        statusCard.setClickable(true);
-        statusCard.setFocusable(true);
-        UiMotion.attachPressFeedback(statusCard);
 
         LinearLayout heroRow = new LinearLayout(context);
         heroRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -274,10 +266,8 @@ public final class MainScreen {
         heroActionWrap = new FrameLayout(context);
         heroActionWrap.setBackground(Views.rounded(context,
                 color(context, androidx.appcompat.R.attr.colorPrimary), 26));
-        heroActionIcon = new ImageView(context);
-        heroActionIcon.setImageResource(R.drawable.ic_play_glyph);
-        heroActionIcon.setColorFilter(color(context, com.google.android.material.R.attr.colorOnPrimary));
-        heroActionIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        heroActionIcon = AppIcons.create(context, AppIcons.PLAY_GLYPH,
+                color(context, com.google.android.material.R.attr.colorOnPrimary));
         FrameLayout.LayoutParams heroIconLp = new FrameLayout.LayoutParams(dp(context, 24), dp(context, 24));
         heroIconLp.gravity = Gravity.CENTER;
         heroActionWrap.addView(heroActionIcon, heroIconLp);
@@ -288,11 +278,9 @@ public final class MainScreen {
         statusCard.addView(heroRow, matchWrap());
         add(captionsContainer, statusCard, 16);
 
-        // Transient permission / error notice card (unfolds smoothly only when needed)
-        captionNoticeCard = new MaterialCardView(context);
-        captionNoticeCard.setRadius(dp(context, 16));
-        captionNoticeCard.setStrokeWidth(0);
-        captionNoticeCard.setCardElevation(0);
+        // Transient permission / error notice card (unified 20dp radius via AppCards)
+        captionNoticeCard = AppCards.notice(context,
+                com.google.android.material.R.attr.colorSecondaryContainer, false);
         captionNoticeCard.setVisibility(View.GONE);
         LinearLayout noticeRow = new LinearLayout(context);
         noticeRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -309,30 +297,27 @@ public final class MainScreen {
         captionNoticeCard.addView(noticeRow, matchWrap());
         add(captionsContainer, captionNoticeCard, 10);
 
-        // Card 2: Current Model card (unified surfaceContainer with primary icon accent)
-        MaterialCardView modelCard = groupedCard(context);
+        // Card 2: Current Model card (unified surfaceContainer + uniform press feedback)
+        MaterialCardView modelCard = AppCards.clickableStandard(context);
+        modelCard.setOnClickListener(view -> openSelectedModel());
         currentModelValue = valueLabel(context);
-        LinearLayout modelRow = homeNavRow(context, R.drawable.ic_tab_plugins, R.string.current_model,
-                currentModelValue, true, false, this::openModels);
+        LinearLayout modelRow = homeNavRow(context, AppIcons.TAB_PLUGINS, R.string.current_model,
+                currentModelValue, true, false, null);
         modelRow.setId(R.id.current_model_card);
         currentModelIcon = (ImageView) modelRow.getChildAt(0);
         currentModelIcon.setColorFilter(color(context, androidx.appcompat.R.attr.colorPrimary));
-        Views.applyCardRowRipple(modelRow, 20, 20);
         modelCard.addView(modelRow, matchWrap());
         add(captionsContainer, modelCard, 14);
 
-        // Card 3: Live Caption Settings card (unified surfaceContainer, active badges only)
-        liveSettingsCard = groupedCard(context);
+        // Card 3: Live Caption Settings card (unified surfaceContainer + uniform press feedback)
+        liveSettingsCard = AppCards.clickableStandard(context);
+        liveSettingsCard.setOnClickListener(view -> openLiveSettings());
         LinearLayout liveEntry = new LinearLayout(context);
         liveEntry.setOrientation(LinearLayout.VERTICAL);
-        liveEntry.setClickable(true);
-        liveEntry.setFocusable(true);
-        Views.applyCardRowRipple(liveEntry, 20, 20);
-        liveEntry.setOnClickListener(view -> openLiveSettings());
 
         liveSettingsValue = valueLabel(context);
         liveSettingsValue.setText(R.string.home_live_settings_value);
-        liveRow = homeNavRow(context, R.drawable.ic_action_style, R.string.live_settings_entry,
+        liveRow = homeNavRow(context, AppIcons.STYLE, R.string.live_settings_entry,
                 liveSettingsValue, true, false, null);
         liveEntry.addView(liveRow, matchWrap());
 
@@ -343,82 +328,133 @@ public final class MainScreen {
         liveSettingsCard.addView(liveEntry, matchWrap());
         add(captionsContainer, liveSettingsCard, 14);
 
-        // Card 4: Runtime Status card (App usage with neutral badges + soft CPU bar + Hardware acceleration)
-        MaterialCardView runtimeCard = groupedCard(context);
-        LinearLayout runtimeBody = new LinearLayout(context);
-        runtimeBody.setOrientation(LinearLayout.VERTICAL);
+        // Card 4: M3 Expressive Segmented Runtime Group (Scheme D: App usage + 3dp gap + Hardware acceleration)
+        MaterialCardView usageCard = AppCards.segmentedTop(context,
+                com.google.android.material.R.attr.colorSurfaceContainer, false);
+        LinearLayout usageBody = new LinearLayout(context);
+        usageBody.setOrientation(LinearLayout.VERTICAL);
+        usageBody.setPadding(dp(context, 16), dp(context, 14), dp(context, 16), dp(context, 14));
 
-        LinearLayout usageRow = new LinearLayout(context);
-        usageRow.setOrientation(LinearLayout.VERTICAL);
-        usageRow.setPadding(dp(context, 16), dp(context, 14), dp(context, 16), dp(context, 14));
-        LinearLayout usageTop = new LinearLayout(context);
-        usageTop.setOrientation(LinearLayout.HORIZONTAL);
-        usageTop.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView memIcon = rowIcon(context, R.drawable.ic_dashboard_memory);
-        usageTop.addView(memIcon, rowIconParams(context));
+        LinearLayout usageHeader = new LinearLayout(context);
+        usageHeader.setOrientation(LinearLayout.HORIZONTAL);
+        usageHeader.setGravity(Gravity.CENTER_VERTICAL);
+        usageHeader.addView(AppIcons.rowIcon(context, AppIcons.MEMORY), AppIcons.leadingRowParams(context));
         TextView usageLabel = text(context, R.string.dashboard_resources, 15, ON_SURFACE);
-        usageTop.addView(usageLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        usageRow.addView(usageTop, matchWrap());
+        usageHeader.addView(usageLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        usageBody.addView(usageHeader, matchWrap());
 
-        usageBadges = new StatusCard.BadgeFlowLayout(context, dp(context, 6), dp(context, 6));
-        int neutralPillBg = color(context, com.google.android.material.R.attr.colorSurfaceContainerHighest);
-        int neutralPillFg = color(context, ON_VARIANT);
-        memoryBadge = metricPill(context, neutralPillBg, neutralPillFg);
-        memoryBadge.setText(R.string.dashboard_unavailable);
-        usageBadges.addView(memoryBadge, new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        int tileBg = color(context, com.google.android.material.R.attr.colorSurfaceContainerLow);
+        int neutralAccent = androidx.core.graphics.ColorUtils.setAlphaComponent(color(context, ON_VARIANT), 165);
+        int trackBg = color(context, com.google.android.material.R.attr.colorSurfaceContainerHighest);
 
-        cpuBadge = metricPill(context, neutralPillBg, neutralPillFg);
-        cpuBadge.setVisibility(View.GONE);
-        usageBadges.addView(cpuBadge, new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        LinearLayout.LayoutParams usageBadgesLp = matchWrap();
-        usageBadgesLp.topMargin = dp(context, 8);
-        usageBadgesLp.setMarginStart(dp(context, 34));
-        usageRow.addView(usageBadges, usageBadgesLp);
+        LinearLayout tilesRow = new LinearLayout(context);
+        tilesRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams tilesRowLp = matchWrap();
+        tilesRowLp.topMargin = dp(context, 12);
 
-        cpuBar = new LinearProgressIndicator(context);
-        cpuBar.setTrackCornerRadius(dp(context, 2));
-        cpuBar.setTrackThickness(dp(context, 3));
-        cpuBar.setTrackStopIndicatorSize(0);
-        cpuBar.setIndicatorTrackGapSize(0);
-        cpuBar.setIndicatorColor(androidx.core.graphics.ColorUtils.setAlphaComponent(neutralPillFg, 120));
-        cpuBar.setTrackColor(neutralPillBg);
-        cpuBar.setProgress(0);
-        cpuBar.setAlpha(0.6f);
-        LinearLayout.LayoutParams cpuBarLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        cpuBarLp.topMargin = dp(context, 10);
-        cpuBarLp.setMarginStart(dp(context, 34));
-        usageRow.addView(cpuBar, cpuBarLp);
-        runtimeBody.addView(usageRow, matchWrap());
-        runtimeBody.addView(cardDivider(context));
+        // Left tile: Memory (label + bold tnum value + animated auto-scaled sparkline)
+        LinearLayout memTile = new LinearLayout(context);
+        memTile.setOrientation(LinearLayout.VERTICAL);
+        memTile.setBackground(Views.rounded(context, tileBg, AppCards.RADIUS_NESTED_TILE));
+        memTile.setPadding(dp(context, 12), dp(context, 10), dp(context, 12), dp(context, 10));
+        TextView memLabel = text(context, R.string.dashboard_memory_label, 12, ON_VARIANT);
+        memTile.addView(memLabel, matchWrap());
+        memoryValueView = text(context, R.string.dashboard_placeholder, 18, ON_SURFACE);
+        memoryValueView.setTypeface(null, Typeface.BOLD);
+        memoryValueView.setFontFeatureSettings("tnum");
+        memoryValueView.setSingleLine(true);
+        memoryValueView.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams memValLp = matchWrap();
+        memValLp.topMargin = dp(context, 2);
+        memTile.addView(memoryValueView, memValLp);
 
+        memorySparkline = new MiniSparklineView(context);
+        memorySparkline.setAutoRange();
+        memorySparkline.setAccentColor(neutralAccent);
+        LinearLayout.LayoutParams memSparkLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(context, 26));
+        memSparkLp.topMargin = dp(context, 8);
+        memTile.addView(memorySparkline, memSparkLp);
+
+        LinearLayout.LayoutParams memTileLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        memTileLp.setMarginEnd(dp(context, 10));
+        tilesRow.addView(memTile, memTileLp);
+
+        // Right tile: CPU (label + bold tnum value + mini circular progress ring + animated sparkline)
+        LinearLayout cpuTile = new LinearLayout(context);
+        cpuTile.setOrientation(LinearLayout.VERTICAL);
+        cpuTile.setBackground(Views.rounded(context, tileBg, AppCards.RADIUS_NESTED_TILE));
+        cpuTile.setPadding(dp(context, 12), dp(context, 10), dp(context, 12), dp(context, 10));
+
+        LinearLayout cpuTop = new LinearLayout(context);
+        cpuTop.setOrientation(LinearLayout.HORIZONTAL);
+        cpuTop.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout cpuTextCol = new LinearLayout(context);
+        cpuTextCol.setOrientation(LinearLayout.VERTICAL);
+        TextView cpuLabel = text(context, R.string.dashboard_cpu_label, 12, ON_VARIANT);
+        cpuTextCol.addView(cpuLabel, matchWrap());
+        cpuValueView = text(context, R.string.dashboard_placeholder, 18, ON_SURFACE);
+        cpuValueView.setTypeface(null, Typeface.BOLD);
+        cpuValueView.setFontFeatureSettings("tnum");
+        cpuValueView.setSingleLine(true);
+        LinearLayout.LayoutParams cpuValLp = matchWrap();
+        cpuValLp.topMargin = dp(context, 2);
+        cpuTextCol.addView(cpuValueView, cpuValLp);
+        cpuTop.addView(cpuTextCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        cpuRing = new CircularProgressIndicator(context);
+        cpuRing.setIndeterminate(false);
+        cpuRing.setMax(100);
+        cpuRing.setProgress(0);
+        cpuRing.setIndicatorSize(dp(context, 24));
+        cpuRing.setTrackThickness(dp(context, 3));
+        cpuRing.setTrackCornerRadius(dp(context, 2));
+        cpuRing.setIndicatorColor(neutralAccent);
+        cpuRing.setTrackColor(trackBg);
+        LinearLayout.LayoutParams ringLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ringLp.setMarginStart(dp(context, 6));
+        cpuTop.addView(cpuRing, ringLp);
+        cpuTile.addView(cpuTop, matchWrap());
+
+        cpuSparkline = new MiniSparklineView(context);
+        cpuSparkline.setFixedRange(0f, 1f);
+        cpuSparkline.setAccentColor(neutralAccent);
+        LinearLayout.LayoutParams cpuSparkLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(context, 26));
+        cpuSparkLp.topMargin = dp(context, 8);
+        cpuTile.addView(cpuSparkline, cpuSparkLp);
+
+        tilesRow.addView(cpuTile, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        usageBody.addView(tilesRow, tilesRowLp);
+        usageCard.addView(usageBody, matchWrap());
+        add(captionsContainer, usageCard, 14);
+
+        MaterialCardView accelCard = AppCards.segmentedBottom(context,
+                com.google.android.material.R.attr.colorSurfaceContainer, true);
+        accelCard.setOnClickListener(view -> openSheet(SHEET_INFERENCE_SETTINGS));
         accelerationValue = valueLabel(context);
         accelerationValue.setText(R.string.dashboard_unavailable);
-        LinearLayout accelRow = homeNavRow(context, R.drawable.ic_dashboard_acceleration,
-                R.string.dashboard_acceleration, accelerationValue, true, false,
-                () -> openSheet(SHEET_INFERENCE_SETTINGS));
-        Views.applyCardRowRipple(accelRow, 0, 20);
+        LinearLayout accelRow = homeNavRow(context, AppIcons.ACCELERATION,
+                R.string.dashboard_acceleration, accelerationValue, true, false, null);
         accelerationIcon = (ImageView) accelRow.getChildAt(0);
-        runtimeBody.addView(accelRow, matchWrap());
-        runtimeCard.addView(runtimeBody);
-        add(captionsContainer, runtimeCard, 14);
+        accelCard.addView(accelRow, matchWrap());
+        add(captionsContainer, accelCard, AppCards.SEGMENT_GAP_DP);
 
         inferenceSettings = column(context, 24);
         inferenceSettings.setPadding(dp(context, 24), dp(context, 4), dp(context, 24), dp(context, 24));
 
-        MaterialCardView accelInfoCard = groupedCard(context);
+        MaterialCardView accelInfoCard = AppCards.standard(context);
         LinearLayout accelInfoBody = new LinearLayout(context);
         accelInfoBody.setOrientation(LinearLayout.VERTICAL);
 
         accelSheetStatus = valueLabel(context);
         accelInfoBody.addView(accelDetailRow(context, R.string.accel_row_status, accelSheetStatus), matchWrap());
-        accelInfoBody.addView(cardDivider(context));
+        accelInfoBody.addView(AppCards.divider(context, 16));
 
         accelSheetModel = valueLabel(context);
         accelInfoBody.addView(accelDetailRow(context, R.string.accel_row_model, accelSheetModel), matchWrap());
-        accelInfoBody.addView(cardDivider(context));
+        accelInfoBody.addView(AppCards.divider(context, 16));
 
         accelSheetSupport = valueLabel(context);
         accelInfoBody.addView(accelDetailRow(context, R.string.accel_row_support, accelSheetSupport), matchWrap());
@@ -428,17 +464,18 @@ public final class MainScreen {
 
         accelerationExplanation = text(context, 0, 14, ON_VARIANT);
         add(inferenceSettings, accelerationExplanation, 14);
-        add(inferenceSettings, iconButton(context, R.string.inference_open_plugins, R.drawable.ic_tab_plugins,
-                true, this::openModels), 16);
+        add(inferenceSettings, iconButton(context, R.string.inference_open_plugins, AppIcons.TAB_PLUGINS,
+                true, this::openSelectedModel), 16);
 
-        fileSubtitles = new FileSubtitlePage(context, fileActions, this::openModels,
+        fileSubtitles = new FileSubtitlePage(context, fileActions, this::openSelectedModel,
                 this::openFileSettings);
         boolean pauseBased = settings.getBoolean(CaptionSettings.PAUSE_BASED_EXPORT,
                 CaptionSettings.DEFAULT_PAUSE_BASED_EXPORT);
         fileSubtitles.setPauseBased(pauseBased);
 
         filesPage = column(context, 0);
-        filesPage.addView(scrollContent(fileSubtitles, true), new LinearLayout.LayoutParams(
+        filesScroll = scrollContent(fileSubtitles, true);
+        filesPage.addView(filesScroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         CenteredFrame footer = new CenteredFrame(context, dp(context, 640));
         footer.setContent(fileSubtitles.footer());
@@ -457,6 +494,11 @@ public final class MainScreen {
                 () -> openSheet(SHEET_LLM_TEST), onExportDiagnostics, onUpdate, onSource, onFeedback);
         settingsPage = page(pages, settingsContent);
         refreshSettingsSummaries(false);
+
+        attachScrollTitleListener(captionsPage, R.id.nav_captions);
+        attachScrollTitleListener(filesScroll, R.id.nav_files);
+        attachScrollTitleListener(pluginsScroll, R.id.nav_plugins);
+        attachScrollTitleListener(settingsPage, R.id.nav_settings);
 
         navigation.setOnItemSelectedListener(item -> {
             if (!suppressingNavListener) {
@@ -522,6 +564,49 @@ public final class MainScreen {
                     .setInterpolator(UiMotion.EMPHASIZED_DECELERATE)
                     .start();
         }
+        syncToolbarTitle(false);
+    }
+
+    private void attachScrollTitleListener(ScrollView scrollView, int tabId) {
+        scrollView.setOnScrollChangeListener((v, scrollX, scrollY, oldScrollX, oldScrollY) -> {
+            if (activeTab == tabId) {
+                syncToolbarTitle(true);
+            }
+        });
+    }
+
+    private void syncToolbarTitle(boolean animate) {
+        ScrollView activeScroll = activeScrollView(activeTab);
+        TextView headingView = activeHeadingView(activeTab);
+        int pageTitleRes = activePageTitleRes(activeTab);
+        boolean collapsed = false;
+        if (activeScroll != null && headingView != null && headingView.getBottom() > 0) {
+            int threshold = Math.max(dp(context, 24), headingView.getBottom() - dp(context, 6));
+            collapsed = activeScroll.getScrollY() > threshold;
+        }
+        CharSequence targetTitle = context.getText(collapsed ? pageTitleRes : R.string.app_title);
+        titleSwitcher.setTitle(targetTitle, animate, collapsed);
+    }
+
+    private ScrollView activeScrollView(int tab) {
+        if (tab == R.id.nav_files) return filesScroll;
+        if (tab == R.id.nav_plugins) return pluginsScroll;
+        if (tab == R.id.nav_settings) return settingsPage;
+        return captionsPage;
+    }
+
+    private TextView activeHeadingView(int tab) {
+        if (tab == R.id.nav_files) return fileSubtitles.headingView();
+        if (tab == R.id.nav_plugins) return pluginsPage.headingView();
+        if (tab == R.id.nav_settings) return settingsContent.headingView();
+        return captionsHeading;
+    }
+
+    private static int activePageTitleRes(int tab) {
+        if (tab == R.id.nav_files) return R.string.tab_files;
+        if (tab == R.id.nav_plugins) return R.string.plugin_heading;
+        if (tab == R.id.nav_settings) return R.string.tab_settings;
+        return R.string.tab_captions;
     }
 
     private View pageView(int tab) {
@@ -547,22 +632,50 @@ public final class MainScreen {
     }
 
     public void openModels() {
+        openModels(null);
+    }
+
+    private void openSelectedModel() {
+        openModels(TextUtils.isEmpty(selectedModelId) ? null : selectedModelId);
+    }
+
+    public void openModels(String highlightPackId) {
         closeSheet();
         navigateTo(R.id.nav_plugins, true);
+        if (TextUtils.isEmpty(highlightPackId)) {
+            pendingPluginHighlightId = null;
+            return;
+        }
+        View card = pluginsPage.cardForPack(highlightPackId);
+        if (card != null) {
+            pendingPluginHighlightId = null;
+            UiMotion.scrollAndHighlight(pluginsScroll, card, card);
+        } else {
+            pendingPluginHighlightId = highlightPackId;
+        }
+    }
+
+    private void openFilesProgress() {
+        closeSheet();
+        navigateTo(R.id.nav_files, true);
+        View summary = fileSubtitles.summaryCard();
+        if (summary != null && summary.getVisibility() == View.VISIBLE) {
+            UiMotion.scrollAndHighlight(filesScroll, summary, summary);
+        }
     }
 
     private void openLiveSettings() {
-        openSettingsSection(settingsContent.liveSection());
+        openSettingsSection(settingsContent.liveSection(), settingsContent.liveCard());
     }
 
     private void openFileSettings() {
-        openSettingsSection(settingsContent.fileSection());
+        openSettingsSection(settingsContent.fileSection(), settingsContent.fileCard());
     }
 
-    private void openSettingsSection(View section) {
+    private void openSettingsSection(View section, View highlightCard) {
         closeSheet();
         navigateTo(R.id.nav_settings);
-        settingsPage.post(() -> settingsPage.smoothScrollTo(0, Math.max(0, section.getTop() - dp(context, 16))));
+        UiMotion.scrollAndHighlight(settingsPage, section, highlightCard != null ? highlightCard : section);
     }
 
     private void refreshSettingsSummaries() {
@@ -733,6 +846,7 @@ public final class MainScreen {
     public void renderCaption(int message, int action, boolean controlsEnabled, boolean exporting,
                               ModelPack selected, CharSequence modelStatusText) {
         hasSelectedModel = selected != null;
+        selectedModelId = selected == null ? "" : selected.id();
         boolean missingModel = !hasSelectedModel && !exporting && message != R.string.status_on;
         boolean running = message == R.string.status_on;
         boolean preparing = !missingModel && !exporting && !running && message == R.string.status_preparing;
@@ -770,7 +884,7 @@ public final class MainScreen {
             targetTitleFg = onErrorContainer;
             targetCircleBg = error;
             targetIconFg = onError;
-            targetIconRes = R.drawable.ic_arrow_forward;
+            targetIconRes = AppIcons.ARROW_FORWARD;
             showWave = false;
             showSpinner = false;
             cardEnabled = true;
@@ -781,11 +895,11 @@ public final class MainScreen {
             targetTitleFg = onSurface;
             targetCircleBg = primary;
             targetIconFg = onPrimary;
-            targetIconRes = R.drawable.ic_arrow_forward;
+            targetIconRes = AppIcons.ARROW_FORWARD;
             showWave = false;
             showSpinner = true;
             cardEnabled = true;
-            clickListener = v -> navigateTo(R.id.nav_files);
+            clickListener = v -> openFilesProgress();
         } else if (running) {
             nextHeroTitle = context.getText(R.string.status_on);
             targetCardBg = primary;
@@ -957,24 +1071,37 @@ public final class MainScreen {
     }
 
     public void renderResourceUsage(CharSequence memory, CharSequence cpu, double cpuShare) {
-        memoryBadge.setText(TextUtils.isEmpty(memory)
-                ? context.getText(R.string.dashboard_unavailable) : memory);
-        boolean hasCpu = !TextUtils.isEmpty(cpu);
-        if (hasCpu) cpuBadge.setText(cpu);
-        UiMotion.animateInlineVisibility(cpuBadge, hasCpu);
-        int idleIndicator = androidx.core.graphics.ColorUtils.setAlphaComponent(color(context, ON_VARIANT), 120);
-        int activeIndicator = androidx.core.graphics.ColorUtils.setAlphaComponent(
-                color(context, androidx.appcompat.R.attr.colorPrimary), 204);
-        if (Double.isNaN(cpuShare)) {
-            cpuBar.setIndicatorColor(idleIndicator);
-            cpuBar.setProgressCompat(0, true);
-            cpuBar.setAlpha(0.6f);
+        renderResourceUsage(-1L, memory, cpu, cpuShare);
+    }
+
+    public void renderResourceUsage(long memoryBytes, CharSequence memoryValue,
+                                    CharSequence cpuValue, double cpuShare) {
+        CharSequence placeholder = context.getText(R.string.dashboard_placeholder);
+        memoryValueView.setText(TextUtils.isEmpty(memoryValue) ? placeholder : memoryValue);
+
+        int neutralAccent = androidx.core.graphics.ColorUtils.setAlphaComponent(color(context, ON_VARIANT), 165);
+        int primaryAccent = color(context, androidx.appcompat.R.attr.colorPrimary);
+
+        if (memoryBytes > 0L) {
+            float mb = memoryBytes / 1048576f;
+            memorySparkline.setAccentColor(mb > 450f ? primaryAccent : neutralAccent);
+            memorySparkline.pushSample(mb);
+        }
+
+        if (Double.isNaN(cpuShare) || TextUtils.isEmpty(cpuValue)) {
+            cpuValueView.setText(placeholder);
+            cpuRing.setIndicatorColor(neutralAccent);
+            cpuRing.setProgressCompat(0, true);
+            cpuSparkline.setAccentColor(neutralAccent);
         } else {
+            cpuValueView.setText(cpuValue);
             int pct = Math.max(0, Math.min(100, (int) Math.round(cpuShare * 100.0)));
             boolean activeLoad = pct > 15;
-            cpuBar.setIndicatorColor(activeLoad ? activeIndicator : idleIndicator);
-            cpuBar.setProgressCompat(pct, true);
-            cpuBar.setAlpha(activeLoad ? 0.85f : 0.6f);
+            int cpuAccent = activeLoad ? primaryAccent : neutralAccent;
+            cpuRing.setIndicatorColor(cpuAccent);
+            cpuRing.setProgressCompat(Math.max(pct, pct > 0 ? 4 : 0), true);
+            cpuSparkline.setAccentColor(cpuAccent);
+            cpuSparkline.pushSample((float) Math.max(0.0, Math.min(1.0, cpuShare)));
         }
     }
 
@@ -1051,41 +1178,13 @@ public final class MainScreen {
     public void renderModels(List<ModelLibrary.Option> options, ModelPack selected, boolean canChange,
                              CharSequence message, boolean busy, boolean error) {
         pluginsPage.render(options, selected, canChange, message, busy, error);
-    }
-
-    private MaterialCardView groupedCard(Context context) {
-        return surfaceCard(context, com.google.android.material.R.attr.colorSurfaceContainer);
-    }
-
-    private MaterialCardView surfaceCard(Context context, int bgAttr) {
-        MaterialCardView card = new MaterialCardView(context);
-        card.setCardBackgroundColor(color(context, bgAttr));
-        card.setStrokeWidth(0);
-        card.setCardElevation(0);
-        card.setRadius(dp(context, 20));
-        return card;
-    }
-
-    private MaterialDivider cardDivider(Context context) {
-        MaterialDivider divider = new MaterialDivider(context);
-        divider.setDividerThickness(dp(context, 1));
-        divider.setDividerInsetStart(dp(context, 16));
-        divider.setDividerInsetEnd(dp(context, 16));
-        return divider;
-    }
-
-    private ImageView rowIcon(Context context, int resId) {
-        ImageView icon = new ImageView(context);
-        icon.setImageResource(resId);
-        icon.setColorFilter(color(context, ON_VARIANT));
-        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        return icon;
-    }
-
-    private LinearLayout.LayoutParams rowIconParams(Context context) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(context, 20), dp(context, 20));
-        lp.setMarginEnd(dp(context, 14));
-        return lp;
+        if (!TextUtils.isEmpty(pendingPluginHighlightId) && activeTab == R.id.nav_plugins) {
+            View card = pluginsPage.cardForPack(pendingPluginHighlightId);
+            if (card != null) {
+                pendingPluginHighlightId = null;
+                UiMotion.scrollAndHighlight(pluginsScroll, card, card);
+            }
+        }
     }
 
     private TextView valueLabel(Context context) {
@@ -1095,16 +1194,6 @@ public final class MainScreen {
         int maxDp = context.getResources().getConfiguration().screenWidthDp >= 600 ? 260 : 150;
         view.setMaxWidth(dp(context, maxDp));
         return view;
-    }
-
-    private TextView metricPill(Context context, int bgColor, int fgColor) {
-        TextView pill = new TextView(context);
-        pill.setTextSize(12);
-        pill.setTextColor(fgColor);
-        pill.setFontFeatureSettings("tnum");
-        pill.setPadding(dp(context, 8), dp(context, 3), dp(context, 8), dp(context, 3));
-        pill.setBackground(Views.rounded(context, bgColor, 8));
-        return pill;
     }
 
     private LinearLayout homeNavRow(Context context, int iconRes, int titleRes, TextView valueView,
@@ -1121,7 +1210,7 @@ public final class MainScreen {
             row.setOnClickListener(view -> onClick.run());
         }
 
-        row.addView(rowIcon(context, iconRes), rowIconParams(context));
+        row.addView(AppIcons.rowIcon(context, iconRes), AppIcons.leadingRowParams(context));
         TextView title = text(context, titleRes, muted ? 14 : 15, muted ? ON_VARIANT : ON_SURFACE);
         row.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
@@ -1131,13 +1220,7 @@ public final class MainScreen {
         row.addView(valueView, valLp);
 
         if (chevronVisible) {
-            ImageView chevron = new ImageView(context);
-            chevron.setImageResource(R.drawable.ic_chevron);
-            chevron.setColorFilter(color(context, ON_VARIANT));
-            chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            LinearLayout.LayoutParams chevLp = new LinearLayout.LayoutParams(dp(context, 20), dp(context, 20));
-            chevLp.setMarginStart(dp(context, 4));
-            row.addView(chevron, chevLp);
+            row.addView(AppIcons.chevron(context), AppIcons.trailingChevronParams(context, 20));
         }
         return row;
     }
@@ -1154,7 +1237,7 @@ public final class MainScreen {
     }
 
     private ScrollView scrollContent(View content, boolean fill) {
-        ScrollView scroll = new ScrollView(context);
+        ScrollView scroll = new UiMotion.InterceptingScrollView(context);
         scroll.setFillViewport(fill);
         CenteredFrame frame = new CenteredFrame(context, dp(context, 640));
         scroll.addView(frame, new ScrollView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,

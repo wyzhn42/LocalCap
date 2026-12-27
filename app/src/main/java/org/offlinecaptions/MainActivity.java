@@ -349,12 +349,10 @@ public final class MainActivity extends AppCompatActivity {
             ProcessUsage.Sample sample = usage.sample();
             runOnUiThread(() -> {
                 if (statusSampler != sampler) return;
-                String memory = getString(R.string.home_usage_memory_badge,
-                        Formatter.formatShortFileSize(this, sample.memoryBytes()));
+                String memory = Formatter.formatShortFileSize(this, sample.memoryBytes());
                 String cpu = Double.isNaN(sample.cpuShare()) ? ""
-                        : getString(R.string.home_usage_cpu_badge,
-                                NumberFormat.getPercentInstance().format(sample.cpuShare()));
-                screen.renderResourceUsage(memory, cpu, sample.cpuShare());
+                        : NumberFormat.getPercentInstance().format(sample.cpuShare());
+                screen.renderResourceUsage(sample.memoryBytes(), memory, cpu, sample.cpuShare());
                 renderRecognitionStatus();
             });
         }, 0, 3, TimeUnit.SECONDS);

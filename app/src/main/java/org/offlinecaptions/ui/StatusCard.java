@@ -42,10 +42,9 @@ final class StatusCard extends MaterialCardView {
         setCardBackgroundColor(surface);
         setStrokeWidth(0);
         setCardElevation(0);
-        setRadius(dp(context, 20));
-        setFocusable(true);
+        setRadius(dp(context, AppCards.RADIUS_STANDARD));
+        AppCards.makeInteractive(this);
         setOnClickListener(view -> onClick.run());
-        UiMotion.attachPressFeedback(this);
 
         row = new LinearLayout(context);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -94,12 +93,8 @@ final class StatusCard extends MaterialCardView {
 
         row.addView(labels, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
 
-        ImageView chevron = new ImageView(context);
-        chevron.setImageResource(R.drawable.ic_chevron);
-        chevron.setColorFilter(variant);
-        LinearLayout.LayoutParams chevLp = new LinearLayout.LayoutParams(dp(context, 20), dp(context, 20));
-        chevLp.setMarginStart(dp(context, 4));
-        row.addView(chevron, chevLp);
+        ImageView chevron = AppIcons.chevron(context);
+        row.addView(chevron, AppIcons.trailingChevronParams(context, 20));
         addView(row);
         setValue("");
     }
@@ -233,22 +228,41 @@ final class StatusCard extends MaterialCardView {
             int pr = getPaddingRight();
             int pt = getPaddingTop();
             int maxWidth = Math.max(0, r - l - pl - pr);
-            int x = 0;
+            int childCount = getChildCount();
+            int i = 0;
             int y = 0;
-            int rowHeight = 0;
-            for (int i = 0; i < getChildCount(); i++) {
-                View child = getChildAt(i);
-                if (child.getVisibility() == GONE) continue;
-                int cw = child.getMeasuredWidth();
-                int ch = child.getMeasuredHeight();
-                if (x > 0 && x + cw > maxWidth) {
-                    y += rowHeight + vGap;
-                    x = 0;
-                    rowHeight = 0;
+            while (i < childCount) {
+                int rowStart = i;
+                int x = 0;
+                int rowHeight = 0;
+                while (i < childCount) {
+                    View child = getChildAt(i);
+                    if (child.getVisibility() == GONE) {
+                        i++;
+                        continue;
+                    }
+                    int cw = child.getMeasuredWidth();
+                    int ch = child.getMeasuredHeight();
+                    if (x > 0 && x + cw > maxWidth) {
+                        break;
+                    }
+                    x += cw + hGap;
+                    rowHeight = Math.max(rowHeight, ch);
+                    i++;
                 }
-                child.layout(pl + x, pt + y, pl + x + cw, pt + y + ch);
-                x += cw + hGap;
-                rowHeight = Math.max(rowHeight, ch);
+                int drawX = 0;
+                for (int j = rowStart; j < i; j++) {
+                    View child = getChildAt(j);
+                    if (child.getVisibility() == GONE) continue;
+                    int cw = child.getMeasuredWidth();
+                    int ch = child.getMeasuredHeight();
+                    int topOffset = (rowHeight - ch) / 2;
+                    child.layout(pl + drawX, pt + y + topOffset, pl + drawX + cw, pt + y + topOffset + ch);
+                    drawX += cw + hGap;
+                }
+                if (rowHeight > 0) {
+                    y += rowHeight + vGap;
+                }
             }
         }
     }

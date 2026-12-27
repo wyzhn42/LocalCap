@@ -20,8 +20,10 @@ STRINGS = {
         "overlay": "Live caption settings",
         "overlay_value": "Appearance",
         "resources": "App resource usage",
-        "mem_badge": "RAM 420 MB",
-        "cpu_badge": "CPU 18%",
+        "mem_label": "RAM",
+        "mem_value": "420 MB",
+        "cpu_label": "CPU",
+        "cpu_value": "18%",
         "acceleration": "Hardware acceleration",
         "acceleration_value": "NNAPI",
     },
@@ -39,8 +41,10 @@ STRINGS = {
         "overlay": "实时字幕设置",
         "overlay_value": "浮窗外观",
         "resources": "应用占用",
-        "mem_badge": "内存 420 MB",
-        "cpu_badge": "CPU 18%",
+        "mem_label": "内存",
+        "mem_value": "420 MB",
+        "cpu_label": "CPU",
+        "cpu_value": "18%",
         "acceleration": "硬件加速",
         "acceleration_value": "NNAPI",
     },
@@ -253,17 +257,23 @@ HTML_TEMPLATE = """<!doctype html>
     color: #6750A4;
     font-weight: 600;
   }}
-  .divider {{
-    height: 1px;
-    background: #CAC4D0;
-    margin: 0 22px;
-    opacity: 0.55;
-  }}
-  .usage-row {{
-    padding: 17px 22px 18px;
+  .seg-group {{
     display: flex;
     flex-direction: column;
-    gap: 11px;
+    gap: 4px;
+  }}
+  .seg-top {{
+    background: #F3EDF7;
+    border-radius: 24px 24px 8px 8px;
+    padding: 16px 22px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }}
+  .seg-bot {{
+    background: #F3EDF7;
+    border-radius: 8px 8px 24px 24px;
+    overflow: hidden;
   }}
   .usage-top {{
     display: flex;
@@ -277,34 +287,38 @@ HTML_TEMPLATE = """<!doctype html>
     font-weight: 500;
     margin-left: 4px;
   }}
-  .usage-pills {{
-    display: flex;
-    gap: 8px;
-    margin-left: 40px;
+  .metric-grid {{
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
   }}
-  .metric-pill {{
-    background: #E6E0E9;
-    color: #49454F;
+  .metric-tile {{
+    background: #F7F2FA;
+    border-radius: 16px;
+    padding: 11px 14px 10px;
+    display: flex;
+    flex-direction: column;
+  }}
+  .metric-tile-top {{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }}
+  .metric-k {{
     font-size: 13px;
-    font-weight: 600;
-    padding: 5px 11px;
-    border-radius: 10px;
+    color: #49454F;
+    font-weight: 500;
+  }}
+  .metric-v {{
+    font-size: 21px;
+    color: #1D1B20;
+    font-weight: 700;
+    margin-top: 2px;
     font-variant-numeric: tabular-nums;
   }}
-  .cpu-track {{
-    margin-left: 40px;
-    height: 4px;
-    border-radius: 2px;
-    background: #E6E0E9;
-    overflow: hidden;
-    opacity: 0.8;
-  }}
-  .cpu-fill {{
-    width: 24%;
-    height: 100%;
-    border-radius: 2px;
-    background: #6750A4;
-    opacity: 0.8;
+  .spark-wrap {{
+    margin-top: 6px;
+    height: 26px;
   }}
   svg {{ display: block; flex-shrink: 0; }}
 </style>
@@ -370,7 +384,7 @@ HTML_TEMPLATE = """<!doctype html>
             </div>
           </div>
 
-          <!-- Card 2: Required Current Model card -->
+          <!-- Card 2: Current Model card -->
           <div class="req-card">
             <div class="nav-row">
               <svg width="24" height="24" viewBox="0 0 24 24" fill="#6750A4"><path d="M4 8h4V4H4v4zm6 12h4v-4h-4v4zm-6 0h4v-4H4v4zm0-6h4v-4H4v4zm6 0h4v-4h-4v4zm6-10v4h4V4h-4zm-6 4h4V4h-4v4zm6 6h4v-4h-4v4zm0 6h4v-4h-4v4z"/></svg>
@@ -380,7 +394,7 @@ HTML_TEMPLATE = """<!doctype html>
             </div>
           </div>
 
-          <!-- Card 3: Secondary Live Caption Settings card -->
+          <!-- Card 3: Live Caption Settings card -->
           <div class="sec-card">
             <div class="nav-row compact">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="#49454F"><path d="M3 17v2h6v-2H3zM3 5v2h10V5H3zm10 16v-2h8v-2h-8v-2h-2v6h2zM7 9v2H3v2h4v2h2V9H7zm14 4v-2H11v2h10zm-6-4h2V7h4V5h-4V3h-2v6z"/></svg>
@@ -390,25 +404,65 @@ HTML_TEMPLATE = """<!doctype html>
             </div>
           </div>
 
-          <!-- Card 4: Secondary Runtime Status card -->
-          <div class="sec-card">
-            <div class="usage-row">
+          <!-- Card 4: M3 Expressive Segmented Runtime Group (Scheme D) -->
+          <div class="seg-group">
+            <div class="seg-top">
               <div class="usage-top">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="#49454F"><path d="M15 9H9v6h6V9zm-2 4h-2v-2h2v2zm8-2V9h-2V7c0-1.1-.9-2-2-2h-2V3h-2v2h-2V3H9v2H7c-1.1 0-2 .9-2 2v2H3v2h2v2H3v2h2v2c0 1.1.9 2 2 2h2v2h2v-2h2v2h2v-2h2c1.1 0 2-.9 2-2v-2h2v-2h-2v-2h2zm-4 6H7V7h10v10z"/></svg>
                 <div class="usage-label">{resources}</div>
               </div>
-              <div class="usage-pills">
-                <div class="metric-pill">{mem_badge}</div>
-                <div class="metric-pill">{cpu_badge}</div>
+              <div class="metric-grid">
+                <div class="metric-tile">
+                  <div class="metric-k">{mem_label}</div>
+                  <div class="metric-v">{mem_value}</div>
+                  <div class="spark-wrap">
+                    <svg width="100%" height="26" viewBox="0 0 240 26" preserveAspectRatio="none">
+                      <defs>
+                        <linearGradient id="mg" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stop-color="#6750A4" stop-opacity="0.22"/>
+                          <stop offset="100%" stop-color="#6750A4" stop-opacity="0.02"/>
+                        </linearGradient>
+                      </defs>
+                      <path d="M0 18 C32 17, 56 15, 86 14 C118 13, 148 11, 182 10 C205 9, 224 10, 236 9 L236 26 L0 26 Z" fill="url(#mg)"/>
+                      <path d="M0 18 C32 17, 56 15, 86 14 C118 13, 148 11, 182 10 C205 9, 224 10, 236 9" fill="none" stroke="#6750A4" stroke-width="2.2" stroke-linecap="round"/>
+                      <circle cx="236" cy="9" r="3" fill="#6750A4"/>
+                    </svg>
+                  </div>
+                </div>
+                <div class="metric-tile">
+                  <div class="metric-tile-top">
+                    <div>
+                      <div class="metric-k">{cpu_label}</div>
+                      <div class="metric-v">{cpu_value}</div>
+                    </div>
+                    <svg width="28" height="28" viewBox="0 0 28 28">
+                      <circle cx="14" cy="14" r="11" fill="none" stroke="#E6E0E9" stroke-width="3.2"/>
+                      <circle cx="14" cy="14" r="11" fill="none" stroke="#6750A4" stroke-width="3.2" stroke-dasharray="69.1" stroke-dashoffset="54" stroke-linecap="round" transform="rotate(-90 14 14)"/>
+                    </svg>
+                  </div>
+                  <div class="spark-wrap">
+                    <svg width="100%" height="26" viewBox="0 0 240 26" preserveAspectRatio="none">
+                      <defs>
+                        <linearGradient id="cg" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stop-color="#6750A4" stop-opacity="0.22"/>
+                          <stop offset="100%" stop-color="#6750A4" stop-opacity="0.02"/>
+                        </linearGradient>
+                      </defs>
+                      <path d="M0 21 C34 20, 62 14, 96 16 C128 18, 160 10, 194 13 C214 15, 226 11, 236 12 L236 26 L0 26 Z" fill="url(#cg)"/>
+                      <path d="M0 21 C34 20, 62 14, 96 16 C128 18, 160 10, 194 13 C214 15, 226 11, 236 12" fill="none" stroke="#6750A4" stroke-width="2.2" stroke-linecap="round"/>
+                      <circle cx="236" cy="12" r="3" fill="#6750A4"/>
+                    </svg>
+                  </div>
+                </div>
               </div>
-              <div class="cpu-track"><div class="cpu-fill"></div></div>
             </div>
-            <div class="divider"></div>
-            <div class="nav-row compact">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="#6750A4"><path d="M7 2v11h3v9l7-12h-4l4-8z"/></svg>
-              <div class="nav-label muted">{acceleration}</div>
-              <div class="nav-value primary">{acceleration_value}</div>
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="#49454F"><path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
+            <div class="seg-bot">
+              <div class="nav-row compact">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="#6750A4"><path d="M7 2v11h3v9l7-12h-4l4-8z"/></svg>
+                <div class="nav-label muted">{acceleration}</div>
+                <div class="nav-value primary">{acceleration_value}</div>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="#49454F"><path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
+              </div>
             </div>
           </div>
         </div>

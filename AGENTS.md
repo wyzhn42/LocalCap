@@ -35,7 +35,7 @@
   - **正式 release** 的更新日志必须相对于上一个**正式 release**（非 `prerelease`）汇总编写。
   - **发布正式 release 时**，在确认新 release 发布且资产校验通过后，删除之前的所有 `pre-release` Release 记录、对应的 Git tag 以及 `docs/release-notes/` 中对应的 pre-release 日志文件（并同步确认 `README.md` / `README_ZH.md` badge 已移除 `?include_prereleases`）。
 - **每次发版必须清干净非 `main` 分支**：每次发版（包括正式 release 与 pre-release）确认发布且资产校验通过后，先确认需要保留的改动与 PR 已合并入 `main`，再删除远端和本地的所有非 `main` 分支，确保仓库仅保留 `main` 分支。
-- 界面排版与控件层级遵循 [UI 设计规范](docs/ui-design-spec.md)（Material 3 分组卡片、`15sp` 主标签 + `13sp` 次级说明双层字阶、设置页直接展开不折叠）。
+- 界面排版、卡片圆角/交互、图标语义、顶栏滚动标题切换与跨页跳转高亮严格遵循 [UI 设计规范](docs/ui-design-spec.md)，并通过统一的 `AppCards`、`AppIcons` 与 `UiMotion` 调度，禁止在各页面私自拼装不一致的卡片圆角、边框或加载警告图标。
 - 签名材料使用现有仓库 Actions Secrets。保持私钥和密码在仓库以外。打包脚本、体积限制和重跑步骤见 [发版说明](docs/github-release.md)。
 - 所有 commit message 与 PR 标题/正文均使用英文。
 - 检查更新（`UpdateChecker`）与 README release badge 均优先以非 `prerelease` 的正式版本为准，仅在仓库中尚无正式 `release` 时回退到 `pre-release`（如发布首个正式版时，从 `README.md` 与 `README_ZH.md` badge URL 移除 `?include_prereleases`）。

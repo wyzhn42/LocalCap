@@ -119,7 +119,7 @@
     <string name="ai_api_probe_ok">Connected: %1$s</string>
     <string name="ai_api_probe_fail">Probe failed: %1$s</string>
     <string name="ai_secret_save_failed">Could not encrypt and save on this device</string>
-    <string name="ai_live_correction">(Experimental) Language model polish</string>
+    <string name="ai_live_correction">Language model polish</string>
     <string name="ai_live_local_notice_title">Use the local model in live captions</string>
     <string name="ai_live_local_notice_message">Uses extra CPU and memory and may add latency.</string>
     <string name="plugin_qwen_llm_limit">Because the local model is small, correction and translation quality may be limited.</string>
@@ -189,7 +189,8 @@
     <string name="badge_translate">Translate: %1$s</string>
     <string name="badge_track">Track: %1$s</string>
     <string name="badge_pause_split">Pause split</string>
-    <string name="translate_live_switch">(Experimental) Enable live translation</string>
+    <string name="badge_experimental">Experimental</string>
+    <string name="translate_live_switch">Enable live translation</string>
     <string name="translate_file_switch">Enable subtitle translation</string>
     <string name="file_pick_srt">Choose existing subtitles</string>
     <string name="file_srt_needs_llm">Configure a language model in Settings → Language model first.</string>
@@ -230,4 +231,9 @@
     <string name="qs_tile_add_added">Added to Quick Settings</string>
     <string name="qs_tile_add_exists">Already in Quick Settings</string>
     <string name="qs_tile_add_failed">Could not add the tile. Add it from Quick Settings edit mode.</string>
+    <string name="qs_tile_sheet_desc">Toggle live captions from Quick Settings without switching back to LocalCap.</string>
+    <string name="qs_tile_sheet_confirm">Add tile</string>
+    <string name="qs_preview_bluetooth">Bluetooth</string>
+    <string name="qs_preview_dnd">Do Not Disturb</string>
+    <string name="qs_preview_flashlight">Flashlight</string>
 </resources>

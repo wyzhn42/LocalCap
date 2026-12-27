@@ -8,4 +8,7 @@
     <string name="home_live_settings_value">Appearance</string>
     <string name="home_usage_memory_badge">RAM %1$s</string>
     <string name="home_usage_cpu_badge">CPU %1$s</string>
+    <string name="dashboard_memory_label">RAM</string>
+    <string name="dashboard_cpu_label" translatable="false">CPU</string>
+    <string name="dashboard_placeholder" translatable="false">--</string>
 </resources>

@@ -23,5 +23,6 @@
     <string name="plugin_qwen_llm_detail">用于字幕离线校正与翻译。</string>
     <string name="plugin_llm_ready">已在「设置 → 大语言模型」中可供选用</string>
     <string name="plugin_download_zip">下载插件 ZIP</string>
+    <string name="plugin_download_size">下载（%1$s）</string>
     <string name="model_import_success">已导入插件：%1$s</string>
 </resources>
