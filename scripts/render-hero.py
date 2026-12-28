@@ -96,16 +96,6 @@ HTML_TEMPLATE = """<!doctype html>
     padding: 0 28px;
     display: flex;
     align-items: center;
-    gap: 12px;
-  }}
-  .app-icon {{
-    width: 28px;
-    height: 28px;
-    border-radius: 8px;
-    background: linear-gradient(135deg, #6750A4, #4F378B);
-    display: flex;
-    align-items: center;
-    justify-content: center;
   }}
   .app-name {{
     font-size: 22px;
@@ -329,9 +319,6 @@ HTML_TEMPLATE = """<!doctype html>
 
   <div class="tablet">
     <div class="topbar">
-      <div class="app-icon">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="#FFFFFF"><path d="M19 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm-8 7H9.5v-.5h-2v3h2V13H11v1a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1zm7 0h-1.5v-.5h-2v3h2V13H18v1a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1z"/></svg>
-      </div>
       <div class="app-name">{title}</div>
     </div>
 
