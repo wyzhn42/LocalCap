@@ -2,8 +2,6 @@
 
 # LocalCap
 
-**An Offline Captions & Subtitles App for Android Devices.**
-
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/wyzhn42/LocalCap?color=6750A4)](https://github.com/wyzhn42/LocalCap/releases)
 [![Android](https://img.shields.io/badge/Android-10%2B-3DDC84?logo=android&logoColor=white)](https://github.com/wyzhn42/LocalCap/releases)
@@ -16,16 +14,18 @@
 
 </div>
 
-LocalCap is an offline Android app for live captions and SRT subtitle export, built with Vibe Coding. Recognition runs locally on device.
+LocalCap is an offline subtitle app for Android, supporting live captions for internal playback audio and video as well as file subtitle recognition and translation.
 
-- **Live Captions**: Floating overlay captions for playback audio, with optional correction and translation. (Requests screen-sharing permission to capture audio.)
-- **Transcribe files**: Export SRT subtitles from local media files or folders, with optional correction and translation.
+- **Live captions**: The app can generate real-time subtitles for audio and video playing on your device and display them in a floating overlay.
+- **File subtitles**: You can select audio/video files or folders to transcribe speech and export SRT subtitle files in one tap, with optional online or local language model correction and translation, as well as translating existing subtitles.
 
 ## Download
 
-Get the installer from [GitHub Releases](https://github.com/wyzhn42/LocalCap/releases) (Android 10+). Editions differ only in pre-bundled plugins:
+You can download the installer from [GitHub Releases](https://github.com/wyzhn42/LocalCap/releases). LocalCap supports Android 10 and newer.
 
-| Edition | Pre-bundled Plugins |
+You can choose the edition that fits your needs; editions differ only in the number of pre-bundled plugins in the APK.
+
+| Edition | Pre-bundled Model Plugins |
 | --- | --- |
 | Lite | None |
 | Standard | Nemotron |
@@ -33,17 +33,23 @@ Get the installer from [GitHub Releases](https://github.com/wyzhn42/LocalCap/rel
 
 ### Model Plugins
 
-Download plugin ZIPs from Releases, then tap **Import ZIP** in the **Plugins** tab.
+You can download model plugin ZIP files from [GitHub Releases](https://github.com/wyzhn42/LocalCap/releases) and import them on the **Plugins** tab in the app.
 
-| Plugin | Purpose |
+| Model Plugin | Purpose |
 | --- | --- |
 | Nemotron | English real-time recognition |
-| Zipformer + Whisper | English recognition |
+| Zipformer + Whisper | English recognition with Whisper refinement |
 | Qwen3 ASR | [Multilingual](docs/multilingual-asr.md) recognition |
-| Qwen3 0.6B | Offline correction & translation |
+| Qwen3 0.6B | Offline subtitle correction and translation |
 
-See the [Plugin Development Guide](docs/plugin-development.md) to add custom models.
+To add your own model to the app, see the [Plugin Development Guide](docs/plugin-development.md).
+
+## Maintenance
+
+This application is developed and maintained with generative AI (Vibe Coding). If you have concerns about that approach, please do not use this project.
+
+If you would like to optimize features or contribute further development, contributions are welcome.
 
 ## License
 
-Original source code is licensed under [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE). Models and third-party libraries follow their own licenses in [`docs/model-licenses/`](docs/model-licenses/) and [`speech-recognition/src/main/assets/`](speech-recognition/src/main/assets/).
+This project's source code is licensed under [MITNC-1.0](LICENSE). Pre-bundled and optional speech recognition model plugins and third-party inference libraries remain under their respective licenses; see [`docs/model-licenses/`](docs/model-licenses/) and [`speech-recognition/src/main/assets/`](speech-recognition/src/main/assets/).
