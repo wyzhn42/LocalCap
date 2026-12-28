@@ -183,4 +183,34 @@ public class SrtBatchProcessorTest {
         }
         org.junit.Assert.assertTrue(threwInterrupted);
     }
+
+    @Test
+    public void socketTimeoutPropagatesAsIoExceptionWithoutInterruptingThread() {
+        String input = "1\n00:00:00,000 --> 00:00:01,000\nHello world\n";
+        SubtitleCorrector timeout = new SubtitleCorrector() {
+            @Override
+            public List<String> correctBatch(List<Cue> cues, String priorContext) throws IOException {
+                throw new java.net.SocketTimeoutException("Read timed out");
+            }
+
+            @Override
+            public String correctLive(String utterance, String recentContext) {
+                return utterance;
+            }
+        };
+        boolean threwTimeout = false;
+        try {
+            SrtBatchProcessor.correctSrtStrict(input, timeout, 1, null);
+        } catch (java.net.SocketTimeoutException expected) {
+            threwTimeout = true;
+        } catch (IOException | InterruptedException unexpected) {
+            throw new AssertionError(unexpected);
+        }
+        org.junit.Assert.assertTrue(threwTimeout);
+        org.junit.Assert.assertFalse(Thread.currentThread().isInterrupted());
+
+        SrtBatchProcessor.BatchResult detailed = SrtBatchProcessor.correctSrtDetailed(input, timeout, 1, null);
+        org.junit.Assert.assertEquals(1, detailed.failedBatches());
+        org.junit.Assert.assertFalse(Thread.currentThread().isInterrupted());
+    }
 }

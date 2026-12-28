@@ -159,6 +159,16 @@ final class AppCards {
         return box;
     }
 
+    /** Concentric 12dp error-toned callout container for actual failed states nested inside hero or standard cards. */
+    static LinearLayout errorCallout(Context context) {
+        int bg = color(context, com.google.android.material.R.attr.colorErrorContainer);
+        LinearLayout box = new LinearLayout(context);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(context, 14), dp(context, 12), dp(context, 14), dp(context, 12));
+        box.setBackground(Views.rounded(context, bg, RADIUS_CALLOUT));
+        return box;
+    }
+
     /** Marks a standalone clickable card interactive with uniform press scale feedback. */
     static void makeInteractive(MaterialCardView card) {
         card.setClickable(true);

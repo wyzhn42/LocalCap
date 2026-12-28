@@ -58,7 +58,8 @@ public final class MainScreen {
                               Runnable stopLive, Runnable discard,
                               Consumer<java.util.Set<String>> setCheckedPaths,
                               Consumer<FileSubtitleService.BatchOptions> setBatchOptions,
-                              Runnable dismissResults) {}
+                              Runnable dismissResults,
+                              Runnable retryFailed) {}
 
     public static final int SHEET_MODEL = 1;
     public static final int SHEET_ABOUT = 3;

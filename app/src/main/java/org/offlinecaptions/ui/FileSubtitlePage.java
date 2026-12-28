@@ -70,6 +70,10 @@ final class FileSubtitlePage extends LinearLayout {
     private final SegmentedProgressBar segmentedBar;
     private final LinearProgressIndicator indeterminateBar;
     private final TextView summarySubtitle;
+    private final LinearLayout failureSummaryBox;
+    private final TextView failureTitle;
+    private final LinearLayout failureRows;
+    private final MaterialButton retryFailed;
     private final MaterialButton newTask;
 
     // Hero Input -> Output cards and Model card (Idle / Ready / Completed)
@@ -266,10 +270,32 @@ final class FileSubtitlePage extends LinearLayout {
         subParams.topMargin = dp(context, 10);
         summaryBody.addView(summarySubtitle, subParams);
 
+        failureSummaryBox = AppCards.errorCallout(context);
+        failureTitle = label(13,
+                MaterialColors.getColor(context, com.google.android.material.R.attr.colorOnErrorContainer, colorError()));
+        failureTitle.setTypeface(null, Typeface.BOLD);
+        failureTitle.setFontFeatureSettings("tnum");
+        failureSummaryBox.addView(failureTitle, matchWrap());
+        failureRows = new LinearLayout(context);
+        failureRows.setOrientation(VERTICAL);
+        LayoutParams rowsLp = matchWrap();
+        rowsLp.topMargin = dp(context, 8);
+        failureSummaryBox.addView(failureRows, rowsLp);
+        failureSummaryBox.setVisibility(View.GONE);
+        LayoutParams failBoxLp = matchWrap();
+        failBoxLp.topMargin = dp(context, 12);
+        summaryBody.addView(failureSummaryBox, failBoxLp);
+
+        retryFailed = primaryButton(R.string.file_new_task, actions.retryFailed());
+        retryFailed.setVisibility(View.GONE);
+        LayoutParams retryParams = matchWrap();
+        retryParams.topMargin = dp(context, 14);
+        summaryBody.addView(retryFailed, retryParams);
+
         newTask = secondaryButton(R.string.file_new_task, actions.dismissResults());
         newTask.setVisibility(View.GONE);
         LayoutParams newTaskParams = matchWrap();
-        newTaskParams.topMargin = dp(context, 14);
+        newTaskParams.topMargin = dp(context, 10);
         summaryBody.addView(newTask, newTaskParams);
 
         summaryCard.addView(summaryBody);
@@ -1081,6 +1107,9 @@ final class FileSubtitlePage extends LinearLayout {
                 && batchOptions.removeSubtitles() && translateEnabled;
         int actionsHintKey = (showPermHint ? 1 : 0) | (showSkipHint ? 2 : 0);
 
+        long failedTotal = completed
+                ? batch.results().stream().filter(r -> r.step() == Step.FAILED).count() : 0;
+        boolean showRetry = completed && failedTotal > 0 && FileSubtitleService.canRetryFailed();
         String layoutKey = stage
                 + ":" + (showModel ? 1 : 0)
                 + ":" + activeScanRes
@@ -1089,7 +1118,9 @@ final class FileSubtitlePage extends LinearLayout {
                 + ":" + (showSelection ? 1 : 0)
                 + ":" + (showActions ? 1 : 0)
                 + ":" + (showResults ? 1 : 0)
-                + ":" + (completed ? 1 : 0);
+                + ":" + (completed ? 1 : 0)
+                + ":" + failedTotal
+                + ":" + (showRetry ? 1 : 0);
         boolean reflowed = false;
         if (lastLayoutKey != null && !lastLayoutKey.equals(layoutKey)) {
             UiMotion.beginReflow(this, scanStatus.card(), message.card(), liveNotice.card());
@@ -1165,14 +1196,27 @@ final class FileSubtitlePage extends LinearLayout {
         // 3. Summary / Progress Hero Card
         summaryCard.setVisibility(active || resumable || completed ? View.VISIBLE : View.GONE);
         if (active) {
+            failureSummaryBox.setVisibility(View.GONE);
+            retryFailed.setVisibility(View.GONE);
             renderActiveSummary(batch, hasJobModel);
         } else if (resumable) {
+            failureSummaryBox.setVisibility(View.GONE);
+            retryFailed.setVisibility(View.GONE);
             renderPausedSummary(batch);
         } else if (completed) {
-            renderCompletedSummary(batch, effectiveDest);
+            renderCompletedSummary(batch, effectiveDest, showRetry, !liveRunning);
+        } else {
+            failureSummaryBox.setVisibility(View.GONE);
+            retryFailed.setVisibility(View.GONE);
         }
 
         newTask.setVisibility(completed ? View.VISIBLE : View.GONE);
+        LayoutParams newTaskLp = (LayoutParams) newTask.getLayoutParams();
+        int desiredTopMargin = dp(context, showRetry ? 8 : 14);
+        if (newTaskLp.topMargin != desiredTopMargin) {
+            newTaskLp.topMargin = desiredTopMargin;
+            newTask.setLayoutParams(newTaskLp);
+        }
 
         // 4. Inline status & scan notice cards
         scanStatus.card().setVisibility(showScan ? View.VISIBLE : View.GONE);
@@ -1425,7 +1469,7 @@ final class FileSubtitlePage extends LinearLayout {
         summarySubtitle.setText(R.string.file_resume_ready);
     }
 
-    private void renderCompletedSummary(State batch, String destination) {
+    private void renderCompletedSummary(State batch, String destination, boolean showRetry, boolean retryEnabled) {
         Context context = getContext();
         styleSummaryCard(false);
         long succeeded = batch.results().stream().filter(r -> r.step() == Step.EXPORTED).count();
@@ -1433,13 +1477,10 @@ final class FileSubtitlePage extends LinearLayout {
 
         summaryPrimary.setTextSize(22);
         chipsRow.setVisibility(View.GONE);
-        summaryPrimary.setText(R.string.file_state_finished);
+        summaryPrimary.setText(context.getString(R.string.file_summary_completed_count, succeeded));
         summaryMorph.setActive(false, colorPrimary());
         summaryMorph.setVisibility(View.GONE);
-        summaryFraction.setVisibility(View.VISIBLE);
-        summaryFraction.setText(failed > 0
-                ? context.getString(R.string.file_summary_outcome_fail, succeeded, failed)
-                : context.getString(R.string.file_summary_outcome_ok, succeeded));
+        summaryFraction.setVisibility(View.GONE);
         summaryEta.setVisibility(View.GONE);
 
         indeterminateBar.setVisibility(View.GONE);
@@ -1449,6 +1490,49 @@ final class FileSubtitlePage extends LinearLayout {
         summarySubtitle.setVisibility(destination.isEmpty() ? View.GONE : View.VISIBLE);
         if (!destination.isEmpty()) {
             summarySubtitle.setText(context.getString(R.string.file_saved_to_folder, destination));
+        }
+
+        if (failed > 0) {
+            failureSummaryBox.setVisibility(View.VISIBLE);
+            failureTitle.setText(context.getString(R.string.file_fail_summary_count, failed));
+            failureRows.removeAllViews();
+            int onErrorContainer = MaterialColors.getColor(context,
+                    com.google.android.material.R.attr.colorOnErrorContainer, colorError());
+            int hairline = androidx.core.graphics.ColorUtils.setAlphaComponent(onErrorContainer, 36);
+            var counts = org.offlinecaptions.files.FileFailureClassifier.countFailures(batch.results());
+            int idx = 0;
+            for (var entry : counts.entrySet()) {
+                if (idx++ > 0) {
+                    failureRows.addView(AppCards.divider(context, 0, hairline));
+                }
+                LinearLayout row = new LinearLayout(context);
+                row.setOrientation(HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(0, dp(context, 8), 0, dp(context, 8));
+
+                TextView name = label(14, onErrorContainer);
+                name.setText(org.offlinecaptions.files.FileFailureClassifier.categoryLabelRes(entry.getKey()));
+                row.addView(name, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+                int count = entry.getValue();
+                TextView qty = label(14, onErrorContainer);
+                qty.setFontFeatureSettings("tnum");
+                qty.setText(getResources().getQuantityString(R.plurals.file_fail_item_count, count, count));
+                LayoutParams qtyLp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                qtyLp.setMarginStart(dp(context, 12));
+                row.addView(qty, qtyLp);
+
+                failureRows.addView(row, matchWrap());
+            }
+        } else {
+            failureSummaryBox.setVisibility(View.GONE);
+        }
+
+        retryFailed.setVisibility(showRetry ? View.VISIBLE : View.GONE);
+        if (showRetry) {
+            retryFailed.setText(context.getString(R.string.file_retry_failed, failed));
+            retryFailed.setEnabled(retryEnabled);
+            tintPrimary(retryFailed, defaultButtonBg, defaultButtonText);
         }
     }
 
@@ -2063,16 +2147,12 @@ final class FileSubtitlePage extends LinearLayout {
     }
 
     private MaterialDivider pathDivider() {
-        MaterialDivider d = new MaterialDivider(getContext());
-        d.setDividerThickness(dp(getContext(), 1));
-        d.setDividerInsetStart(dp(getContext(), PATH_ROW_H_PAD_DP));
-        d.setDividerInsetEnd(dp(getContext(), PATH_ROW_H_PAD_DP));
-        return d;
+        return AppCards.divider(getContext(), PATH_ROW_H_PAD_DP);
     }
 
     private MaterialCardView buildFileQuestions() {
         Context context = getContext();
-        MaterialCardView card = containerCard(20, com.google.android.material.R.attr.colorSurfaceContainerLow);
+        MaterialCardView card = AppCards.standard(context);
         LinearLayout container = new LinearLayout(context);
         container.setOrientation(VERTICAL);
 
@@ -2100,7 +2180,7 @@ final class FileSubtitlePage extends LinearLayout {
         Views.applyCardRowRipple(header, 20, 20);
         header.setContentDescription(context.getString(R.string.file_faq_show));
 
-        TextView title = label(14, colorOnSurfaceVariant());
+        TextView title = label(15, colorOnSurface());
         title.setText(R.string.file_faq_title);
         header.addView(title, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
@@ -2214,11 +2294,9 @@ final class FileSubtitlePage extends LinearLayout {
     }
 
     private MaterialDivider divider(int insetStartDp) {
-        MaterialDivider d = new MaterialDivider(getContext());
-        d.setDividerThickness(dp(getContext(), 1));
+        MaterialDivider d = AppCards.divider(getContext(), insetStartDp > 0 ? 16 : 0);
         if (insetStartDp > 0) {
             d.setDividerInsetStart(dp(getContext(), insetStartDp));
-            d.setDividerInsetEnd(dp(getContext(), 16));
         }
         return d;
     }

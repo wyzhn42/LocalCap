@@ -157,7 +157,8 @@ public final class MainActivity extends AppCompatActivity {
                             batchOptions = batchOptions.withRemoveSubtitles(false);
                             FileSubtitleService.clearCompleted();
                             updateStatus();
-                        }),
+                        },
+                        this::retryFailedFiles),
                 BuildConfig.VERSION_NAME, edition(), HardwareAcceleration.supported(),
                 HardwareAcceleration.enabled(this), enabled -> {
                     HardwareAcceleration.setEnabled(this, enabled);
@@ -603,6 +604,14 @@ public final class MainActivity extends AppCompatActivity {
                 opts.hasMediaAction() ? model : null,
                 preferences.getBoolean(CaptionSettings.PAUSE_BASED_EXPORT, CaptionSettings.DEFAULT_PAUSE_BASED_EXPORT),
                 opts);
+    }
+
+    private void retryFailedFiles() {
+        if (CaptionService.isRunning() || FileSubtitleService.state().active()) return;
+        if (!FileSubtitleService.retryFailed(this, selectedModel())) {
+            Toast.makeText(this, R.string.file_retry_unavailable, Toast.LENGTH_LONG).show();
+            updateStatus();
+        }
     }
 
     private void receiveFiles(Intent data, boolean subtitlesOnly) {

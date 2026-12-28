@@ -110,4 +110,23 @@
     <string name="file_block_nothing">The selected files have nothing to process.</string>
     <string name="file_translate_failed">Could not translate this file. Check your language model settings. If you are using an online API, also check your network connection.</string>
     <string name="file_subtitle_empty">No usable subtitles were found in this file.</string>
+    <string name="file_fail_network">Could not reach the online language model. Check your network connection and try again.</string>
+    <string name="file_fail_storage">Could not read or save this file. Check folder permission and available storage.</string>
+    <string name="file_fail_decode">Could not decode audio from this file. Check that it plays normally.</string>
+    <string name="file_summary_completed_count">%1$d completed</string>
+    <string name="file_fail_summary_count">%1$d failed</string>
+    <plurals name="file_fail_item_count">
+        <item quantity="one">%1$d item</item>
+        <item quantity="other">%1$d items</item>
+    </plurals>
+    <string name="file_fail_cat_network">Network</string>
+    <string name="file_fail_cat_translation">Translation</string>
+    <string name="file_fail_cat_no_speech">No speech</string>
+    <string name="file_fail_cat_empty_subtitle">Empty subtitle</string>
+    <string name="file_fail_cat_storage">Save or read</string>
+    <string name="file_fail_cat_decode">Audio decode</string>
+    <string name="file_fail_cat_remove">Delete</string>
+    <string name="file_fail_cat_unknown">Other</string>
+    <string name="file_retry_failed">Retry failed (%1$d)</string>
+    <string name="file_retry_unavailable">Could not start retry. Pick the files again or check the selected model.</string>
 </resources>

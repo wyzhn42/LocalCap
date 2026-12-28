@@ -69,7 +69,9 @@ public final class SrtBatchProcessor {
                     failedBatches++;
                 }
             } catch (java.io.InterruptedIOException error) {
-                Thread.currentThread().interrupt();
+                if (!(error instanceof java.net.SocketTimeoutException) || Thread.currentThread().isInterrupted()) {
+                    Thread.currentThread().interrupt();
+                }
                 batchResult = null;
                 failedBatches++;
             } catch (IOException | RuntimeException error) {
@@ -129,6 +131,9 @@ public final class SrtBatchProcessor {
             try {
                 batchResult = corrector.correctBatch(batch, priorContext.toString());
             } catch (java.io.InterruptedIOException error) {
+                if (error instanceof java.net.SocketTimeoutException && !Thread.currentThread().isInterrupted()) {
+                    throw error;
+                }
                 Thread.currentThread().interrupt();
                 InterruptedException interrupted = new InterruptedException("Subtitle batch cancelled");
                 interrupted.initCause(error);

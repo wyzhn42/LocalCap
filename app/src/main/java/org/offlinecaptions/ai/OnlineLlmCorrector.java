@@ -179,7 +179,9 @@ public final class OnlineLlmCorrector implements SubtitleCorrector {
             if (message.equals(error.getMessage())) {
                 throw error;
             }
-            java.io.InterruptedIOException redacted = new java.io.InterruptedIOException(message);
+            java.io.InterruptedIOException redacted = error instanceof java.net.SocketTimeoutException
+                    ? new java.net.SocketTimeoutException(message)
+                    : new java.io.InterruptedIOException(message);
             redacted.initCause(error);
             throw redacted;
         } catch (IOException error) {

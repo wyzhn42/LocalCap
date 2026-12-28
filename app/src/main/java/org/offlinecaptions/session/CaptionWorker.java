@@ -83,6 +83,7 @@ public final class CaptionWorker implements Runnable {
                 HardwareAcceleration.recordLastBackend(context, pack.engine(),
                         HardwareAcceleration.effectiveDevice(recognizer.executionDevice(), attempt.active()));
                 listener.onReady();
+                String stopReason = "completed";
                 try {
                     new CaptionSession(CHUNK_SAMPLES, SystemClock::elapsedRealtime, twoPass, liveAi)
                             .run(audio, recognizer, update -> {
@@ -92,11 +93,21 @@ public final class CaptionWorker implements Runnable {
                                             recognizer.executionDevice());
                                 }
                             });
+                } catch (InterruptedException error) {
+                    stopReason = "cancelled";
+                    throw error;
+                } catch (RuntimeException error) {
+                    stopReason = "session_error:" + error.getClass().getSimpleName();
+                    throw error;
+                } catch (Error error) {
+                    stopReason = "uncaught_error:" + error.getClass().getSimpleName();
+                    trace.stage("uncaught_error=" + error.getClass().getSimpleName());
+                    throw error;
                 } finally {
                     String finalDevice = HardwareAcceleration.effectiveDevice(
                             recognizer.executionDevice(), attempt.active());
                     HardwareAcceleration.recordLastBackend(context, pack.engine(), finalDevice);
-                    trace.summary("end", audio.droppedPackets(), recognizer.executionDevice(), true);
+                    trace.summary("end", audio.droppedPackets(), recognizer.executionDevice(), stopReason, true);
                 }
             }
         } catch (InterruptedException error) {

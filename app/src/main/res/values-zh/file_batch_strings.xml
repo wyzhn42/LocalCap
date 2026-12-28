@@ -110,4 +110,22 @@
     <string name="file_block_nothing">所选文件没有可处理的内容。</string>
     <string name="file_translate_failed">无法翻译这个文件。请检查大语言模型设置；若你正在使用在线 API，也请同时检查网络连接。</string>
     <string name="file_subtitle_empty">这个文件里没有可以处理的字幕内容。</string>
+    <string name="file_fail_network">无法连接在线大语言模型。请检查网络连接后重试。</string>
+    <string name="file_fail_storage">无法读取或保存这个文件。请检查文件夹权限和剩余空间。</string>
+    <string name="file_fail_decode">无法解码这个文件的音轨。请确认文件可以正常播放。</string>
+    <string name="file_summary_completed_count">已完成 %1$d 项</string>
+    <string name="file_fail_summary_count">%1$d 项失败</string>
+    <plurals name="file_fail_item_count">
+        <item quantity="other">%1$d 项</item>
+    </plurals>
+    <string name="file_fail_cat_network">网络连接失败</string>
+    <string name="file_fail_cat_translation">翻译失败</string>
+    <string name="file_fail_cat_no_speech">未识别到语音</string>
+    <string name="file_fail_cat_empty_subtitle">空字幕文件</string>
+    <string name="file_fail_cat_storage">读写失败</string>
+    <string name="file_fail_cat_decode">音轨解码失败</string>
+    <string name="file_fail_cat_remove">删除失败</string>
+    <string name="file_fail_cat_unknown">其他错误</string>
+    <string name="file_retry_failed">重试失败项（%1$d）</string>
+    <string name="file_retry_unavailable">无法直接重试，请重新选择文件或检查当前模型。</string>
 </resources>
