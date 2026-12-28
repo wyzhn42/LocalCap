@@ -2158,23 +2158,28 @@ final class FileSubtitlePage extends LinearLayout {
 
         LinearLayout answers = new LinearLayout(context);
         answers.setOrientation(VERTICAL);
-        answers.setPadding(dp(context, 16), dp(context, 4), dp(context, 16), dp(context, 16));
+        answers.setPadding(dp(context, 16), 0, dp(context, 16), dp(context, 16));
         answers.setVisibility(View.GONE);
-        Views.addQaItem(answers, R.drawable.ic_tab_files, R.string.file_faq_overview,
+        answers.addView(AppCards.divider(context, 0), matchWrap());
+        LinearLayout qaBody = new LinearLayout(context);
+        qaBody.setOrientation(VERTICAL);
+        qaBody.setPadding(0, dp(context, 14), 0, 0);
+        Views.addQaItem(qaBody, R.drawable.ic_tab_files, R.string.file_faq_overview,
                 R.string.file_faq_overview_answer, true);
-        Views.addQaItem(answers, R.drawable.ic_file_srt, R.string.file_faq_formats,
+        Views.addQaItem(qaBody, R.drawable.ic_file_srt, R.string.file_faq_formats,
                 R.string.file_faq_formats_answer, false);
-        Views.addQaItem(answers, R.drawable.ic_tab_captions, R.string.file_faq_audio_track,
+        Views.addQaItem(qaBody, R.drawable.ic_tab_captions, R.string.file_faq_audio_track,
                 R.string.file_faq_audio_track_answer, false);
-        Views.addQaItem(answers, R.drawable.ic_state_time, R.string.file_faq_lock_screen,
+        Views.addQaItem(qaBody, R.drawable.ic_state_time, R.string.file_faq_lock_screen,
                 R.string.file_faq_lock_screen_answer, false);
-        Views.addQaItem(answers, R.drawable.ic_state_pause, R.string.file_faq_resume,
+        Views.addQaItem(qaBody, R.drawable.ic_state_pause, R.string.file_faq_resume,
                 R.string.file_faq_resume_answer, false);
+        answers.addView(qaBody, matchWrap());
 
         LinearLayout header = new LinearLayout(context);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setMinimumHeight(dp(context, 48));
-        header.setPadding(dp(context, 16), dp(context, 11), dp(context, 16), dp(context, 11));
+        header.setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12));
         header.setFocusable(true);
         header.setClickable(true);
         Views.applyCardRowRipple(header, 20, 20);
@@ -2191,22 +2196,49 @@ final class FileSubtitlePage extends LinearLayout {
         chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         header.addView(chevron, new LayoutParams(dp(context, 22), dp(context, 22)));
 
+        final boolean[] expanded = { false };
         header.setOnClickListener(view -> {
-            UiMotion.beginExpand(container);
-            boolean expanding = answers.getVisibility() != View.VISIBLE;
-            answers.setVisibility(expanding ? View.VISIBLE : View.GONE);
-            Views.applyCardRowRipple(header, 20, expanding ? 0 : 20);
-            chevron.animate().rotation(expanding ? 270f : 90f).setDuration(180).start();
+            expanded[0] = !expanded[0];
+            boolean expanding = expanded[0];
+            if (expanding) {
+                Views.updateCardRowRipple(header, 20, 0);
+            }
+            UiMotion.animateExpandCollapse(answers, expanding, chevron,
+                    () -> Views.updateCardRowRipple(header, 20, 20));
             header.setContentDescription(context.getString(
                     expanding ? R.string.file_faq_hide : R.string.file_faq_show));
             ViewCompat.setStateDescription(header, context.getString(
                     expanding ? R.string.file_faq_hide : R.string.file_faq_show));
+            if (expanding) {
+                card.postDelayed(() -> {
+                    if (expanded[0]) scrollFaqIntoView(card);
+                }, 260L);
+            }
         });
 
         container.addView(header, matchWrap());
         container.addView(answers, matchWrap());
         card.addView(container);
         return card;
+    }
+
+    private void scrollFaqIntoView(View card) {
+        if (!card.isAttachedToWindow() || !card.isShown()) return;
+        android.view.ViewParent parent = card.getParent();
+        while (parent != null && !(parent instanceof android.widget.ScrollView)) {
+            parent = parent.getParent();
+        }
+        if (!(parent instanceof android.widget.ScrollView scroll)) return;
+        android.graphics.Rect cardRect = new android.graphics.Rect(0, 0, card.getWidth(), card.getHeight());
+        scroll.offsetDescendantRectToMyCoords(card, cardRect);
+        int visibleBottom = scroll.getScrollY() + scroll.getHeight() - scroll.getPaddingBottom();
+        int overflow = cardRect.bottom + dp(getContext(), 16) - visibleBottom;
+        if (overflow <= 0) return;
+        int maxScroll = Math.max(0, cardRect.top - dp(getContext(), 12) - scroll.getScrollY());
+        int delta = Math.min(overflow, maxScroll);
+        if (delta > 0) {
+            scroll.smoothScrollBy(0, delta);
+        }
     }
 
     private int currentProcessingIndex(List<Result> list) {

@@ -70,6 +70,20 @@ public final class Views {
         applyCornerRipple(view, topRadiusDp, topRadiusDp, bottomRadiusDp, bottomRadiusDp);
     }
 
+    /** Updates corner mask radii on an existing card-row RippleDrawable without interrupting active ripples. */
+    static void updateCardRowRipple(View view, int topRadiusDp, int bottomRadiusDp) {
+        if (view == null) return;
+        if (view.getBackground() instanceof RippleDrawable ripple
+                && ripple.findDrawableByLayerId(android.R.id.mask) instanceof GradientDrawable mask) {
+            Context context = view.getContext();
+            float t = dp(context, topRadiusDp);
+            float b = dp(context, bottomRadiusDp);
+            mask.setCornerRadii(new float[] { t, t, t, t, b, b, b, b });
+            return;
+        }
+        applyCardRowRipple(view, topRadiusDp, bottomRadiusDp);
+    }
+
     /** Applies an RTL-aware corner-masked Material 3 ripple for grouped or split card cells. */
     static void applyCornerRipple(View view, int topStartDp, int topEndDp, int bottomEndDp, int bottomStartDp) {
         if (view == null) return;
