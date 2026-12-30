@@ -98,7 +98,8 @@ public final class FileSubtitleService extends Service {
             String resolvedSpeechModel,
             String resolvedExecDevice,
             long resolvedGeneratedAtMs,
-            int checkpointIndex
+            int checkpointIndex,
+            boolean useLanguageSubfolder
     ) {
         public TaskSpec withResolvedSource(Uri uri, String displayName, String sourceLang,
                                            String speechModel, String execDevice, long generatedAtMs) {
@@ -107,19 +108,27 @@ public final class FileSubtitleService extends Service {
                     sourceLang == null ? "" : sourceLang,
                     speechModel == null ? "" : speechModel,
                     execDevice == null ? "" : execDevice,
-                    generatedAtMs, checkpointIndex);
+                    generatedAtMs, checkpointIndex, useLanguageSubfolder);
         }
 
         public TaskSpec withCheckpointIndex(int index) {
             return new TaskSpec(id, kind, dependsOnId, sourceUri, sourceName, displayPath, sourceMediaName,
                     externalSubtitle, bilingual, deleteSourceAfter, targetLangCode, targetLangTag,
-                    resolvedSourceLang, resolvedSpeechModel, resolvedExecDevice, resolvedGeneratedAtMs, index);
+                    resolvedSourceLang, resolvedSpeechModel, resolvedExecDevice, resolvedGeneratedAtMs,
+                    index, useLanguageSubfolder);
+        }
+
+        public TaskSpec withLanguageSubfolder(boolean use) {
+            return new TaskSpec(id, kind, dependsOnId, sourceUri, sourceName, displayPath, sourceMediaName,
+                    externalSubtitle, bilingual, deleteSourceAfter, targetLangCode, targetLangTag,
+                    resolvedSourceLang, resolvedSpeechModel, resolvedExecDevice, resolvedGeneratedAtMs,
+                    checkpointIndex, use);
         }
 
         public TaskSpec clearedDependencySource() {
             return new TaskSpec(id, kind, dependsOnId, null, sourceMediaName, displayPath, sourceMediaName,
                     false, bilingual, deleteSourceAfter, targetLangCode, targetLangTag,
-                    "", "", "", 0L, checkpointIndex);
+                    "", "", "", 0L, checkpointIndex, useLanguageSubfolder);
         }
 
         public boolean hasDependency() {
@@ -341,13 +350,13 @@ public final class FileSubtitleService extends Service {
                 String trId = "tr:" + input.displayPath();
                 tasks.add(new TaskSpec(trId, TaskKind.TRANSCRIBE, "", input.uri(), input.name(),
                         input.displayPath(), input.name(), false, false, false,
-                        "", "", "", "", "", 0L, cp++));
+                        "", "", "", "", "", 0L, cp++, false));
                 if (options.generateTranslated()) {
                     String tlId = "tl:" + input.displayPath();
                     tasks.add(new TaskSpec(tlId, TaskKind.TRANSLATE, trId, null, input.name(),
                             input.displayPath(), input.name(), false, options.bilingual(),
                             !options.generateOriginal(), safeCode, safeTag,
-                            "", "", "", 0L, cp++));
+                            "", "", "", 0L, cp++, false));
                 }
             } else {
                 if (options.translateExisting()) {
@@ -355,16 +364,56 @@ public final class FileSubtitleService extends Service {
                     tasks.add(new TaskSpec(tlId, TaskKind.TRANSLATE, "", input.uri(), input.name(),
                             input.displayPath(), "", true, options.bilingual(),
                             false, safeCode, safeTag,
-                            "", "", "", 0L, cp++));
+                            "", "", "", 0L, cp++, false));
                 } else if (options.removeSubtitles()) {
                     String rmId = "rm:" + input.displayPath();
                     tasks.add(new TaskSpec(rmId, TaskKind.DELETE_SUBTITLE, "", input.uri(), input.name(),
                             input.displayPath(), "", true, false, false,
-                            "", "", "", "", "", 0L, cp++));
+                            "", "", "", "", "", 0L, cp++, false));
                 }
             }
         }
-        return tasks;
+        return assignLanguageSubfolders(tasks);
+    }
+
+    /**
+     * Enables language-named output subfolders only when a job keeps multiple distinct language
+     * outputs (e.g. kept source + translation, or multiple translation targets/modes).
+     * Intermediate source SRTs marked for deletion never get their own subfolder.
+     */
+    public static List<TaskSpec> assignLanguageSubfolders(List<TaskSpec> tasks) {
+        if (tasks == null || tasks.isEmpty()) {
+            return Collections.emptyList();
+        }
+        Set<String> deletedSourceIds = new HashSet<>();
+        for (TaskSpec task : tasks) {
+            if (task.kind() == TaskKind.TRANSLATE && task.hasDependency() && task.deleteSourceAfter()) {
+                deletedSourceIds.add(task.dependsOnId());
+            }
+        }
+        boolean hasKeptSource = false;
+        boolean hasTranslate = false;
+        Set<String> translateOutputs = new HashSet<>();
+        for (TaskSpec task : tasks) {
+            if (task.kind() == TaskKind.TRANSCRIBE && !deletedSourceIds.contains(task.id())) {
+                hasKeptSource = true;
+            } else if (task.kind() == TaskKind.TRANSLATE) {
+                hasTranslate = true;
+                String rawTag = (task.targetLangTag() == null || task.targetLangTag().isBlank())
+                        ? task.targetLangCode() : task.targetLangTag();
+                String normalized = SubtitleLanguages.bcp47Tag(rawTag).toLowerCase(java.util.Locale.ROOT);
+                translateOutputs.add((task.bilingual() ? "bi:" : "tl:") + normalized);
+            }
+        }
+        boolean multiLanguage = (hasKeptSource && hasTranslate) || translateOutputs.size() > 1;
+        List<TaskSpec> assigned = new ArrayList<>(tasks.size());
+        for (TaskSpec task : tasks) {
+            boolean use = multiLanguage
+                    && task.kind() != TaskKind.DELETE_SUBTITLE
+                    && !(task.kind() == TaskKind.TRANSCRIBE && deletedSourceIds.contains(task.id()));
+            assigned.add(task.withLanguageSubfolder(use));
+        }
+        return assigned;
     }
 
     /** Computes default checked task IDs, skipping external subtitles already in the target language. */
@@ -488,7 +537,8 @@ public final class FileSubtitleService extends Service {
                             item.optString("resolved_model", ""),
                             item.optString("resolved_device", ""),
                             item.optLong("resolved_generated_ms", 0L),
-                            item.optInt("checkpoint_index", i));
+                            item.optInt("checkpoint_index", i),
+                            item.optBoolean("use_lang_subfolder", false));
                     tasks.add(spec);
                     Step step = item.optBoolean("exported") ? Step.EXPORTED : Step.WAITING;
                     results.add(new Result(spec.id(), spec.kind(), spec.displayPath(), step,
@@ -582,9 +632,10 @@ public final class FileSubtitleService extends Service {
         restore(context);
         if (state.active() || request != null || tasks == null || tasks.isEmpty()) return;
         discardLastRetry(context);
-        List<TaskSpec> indexed = new ArrayList<>(tasks.size());
-        for (int i = 0; i < tasks.size(); i++) {
-            indexed.add(tasks.get(i).withCheckpointIndex(i));
+        List<TaskSpec> planned = assignLanguageSubfolders(tasks);
+        List<TaskSpec> indexed = new ArrayList<>(planned.size());
+        for (int i = 0; i < planned.size(); i++) {
+            indexed.add(planned.get(i).withCheckpointIndex(i));
         }
         startInternal(context, indexed, inputFolder, sourceName, folder, destinationName,
                 model, pauseBased, Collections.emptyList(), UUID.randomUUID().toString());
@@ -739,6 +790,7 @@ public final class FileSubtitleService extends Service {
                             .put("resolved_device", spec.resolvedExecDevice() == null ? "" : spec.resolvedExecDevice())
                             .put("resolved_generated_ms", spec.resolvedGeneratedAtMs())
                             .put("checkpoint_index", spec.checkpointIndex())
+                            .put("use_lang_subfolder", spec.useLanguageSubfolder())
                             .put("exported", result.step() == Step.EXPORTED)
                             .put("output", result.output()));
                 }
@@ -1132,6 +1184,7 @@ public final class FileSubtitleService extends Service {
                 exported = exporter.exportSourceOnly(spec.sourceUri(), spec.sourceName(), recognizer,
                         new ExportCheckpoint(directory, spec.checkpointIndex()), job.pauseBased(),
                         model.name(), model.engine(), trackIndex, trackLang, languageHint, proofreader,
+                        spec.useLanguageSubfolder(),
                         mediaUs -> {
                             asrProgress.update(localIdx, mediaUs);
                             synchronized (taskFractions) {
@@ -1157,7 +1210,7 @@ public final class FileSubtitleService extends Service {
                 failDependents(job, spec.id(), dependentsByUpstream, taskFractions, taskWeights, lastProgressPost, lastEta);
             } else {
                 result = new Result(spec.id(), spec.kind(), spec.displayPath(), Step.EXPORTED,
-                        exported.displayName(), 0, FileFailureClassifier.Kind.NONE, "",
+                        exported.outputPath(), 0, FileFailureClassifier.Kind.NONE, "",
                         exported.sourceLangTag(), exported.sourceLangTag(), false);
                 outcome = new FileOutcome("exported", FileFailureClassifier.Kind.NONE, "", "none");
                 resolveDependents(job, spec.id(), exported, model.name(), dependentsByUpstream, liveTranslateQueue);
@@ -1195,7 +1248,7 @@ public final class FileSubtitleService extends Service {
         for (int depIdx : deps) {
             TaskSpec dep = getTask(job, depIdx);
             TaskSpec resolved = dep.withResolvedSource(
-                    exported.documentUri(), exported.displayName(), exported.sourceLangTag(),
+                    exported.documentUri(), exported.fileName(), exported.sourceLangTag(),
                     speechModelName, exported.executionDevice(), exported.generatedAtMs());
             setTask(job, depIdx, resolved);
             if (!save(this, job)) {
@@ -1299,6 +1352,7 @@ public final class FileSubtitleService extends Service {
                             spec.targetLangTag(),
                             spec.bilingual(),
                             spec.deleteSourceAfter(),
+                            spec.useLanguageSubfolder(),
                             (doneCues, totalCues) -> {
                                 double frac = totalCues <= 0 ? 0.0 : doneCues / (double) totalCues;
                                 synchronized (taskFractions) {

@@ -214,7 +214,9 @@ final class SettingsPage extends LinearLayout {
                             onSettingsChanged.run();
                         });
                     }
-                    showEmbeddedSheet(context, R.string.ai_api_config_label, aiConfigHolder[0]);
+                    aiConfigHolder[0].reloadFromSettings();
+                    android.app.Dialog dialog = showEmbeddedSheet(context, R.string.ai_api_config_label, aiConfigHolder[0]);
+                    aiConfigHolder[0].setOnSavedDismiss(dialog::dismiss);
                 });
         llmOnlineConfigRow = rowOf(llmOnlineConfigValue);
         Views.applyCardRowRipple(llmOnlineConfigRow, 0, 0);
@@ -591,7 +593,7 @@ final class SettingsPage extends LinearLayout {
         overlayStyleValue.setText(overlaySummary(getContext()));
     }
 
-    private static void showEmbeddedSheet(Context context, int titleRes, View content) {
+    private static BottomSheetDialog showEmbeddedSheet(Context context, int titleRes, View content) {
         if (content.getParent() instanceof ViewGroup parent) {
             parent.removeView(content);
         }
@@ -616,6 +618,7 @@ final class SettingsPage extends LinearLayout {
             }
         });
         dialog.show();
+        return dialog;
     }
 
     private LinearLayout groupedCard(Context context, int topMarginDp) {

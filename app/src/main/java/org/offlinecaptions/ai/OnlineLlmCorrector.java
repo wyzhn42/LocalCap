@@ -44,23 +44,34 @@ public final class OnlineLlmCorrector implements SubtitleCorrector {
     private final String sessionId;
     private final Options options;
     private final boolean ollama;
+    private final ThinkingDisableScheme liveThinkingScheme;
 
     public OnlineLlmCorrector(String endpointOrDomain, String apiKey, String model) {
-        this(endpointOrDomain, apiKey, model, "", "", AiRequestOptions.newSessionId(), Options.PROOFREAD_ONLY);
+        this(endpointOrDomain, apiKey, model, "", "", AiRequestOptions.newSessionId(),
+                Options.PROOFREAD_ONLY, ThinkingDisableScheme.NONE);
     }
 
     public OnlineLlmCorrector(String endpointOrDomain, String apiKey, String model,
                               String customHeaders, String extraBody) {
-        this(endpointOrDomain, apiKey, model, customHeaders, extraBody, AiRequestOptions.newSessionId(), Options.PROOFREAD_ONLY);
+        this(endpointOrDomain, apiKey, model, customHeaders, extraBody, AiRequestOptions.newSessionId(),
+                Options.PROOFREAD_ONLY, ThinkingDisableScheme.NONE);
     }
 
     public OnlineLlmCorrector(String endpointOrDomain, String apiKey, String model,
                               String customHeaders, String extraBody, String sessionId) {
-        this(endpointOrDomain, apiKey, model, customHeaders, extraBody, sessionId, Options.PROOFREAD_ONLY);
+        this(endpointOrDomain, apiKey, model, customHeaders, extraBody, sessionId,
+                Options.PROOFREAD_ONLY, ThinkingDisableScheme.NONE);
     }
 
     public OnlineLlmCorrector(String endpointOrDomain, String apiKey, String model,
                               String customHeaders, String extraBody, String sessionId, Options options) {
+        this(endpointOrDomain, apiKey, model, customHeaders, extraBody, sessionId,
+                options, ThinkingDisableScheme.NONE);
+    }
+
+    public OnlineLlmCorrector(String endpointOrDomain, String apiKey, String model,
+                              String customHeaders, String extraBody, String sessionId,
+                              Options options, ThinkingDisableScheme liveThinkingScheme) {
         String normalized = AiEndpointProber.normalizeBase(endpointOrDomain);
         if (!normalized.endsWith("/chat/completions") && !normalized.endsWith("/api/chat")) {
             List<String> candidates = AiEndpointProber.candidateChatEndpoints(normalized);
@@ -74,6 +85,7 @@ public final class OnlineLlmCorrector implements SubtitleCorrector {
         this.sessionId = (sessionId == null || sessionId.isBlank()) ? AiRequestOptions.newSessionId() : sessionId;
         this.options = options == null ? Options.PROOFREAD_ONLY : options;
         this.ollama = this.endpointUrl.endsWith("/api/chat");
+        this.liveThinkingScheme = liveThinkingScheme == null ? ThinkingDisableScheme.NONE : liveThinkingScheme;
     }
 
     public String endpointUrl() {
@@ -102,7 +114,8 @@ public final class OnlineLlmCorrector implements SubtitleCorrector {
         int baseTokens = Math.max(4096, cues.size() * perCue);
         int maxTokens = Math.min(8192, baseTokens * Math.max(1, tokenBoost));
         LlmResponse response = sendMessagesDetailed(SubtitleCorrector.systemPrompt(options),
-                List.of(new ChatMessage("user", user)), maxTokens, 0.2, BATCH_READ_TIMEOUT_MS);
+                List.of(new ChatMessage("user", user)), maxTokens, 0.2, BATCH_READ_TIMEOUT_MS,
+                ThinkingDisableScheme.NONE);
         BatchLineParser.CleanResult cleaned = BatchLineParser.stripThinkAndFences(response.content());
         boolean hitLength = "length".equalsIgnoreCase(response.finishReason());
         if (cleaned.text().isBlank()) {
@@ -139,9 +152,12 @@ public final class OnlineLlmCorrector implements SubtitleCorrector {
     public String correctLive(String utterance, String recentContext) throws IOException {
         if (utterance == null || utterance.isBlank()) return utterance;
         String user = SubtitleCorrector.liveUserPrompt(utterance, recentContext, options);
+        int maxTokens = liveThinkingScheme == ThinkingDisableScheme.UNSUPPORTED
+                ? (options.translates() ? 1024 : 512)
+                : (options.translates() ? 512 : 256);
         LlmResponse response = sendMessagesDetailed(SubtitleCorrector.systemPrompt(options),
-                List.of(new ChatMessage("user", user)), options.translates() ? 512 : 256, 0.2,
-                LIVE_READ_TIMEOUT_MS);
+                List.of(new ChatMessage("user", user)), maxTokens, 0.2,
+                LIVE_READ_TIMEOUT_MS, liveThinkingScheme);
         String reply = BatchLineParser.stripThinkAndFences(response.content()).text();
         if (reply.isEmpty()) {
             return utterance;
@@ -155,7 +171,8 @@ public final class OnlineLlmCorrector implements SubtitleCorrector {
         if (trimmed.isEmpty()) {
             return "";
         }
-        LlmResponse response = sendMessagesDetailed(CHAT_SYSTEM_PROMPT, trimmed, 512, 0.7, LIVE_READ_TIMEOUT_MS);
+        LlmResponse response = sendMessagesDetailed(CHAT_SYSTEM_PROMPT, trimmed, 512, 0.7,
+                LIVE_READ_TIMEOUT_MS, ThinkingDisableScheme.NONE);
         return BatchLineParser.stripThinkAndFences(response.content()).text();
     }
 
@@ -204,7 +221,8 @@ public final class OnlineLlmCorrector implements SubtitleCorrector {
     }
 
     private LlmResponse sendMessagesDetailed(String systemPrompt, List<ChatMessage> history,
-                                             int maxTokens, double temperature, int readTimeoutMs)
+                                             int maxTokens, double temperature, int readTimeoutMs,
+                                             ThinkingDisableScheme thinkingScheme)
             throws IOException {
         if (endpointUrl.isEmpty()) {
             throw new TranslationException(ErrorCode.TR_404, "API endpoint not configured");
@@ -235,6 +253,9 @@ public final class OnlineLlmCorrector implements SubtitleCorrector {
                     messages.put(new JSONObject().put("role", role).put("content", content));
                 }
                 payload.put("messages", messages);
+                if (thinkingScheme != null) {
+                    thinkingScheme.applyToPayload(payload);
+                }
             } catch (JSONException error) {
                 throw new TranslationException(ErrorCode.TR_404, "Failed to build request JSON", error);
             }

@@ -110,4 +110,89 @@ public class FileTaskPlanTest {
                         FileFailureClassifier.Kind.TRANSLATION, "TR-202", "", "zh-CN", false));
         assertEquals(2, FileSubtitleService.buildRetryTasks(plan, trOkTlFailNoUri).size());
     }
+
+    @Test
+    public void assignsLanguageSubfoldersOnlyForMultipleKeptLanguages() {
+        Input video = new Input(null, "a.mp4", "a.mp4");
+        Input external = new Input(null, "b.en-US.srt", "b.en-US.srt");
+
+        // EXPORT_SOURCE: single kept language -> root folder.
+        List<TaskSpec> srcOnly = FileSubtitleService.buildTaskPlan(
+                List.of(video), new BatchOptions(true, false, false, false, false),
+                "Simplified Chinese", "zh-CN");
+        assertFalse(srcOnly.get(0).useLanguageSubfolder());
+
+        // EXPORT_TARGET: intermediate source deleted -> root folder.
+        List<TaskSpec> targetOnly = FileSubtitleService.buildTaskPlan(
+                List.of(video), new BatchOptions(false, true, true, false, false),
+                "Simplified Chinese", "zh-CN");
+        assertFalse(targetOnly.get(0).useLanguageSubfolder());
+        assertFalse(targetOnly.get(1).useLanguageSubfolder());
+
+        // EXPORT_MERGED: intermediate source deleted -> root folder.
+        List<TaskSpec> merged = FileSubtitleService.buildTaskPlan(
+                List.of(video), new BatchOptions(false, true, true, false, true),
+                "Simplified Chinese", "zh-CN");
+        assertFalse(merged.get(0).useLanguageSubfolder());
+        assertFalse(merged.get(1).useLanguageSubfolder());
+
+        // External subtitles only (single target) -> root folder.
+        List<TaskSpec> extOnly = FileSubtitleService.buildTaskPlan(
+                List.of(external), new BatchOptions(false, true, true, false, false),
+                "Simplified Chinese", "zh-CN");
+        assertFalse(extOnly.get(0).useLanguageSubfolder());
+
+        // EXPORT_BOTH: kept source + translation -> both use language subfolders.
+        List<TaskSpec> both = FileSubtitleService.buildTaskPlan(
+                List.of(video), new BatchOptions(true, true, true, false, false),
+                "Simplified Chinese", "zh-CN");
+        assertTrue(both.get(0).useLanguageSubfolder());
+        assertTrue(both.get(1).useLanguageSubfolder());
+
+        // EXPORT_BOTH when user unchecks TRANSLATE -> single kept language -> root folder.
+        List<TaskSpec> trOnly = FileSubtitleService.assignLanguageSubfolders(List.of(both.get(0)));
+        assertFalse(trOnly.get(0).useLanguageSubfolder());
+
+        // Mixed kept-source video + translated external subtitle -> both use language subfolders.
+        List<TaskSpec> mixed = FileSubtitleService.buildTaskPlan(
+                List.of(video, external), new BatchOptions(true, false, true, false, false),
+                "Simplified Chinese", "zh-CN");
+        assertTrue(mixed.get(0).useLanguageSubfolder());
+        assertTrue(mixed.get(1).useLanguageSubfolder());
+
+        // Mixed kept-source + deleted-source pair: deleted intermediate stays false while kept & translated are true.
+        TaskSpec keptTr = new TaskSpec("tr:kept", TaskKind.TRANSCRIBE, "", null, "k.mp4", "k.mp4", "k.mp4",
+                false, false, false, "", "", "", "", "", 0L, 0, false);
+        TaskSpec tempTr = new TaskSpec("tr:temp", TaskKind.TRANSCRIBE, "", null, "t.mp4", "t.mp4", "t.mp4",
+                false, false, false, "", "", "", "", "", 0L, 1, false);
+        TaskSpec tempTl = new TaskSpec("tl:temp", TaskKind.TRANSLATE, "tr:temp", null, "t.mp4", "t.mp4", "t.mp4",
+                false, false, true, "Simplified Chinese", "zh-CN", "", "", "", 0L, 2, false);
+        List<TaskSpec> mixedKeepDel = FileSubtitleService.assignLanguageSubfolders(List.of(keptTr, tempTr, tempTl));
+        assertTrue(mixedKeepDel.get(0).useLanguageSubfolder());
+        assertFalse(mixedKeepDel.get(1).useLanguageSubfolder());
+        assertTrue(mixedKeepDel.get(2).useLanguageSubfolder());
+
+        // buildRetryTasks preserves useLanguageSubfolder == true on retried tasks.
+        List<Result> bothResults = List.of(
+                new Result(both.get(0).id(), TaskKind.TRANSCRIBE, both.get(0).displayPath(), Step.EXPORTED,
+                        "en-US/a.en-US.srt", 0, FileFailureClassifier.Kind.NONE, "", "", "en-US", false),
+                new Result(both.get(1).id(), TaskKind.TRANSLATE, both.get(1).displayPath(), Step.FAILED,
+                        "", 0, FileFailureClassifier.Kind.TRANSLATION, "TR-5XX", "", "zh-CN", false));
+        List<TaskSpec> retried = FileSubtitleService.buildRetryTasks(both, bothResults);
+        assertEquals(2, retried.size());
+        assertTrue(retried.get(0).useLanguageSubfolder());
+        assertTrue(retried.get(1).useLanguageSubfolder());
+    }
+
+    @Test
+    public void sanitizesLanguageSubfolderNames() {
+        assertEquals("zh-CN", FileSubtitleExporter.resolveSubfolderName(true, "zh-CN"));
+        assertEquals("en-US_zh-CN", FileSubtitleExporter.resolveSubfolderName(true, "en-US_zh-CN"));
+        assertEquals("", FileSubtitleExporter.resolveSubfolderName(false, "zh-CN"));
+        assertEquals("", FileSubtitleExporter.resolveSubfolderName(true, ""));
+        assertEquals("", FileSubtitleExporter.sanitizeFolderName(".."));
+        assertEquals("", FileSubtitleExporter.sanitizeFolderName("."));
+        assertEquals("a_b_c", FileSubtitleExporter.sanitizeFolderName("a/b\\c"));
+        assertEquals("zh_CN", FileSubtitleExporter.sanitizeFolderName("zh:CN"));
+    }
 }

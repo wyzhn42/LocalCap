@@ -189,7 +189,9 @@ public final class SubtitleCorrectorFactory {
         String model = prefs.getString(CaptionSettings.AI_API_MODEL, "");
         String customHeaders = org.offlinecaptions.settings.SecretStore.readCustomHeaders(context);
         String extraBody = prefs.getString(CaptionSettings.AI_API_EXTRA_BODY, "");
+        ThinkingDisableScheme thinkingScheme = ThinkingDisableScheme.fromId(
+                prefs.getString(CaptionSettings.AI_API_THINKING_SCHEME, ""));
         return new OnlineLlmCorrector(url, key, model, customHeaders, extraBody,
-                AiRequestOptions.newSessionId(), options);
+                AiRequestOptions.newSessionId(), options, thinkingScheme);
     }
 }

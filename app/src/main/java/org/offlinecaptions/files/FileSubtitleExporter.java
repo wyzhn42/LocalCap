@@ -5,6 +5,7 @@ import android.content.Context;
 import android.database.Cursor;
 import android.net.Uri;
 import android.provider.DocumentsContract;
+import android.provider.DocumentsContract.Document;
 import android.provider.OpenableColumns;
 import android.util.Log;
 
@@ -32,9 +33,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.LongConsumer;
@@ -42,32 +45,48 @@ import java.util.function.LongConsumer;
 final class FileSubtitleExporter {
     static final int SAMPLE_RATE = 16_000;
 
-    record TranscribeResult(Uri documentUri, String displayName, String sourceLangTag,
+    record TranscribeResult(Uri documentUri, String fileName, String outputPath, String sourceLangTag,
                             String executionDevice, long generatedAtMs) {}
+
+    private record DirectorySlot(Uri documentUri, String displayPrefix, Set<String> usedNames) {}
+
+    private record ReservedDocument(Uri uri, String displayPrefix) {}
 
     private final Context context;
     private final ContentResolver resolver;
-    private final Uri directory;
-    private final Set<String> usedNames = new HashSet<>();
+    private final Uri treeUri;
+    private final DirectorySlot rootSlot;
+    private final Map<String, String> existingSubdirIds = new HashMap<>();
+    private final Map<String, DirectorySlot> subdirSlots = new HashMap<>();
 
     FileSubtitleExporter(Context context, Uri folder) throws IOException {
         this.context = context;
         this.resolver = context.getContentResolver();
+        this.treeUri = folder;
         String id = DocumentsContract.getTreeDocumentId(folder);
-        directory = DocumentsContract.buildDocumentUriUsingTree(folder, id);
+        Uri rootDir = DocumentsContract.buildDocumentUriUsingTree(folder, id);
+        Set<String> usedNames = new HashSet<>();
         Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(folder, id);
-        try (Cursor cursor = resolver.query(children, new String[] {OpenableColumns.DISPLAY_NAME},
+        try (Cursor cursor = resolver.query(children,
+                new String[] {Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE},
                 null, null, null)) {
             if (cursor == null) {
                 throw new IOException("Output folder unavailable");
             }
             while (cursor.moveToNext()) {
-                String name = cursor.getString(0);
+                String docId = cursor.getString(0);
+                String name = cursor.getString(1);
+                String mime = cursor.getString(2);
                 if (name != null) {
-                    usedNames.add(name.toLowerCase(Locale.ROOT));
+                    String key = name.toLowerCase(Locale.ROOT);
+                    usedNames.add(key);
+                    if (Document.MIME_TYPE_DIR.equals(mime) && docId != null) {
+                        existingSubdirIds.put(key, docId);
+                    }
                 }
             }
         }
+        this.rootSlot = new DirectorySlot(rootDir, "", usedNames);
     }
 
     static SrtIntro.Labels localizedIntroLabels(Context context) {
@@ -81,16 +100,34 @@ final class FileSubtitleExporter {
                 context.getString(R.string.srt_meta_lang_joiner));
     }
 
+    static String sanitizeFolderName(String raw) {
+        if (raw == null) return "";
+        String cleaned = raw.trim()
+                .replaceAll("[/\\\\:*?\"<>|\\p{Cntrl}]+", "_")
+                .replaceAll("^\\.+|\\.+$", "")
+                .trim();
+        if (cleaned.isEmpty() || ".".equals(cleaned) || "..".equals(cleaned)) {
+            return "";
+        }
+        return cleaned;
+    }
+
+    static String resolveSubfolderName(boolean useLanguageSubfolder, String langOrSuffix) {
+        return useLanguageSubfolder ? sanitizeFolderName(langOrSuffix) : "";
+    }
+
     /**
      * Task 1 (TRANSCRIBE): decodes media, runs optional proofreading, detects actual source language,
      * names the output as {@code base.<srcLang>.srt} (or {@code base.srt} if language is unknown),
+     * optionally places it inside a language subfolder when multiple languages are exported,
      * and writes clean labeled LocalCap metadata including the source video filename.
      */
     TranscribeResult exportSourceOnly(Uri media, String name, TimedSpeechRecognizer recognizer,
                                       ExportCheckpoint checkpoint, boolean pauseBased,
                                       String modelName, String modelEngine,
                                       int trackIndex, String trackLanguage, String languageHint,
-                                      SubtitleCorrector proofreader, LongConsumer progress)
+                                      SubtitleCorrector proofreader, boolean useLanguageSubfolder,
+                                      LongConsumer progress)
             throws IOException, InterruptedException {
         checkpoint.restorePrefix();
         if (!checkpoint.decoded) {
@@ -134,7 +171,8 @@ final class FileSubtitleExporter {
             checkpoint.save();
         }
         String suffix = detectedLang.isEmpty() ? "" : detectedLang;
-        Uri document = reserveNamed(checkpoint, name, suffix, "srt");
+        String subfolder = resolveSubfolderName(useLanguageSubfolder, detectedLang);
+        ReservedDocument reserved = reserveNamed(checkpoint, name, suffix, "srt", subfolder);
         SrtIntro.Metadata meta = new SrtIntro.Metadata(
                 Instant.ofEpochMilli(checkpoint.generatedAtMs),
                 name,
@@ -142,7 +180,7 @@ final class FileSubtitleExporter {
                 modelName,
                 checkpoint.executionDevice,
                 localizedIntroLabels(context));
-        try (OutputStream output = resolver.openOutputStream(document, "wt")) {
+        try (OutputStream output = resolver.openOutputStream(reserved.uri(), "wt")) {
             if (output == null) throw new IOException("Could not write an SRT document");
             try (var input = new java.io.BufferedReader(new java.io.StringReader(body));
                  var text = new OutputStreamWriter(output, StandardCharsets.UTF_8)) {
@@ -150,7 +188,9 @@ final class FileSubtitleExporter {
             }
         }
         String fallback = baseFileName(name) + (suffix.isEmpty() ? ".srt" : "." + suffix + ".srt");
-        return new TranscribeResult(document, displayName(resolver, document, fallback),
+        String actualName = displayName(resolver, reserved.uri(), fallback);
+        String outputPath = reserved.displayPrefix() + actualName;
+        return new TranscribeResult(reserved.uri(), actualName, outputPath,
                 detectedLang, checkpoint.executionDevice, checkpoint.generatedAtMs);
     }
 
@@ -166,6 +206,7 @@ final class FileSubtitleExporter {
                              String executionDevice, long generatedAtMs,
                              ExportCheckpoint checkpoint, SubtitleCorrector translator,
                              String targetLangTag, boolean bilingual, boolean deleteSourceAfter,
+                             boolean useLanguageSubfolder,
                              BiConsumer<Integer, Integer> onCueProgress)
             throws IOException, InterruptedException {
         String asSrt = SubtitleFormats.toSrt(rawContent, sourceDisplayName);
@@ -246,15 +287,16 @@ final class FileSubtitleExporter {
         String suffix = SubtitleLanguages.buildOutputSuffix(resolvedSourceLang, targetLangTag, bilingual);
         String ext = externalSubtitle ? SubtitleFormats.outputExtension(sourceDisplayName) : "srt";
         String mime = externalSubtitle ? SubtitleFormats.mimeType(sourceDisplayName) : "application/x-subrip";
-        Uri document = reserveDirect(checkpoint, baseName, suffix, ext, mime);
-        try (OutputStream output = resolver.openOutputStream(document, "wt")) {
+        String subfolder = resolveSubfolderName(useLanguageSubfolder, suffix);
+        ReservedDocument reserved = reserveDirect(checkpoint, baseName, suffix, ext, mime, subfolder);
+        try (OutputStream output = resolver.openOutputStream(reserved.uri(), "wt")) {
             if (output == null) throw new IOException("Could not write a subtitle document");
             output.write(outputText.getBytes(StandardCharsets.UTF_8));
         }
         checkpoint.clearTranslatedPrefix();
 
         // Only remove the intermediate source SRT generated by Task 1 AFTER the translation wrote cleanly.
-        if (deleteSourceAfter && !externalSubtitle && sourceUri != null && !sourceUri.equals(document)) {
+        if (deleteSourceAfter && !externalSubtitle && sourceUri != null && !sourceUri.equals(reserved.uri())) {
             if (!Thread.currentThread().isInterrupted()) {
                 try {
                     DocumentsContract.deleteDocument(resolver, sourceUri);
@@ -263,7 +305,8 @@ final class FileSubtitleExporter {
                 }
             }
         }
-        return displayName(resolver, document, baseName + "." + suffix + "." + ext);
+        return reserved.displayPrefix()
+                + displayName(resolver, reserved.uri(), baseName + "." + suffix + "." + ext);
     }
 
     static String resolveSourceLanguage(String trackLanguage, String modelEngine, String sampleSrt) {
@@ -283,23 +326,71 @@ final class FileSubtitleExporter {
         return base.replace('/', '_').replace('\\', '_');
     }
 
-    private synchronized Uri reserveNamed(ExportCheckpoint checkpoint, String inputName,
-                                          String suffix, String ext) throws IOException {
-        return reserveDirect(checkpoint, baseFileName(inputName), suffix, ext, "application/x-subrip");
+    private synchronized DirectorySlot resolveDirectory(String subfolderName) throws IOException {
+        String clean = sanitizeFolderName(subfolderName);
+        if (clean.isEmpty()) {
+            return rootSlot;
+        }
+        String key = clean.toLowerCase(Locale.ROOT);
+        DirectorySlot cached = subdirSlots.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        String existingId = existingSubdirIds.get(key);
+        if (existingId != null) {
+            Uri subUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, existingId);
+            Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, existingId);
+            Set<String> names = new HashSet<>();
+            try (Cursor cursor = resolver.query(children, new String[] {OpenableColumns.DISPLAY_NAME},
+                    null, null, null)) {
+                if (cursor != null) {
+                    while (cursor.moveToNext()) {
+                        String name = cursor.getString(0);
+                        if (name != null) {
+                            names.add(name.toLowerCase(Locale.ROOT));
+                        }
+                    }
+                }
+            }
+            String actualName = displayName(resolver, subUri, clean);
+            DirectorySlot slot = new DirectorySlot(subUri, actualName + "/", names);
+            subdirSlots.put(key, slot);
+            return slot;
+        }
+        Uri created = DocumentsContract.createDocument(resolver, rootSlot.documentUri(), Document.MIME_TYPE_DIR, clean);
+        if (created == null) {
+            throw new IOException("Could not create language subfolder: " + clean);
+        }
+        String actualName = displayName(resolver, created, clean);
+        rootSlot.usedNames().add(actualName.toLowerCase(Locale.ROOT));
+        DirectorySlot slot = new DirectorySlot(created, actualName + "/", new HashSet<>());
+        subdirSlots.put(key, slot);
+        return slot;
     }
 
-    private synchronized Uri reserveDirect(ExportCheckpoint checkpoint, String rawBase,
-                                           String suffix, String ext, String mime) throws IOException {
-        if (checkpoint.target != null) return checkpoint.target;
+    private synchronized ReservedDocument reserveNamed(ExportCheckpoint checkpoint, String inputName,
+                                                       String suffix, String ext, String subfolderName)
+            throws IOException {
+        return reserveDirect(checkpoint, baseFileName(inputName), suffix, ext, "application/x-subrip", subfolderName);
+    }
+
+    private synchronized ReservedDocument reserveDirect(ExportCheckpoint checkpoint, String rawBase,
+                                                        String suffix, String ext, String mime,
+                                                        String subfolderName) throws IOException {
+        if (checkpoint.target != null) {
+            String prefix = sanitizeFolderName(subfolderName);
+            return new ReservedDocument(checkpoint.target, prefix.isEmpty() ? "" : prefix + "/");
+        }
+        DirectorySlot slot = resolveDirectory(subfolderName);
         String base = rawBase.replace('/', '_').replace('\\', '_');
         String cleanSuffix = suffix == null ? "" : suffix.trim();
         String tail = cleanSuffix.isEmpty() ? "." + ext : "." + cleanSuffix + "." + ext;
         String name = base + tail;
-        for (int n = 2; usedNames.contains(name.toLowerCase(Locale.ROOT)); n++) {
+        for (int n = 2; slot.usedNames().contains(name.toLowerCase(Locale.ROOT)); n++) {
             name = base + (cleanSuffix.isEmpty() ? " (" + n + ")." + ext
                     : "." + cleanSuffix + " (" + n + ")." + ext);
         }
-        Uri document = DocumentsContract.createDocument(resolver, directory, mime, name);
+        Uri document = DocumentsContract.createDocument(resolver, slot.documentUri(), mime, name);
         if (document == null) throw new IOException("Could not create a subtitle document");
         try {
             checkpoint.target = document;
@@ -313,8 +404,8 @@ final class FileSubtitleExporter {
             }
             throw error;
         }
-        usedNames.add(name.toLowerCase(Locale.ROOT));
-        return document;
+        slot.usedNames().add(name.toLowerCase(Locale.ROOT));
+        return new ReservedDocument(document, slot.displayPrefix());
     }
 
     static String displayName(ContentResolver resolver, Uri uri, String fallback) {

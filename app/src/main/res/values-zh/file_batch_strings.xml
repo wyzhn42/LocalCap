@@ -88,7 +88,7 @@
     <string name="export_lang_merged">合并导出</string>
     <string name="export_lang_source_detail">音视频仅导出原文，已有字幕仍会翻译为目标语言</string>
     <string name="export_lang_target_detail">仅导出翻译后的字幕</string>
-    <string name="export_lang_both_detail">原文和译文各导出一个文件</string>
+    <string name="export_lang_both_detail">按语言分别保存到对应子文件夹</string>
     <string name="export_lang_merged_detail">原文和译文上下两行显示在同一个文件中</string>
     <string name="export_preview_source_file">原文文件</string>
     <string name="export_preview_target_file">译文文件</string>
@@ -130,9 +130,7 @@
     <string name="file_retry_unavailable">无法直接重试，请重新选择文件或检查当前模型。</string>
     <string name="file_task_transcribe">识别</string>
     <string name="file_task_translate">翻译</string>
-    <string name="file_task_translate_lang">翻译 %1$s</string>
     <string name="file_task_bilingual">双语</string>
-    <string name="file_task_bilingual_lang">双语 %1$s</string>
     <string name="file_task_delete">删除</string>
     <string name="file_filter_transcribe">识别 %1$d</string>
     <string name="file_filter_translate">翻译 %1$d</string>

@@ -1731,7 +1731,7 @@ final class FileSubtitlePage extends LinearLayout {
         name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
         row.addView(name, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView badge = taskTypeBadge(context, task.kind(), task.targetLangTag(), task.bilingual());
+        TextView badge = taskTypeBadge(context, task.kind(), task.bilingual());
         LayoutParams bLp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         bLp.setMarginStart(dp(context, 8));
         row.addView(badge, bLp);
@@ -1746,7 +1746,7 @@ final class FileSubtitlePage extends LinearLayout {
         return row;
     }
 
-    private TextView taskTypeBadge(Context context, TaskKind kind, String targetTag, boolean bilingual) {
+    private TextView taskTypeBadge(Context context, TaskKind kind, boolean bilingual) {
         int bgAttr = switch (kind) {
             case TRANSLATE -> com.google.android.material.R.attr.colorSecondaryContainer;
             case DELETE_SUBTITLE -> com.google.android.material.R.attr.colorErrorContainer;
@@ -1761,15 +1761,9 @@ final class FileSubtitlePage extends LinearLayout {
         String text = switch (kind) {
             case TRANSCRIBE -> context.getString(R.string.file_task_transcribe);
             case DELETE_SUBTITLE -> context.getString(R.string.file_task_delete);
-            case TRANSLATE -> {
-                boolean hasTag = targetTag != null && !targetTag.isBlank();
-                if (bilingual) {
-                    yield hasTag ? context.getString(R.string.file_task_bilingual_lang, targetTag)
-                            : context.getString(R.string.file_task_bilingual);
-                }
-                yield hasTag ? context.getString(R.string.file_task_translate_lang, targetTag)
-                        : context.getString(R.string.file_task_translate);
-            }
+            case TRANSLATE -> context.getString(bilingual
+                    ? R.string.file_task_bilingual
+                    : R.string.file_task_translate);
         };
         badge.setText(text);
         badge.setTypeface(null, Typeface.BOLD);
@@ -2030,7 +2024,7 @@ final class FileSubtitlePage extends LinearLayout {
         LinearLayout titleLine = new LinearLayout(context);
         titleLine.setOrientation(HORIZONTAL);
         titleLine.setGravity(Gravity.CENTER_VERTICAL);
-        TextView typePill = taskTypeBadge(context, result.kind(), result.targetLangTag(), result.bilingual());
+        TextView typePill = taskTypeBadge(context, result.kind(), result.bilingual());
         LayoutParams typeLp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         typeLp.setMarginEnd(dp(context, 8));
         titleLine.addView(typePill, typeLp);

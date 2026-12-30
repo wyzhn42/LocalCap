@@ -88,7 +88,7 @@
     <string name="export_lang_merged">Merged, two lines</string>
     <string name="export_lang_source_detail">Recognized text only for media; existing subtitles still translate</string>
     <string name="export_lang_target_detail">Export the translated subtitles only</string>
-    <string name="export_lang_both_detail">One file in each language</string>
+    <string name="export_lang_both_detail">Save each language in its own subfolder</string>
     <string name="export_lang_merged_detail">Source and translation on two lines of one file</string>
     <string name="export_preview_source_file">Source file</string>
     <string name="export_preview_target_file">Translated file</string>
@@ -131,9 +131,7 @@
     <string name="file_retry_unavailable">Could not start retry. Pick the files again or check the selected model.</string>
     <string name="file_task_transcribe">Recognize</string>
     <string name="file_task_translate">Translate</string>
-    <string name="file_task_translate_lang">Translate %1$s</string>
     <string name="file_task_bilingual">Bilingual</string>
-    <string name="file_task_bilingual_lang">Bilingual %1$s</string>
     <string name="file_task_delete">Delete</string>
     <string name="file_filter_transcribe">Recognize %1$d</string>
     <string name="file_filter_translate">Translate %1$d</string>

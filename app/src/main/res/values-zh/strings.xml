@@ -118,6 +118,16 @@
     <string name="ai_api_probing">正在扫描常见接口…</string>
     <string name="ai_api_probe_ok">连接成功：%1$s</string>
     <string name="ai_api_probe_fail">探测失败：%1$s</string>
+    <string name="ai_api_verify">验证接口</string>
+    <string name="ai_api_save">保存</string>
+    <string name="ai_api_verifying">正在验证接口并检测低延迟方案…</string>
+    <string name="ai_api_verify_required">参数已修改，请先验证接口后再保存。</string>
+    <string name="ai_api_verify_ok_none">验证通过，当前模型默认不开启推理。</string>
+    <string name="ai_api_verify_ok_custom">验证通过，已按你的附加请求体配置生效。</string>
+    <string name="ai_api_verify_ok_scheme">验证通过，实时字幕将通过 %1$s 关闭推理。</string>
+    <string name="ai_api_verify_ok_unsupported">验证通过，但当前模型不支持关闭推理，实时字幕延迟可能较高。</string>
+    <string name="ai_api_verify_fail">验证失败：%1$s</string>
+    <string name="ai_api_choose_model">选择模型</string>
     <string name="ai_secret_save_failed">无法在当前设备上加密保存</string>
     <string name="ai_live_correction">大语言模型润色</string>
     <string name="ai_live_local_notice_title">在实时字幕中使用本地模型</string>
