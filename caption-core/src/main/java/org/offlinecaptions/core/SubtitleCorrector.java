@@ -54,15 +54,16 @@ public interface SubtitleCorrector {
                             : "Translate into ")
                     .append(effective.targetLanguage())
                     .append(". Return exactly ").append(cues.size())
-                    .append(" numbered lines (1..").append(cues.size())
-                    .append("), keeping meaning, tone, and order:\n");
+                    .append(" lines using the [1]..[").append(cues.size())
+                    .append("] prefix format (one subtitle per line), keeping meaning, tone, and order:\n");
         } else {
             user.append("Correct ASR typos, punctuation, and entity consistency. Return exactly ")
                     .append(cues.size())
-                    .append(" numbered lines (1..").append(cues.size()).append("), keeping meaning and order:\n");
+                    .append(" lines using the [1]..[").append(cues.size())
+                    .append("] prefix format (one subtitle per line), keeping meaning and order:\n");
         }
         for (int i = 0; i < cues.size(); i++) {
-            user.append(i + 1).append("| ").append(cues.get(i).text().replace('\n', ' ')).append('\n');
+            user.append('[').append(i + 1).append("] ").append(cues.get(i).text().replace('\n', ' ')).append('\n');
         }
         return user.toString();
     }
@@ -98,11 +99,24 @@ public interface SubtitleCorrector {
         return orig + "\n" + trans;
     }
 
+    /** Preferred batch size for file-subtitle processing. */
+    default int preferredBatchSize() {
+        return 10;
+    }
+
     /**
      * Corrects/translates a batch of subtitle cues while preserving their count and order.
      * Returned list must have the exact same size as {@code cues}.
      */
     List<String> correctBatch(List<Cue> cues, String priorContext) throws IOException;
+
+    /**
+     * Variant that allows callers to request an expanded output token budget when retrying
+     * after a truncation or empty reasoning response.
+     */
+    default List<String> correctBatch(List<Cue> cues, String priorContext, int tokenBoost) throws IOException {
+        return correctBatch(cues, priorContext);
+    }
 
     /**
      * Corrects/translates a single finalized live-caption utterance using recent context.

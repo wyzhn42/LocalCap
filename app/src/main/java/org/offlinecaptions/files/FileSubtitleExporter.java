@@ -6,19 +6,25 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
+import android.util.Log;
 
+import org.offlinecaptions.R;
+import org.offlinecaptions.ai.SubtitleLanguages;
 import org.offlinecaptions.core.AudioPauses;
 import org.offlinecaptions.core.AudioPauses.Pause;
 import org.offlinecaptions.core.PauseCueSegmenter;
 import org.offlinecaptions.core.PcmResampler;
-import org.offlinecaptions.core.SrtWriter;
+import org.offlinecaptions.core.SrtBatchProcessor;
 import org.offlinecaptions.core.SrtIntro;
+import org.offlinecaptions.core.SrtWriter;
+import org.offlinecaptions.core.SubtitleCorrector;
 import org.offlinecaptions.core.SubtitleFormats;
+import org.offlinecaptions.core.SubtitleLanguageDetector;
 import org.offlinecaptions.core.TimedSpeechRecognizer;
 import org.offlinecaptions.core.TimedSpeechRecognizer.TimedText;
 
-import java.io.IOException;
 import java.io.BufferedWriter;
+import java.io.IOException;
 import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.nio.ByteBuffer;
@@ -30,10 +36,14 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.LongConsumer;
 
 final class FileSubtitleExporter {
     static final int SAMPLE_RATE = 16_000;
+
+    record TranscribeResult(Uri documentUri, String displayName, String sourceLangTag,
+                            String executionDevice, long generatedAtMs) {}
 
     private final Context context;
     private final ContentResolver resolver;
@@ -60,24 +70,27 @@ final class FileSubtitleExporter {
         }
     }
 
-    String export(Uri media, String name, TimedSpeechRecognizer recognizer,
-                  ExportCheckpoint checkpoint, boolean pauseBased, String modelName, LongConsumer progress)
-            throws IOException, InterruptedException {
-        return export(media, name, recognizer, checkpoint, pauseBased, modelName, -1, null, null, progress);
+    static SrtIntro.Labels localizedIntroLabels(Context context) {
+        return new SrtIntro.Labels(
+                context.getString(R.string.srt_meta_tool),
+                context.getString(R.string.srt_meta_language),
+                context.getString(R.string.srt_meta_media),
+                context.getString(R.string.srt_meta_model),
+                context.getString(R.string.srt_meta_accel),
+                context.getString(R.string.srt_meta_accel_off_cpu),
+                context.getString(R.string.srt_meta_lang_joiner));
     }
 
-    String export(Uri media, String name, TimedSpeechRecognizer recognizer,
-                  ExportCheckpoint checkpoint, boolean pauseBased, String modelName,
-                  int trackIndex, String languageHint, LongConsumer progress)
-            throws IOException, InterruptedException {
-        return export(media, name, recognizer, checkpoint, pauseBased, modelName,
-                trackIndex, languageHint, null, progress);
-    }
-
-    String export(Uri media, String name, TimedSpeechRecognizer recognizer,
-                  ExportCheckpoint checkpoint, boolean pauseBased, String modelName,
-                  int trackIndex, String languageHint,
-                  org.offlinecaptions.core.SubtitleCorrector corrector, LongConsumer progress)
+    /**
+     * Task 1 (TRANSCRIBE): decodes media, runs optional proofreading, detects actual source language,
+     * names the output as {@code base.<srcLang>.srt} (or {@code base.srt} if language is unknown),
+     * and writes clean labeled LocalCap metadata including the source video filename.
+     */
+    TranscribeResult exportSourceOnly(Uri media, String name, TimedSpeechRecognizer recognizer,
+                                      ExportCheckpoint checkpoint, boolean pauseBased,
+                                      String modelName, String modelEngine,
+                                      int trackIndex, String trackLanguage, String languageHint,
+                                      SubtitleCorrector proofreader, LongConsumer progress)
             throws IOException, InterruptedException {
         checkpoint.restorePrefix();
         if (!checkpoint.decoded) {
@@ -92,7 +105,6 @@ final class FileSubtitleExporter {
                     audio.finishRun();
                     audio.save(true);
                 } catch (InterruptedException interrupted) {
-                    // Save finalized cues, never a partially decoded ASR segment.
                     Thread.interrupted();
                     try { audio.save(false); }
                     catch (IOException error) { interrupted.addSuppressed(error); }
@@ -102,22 +114,193 @@ final class FileSubtitleExporter {
             }
         }
         if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
-        return checkpoint.cues == 0 ? null
-                : publish(checkpoint, name, modelName, checkpoint.executionDevice, corrector);
+        if (checkpoint.cues == 0) {
+            return null;
+        }
+        if (checkpoint.generatedAtMs == 0) {
+            checkpoint.generatedAtMs = System.currentTimeMillis();
+            checkpoint.save();
+        }
+        String raw = new String(Files.readAllBytes(checkpoint.srt), StandardCharsets.UTF_8);
+        String body = raw;
+        if (proofreader != null) {
+            body = SrtBatchProcessor.correctSrt(raw, proofreader, proofreader.preferredBatchSize(), null);
+            if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
+        }
+        String detectedLang = checkpoint.sourceLangTag;
+        if (detectedLang == null || detectedLang.isEmpty()) {
+            detectedLang = resolveSourceLanguage(trackLanguage, modelEngine, body);
+            checkpoint.sourceLangTag = detectedLang;
+            checkpoint.save();
+        }
+        String suffix = detectedLang.isEmpty() ? "" : detectedLang;
+        Uri document = reserveNamed(checkpoint, name, suffix, "srt");
+        SrtIntro.Metadata meta = new SrtIntro.Metadata(
+                Instant.ofEpochMilli(checkpoint.generatedAtMs),
+                name,
+                detectedLang,
+                modelName,
+                checkpoint.executionDevice,
+                localizedIntroLabels(context));
+        try (OutputStream output = resolver.openOutputStream(document, "wt")) {
+            if (output == null) throw new IOException("Could not write an SRT document");
+            try (var input = new java.io.BufferedReader(new java.io.StringReader(body));
+                 var text = new OutputStreamWriter(output, StandardCharsets.UTF_8)) {
+                SrtIntro.write(input, text, meta);
+            }
+        }
+        String fallback = baseFileName(name) + (suffix.isEmpty() ? ".srt" : "." + suffix + ".srt");
+        return new TranscribeResult(document, displayName(resolver, document, fallback),
+                detectedLang, checkpoint.executionDevice, checkpoint.generatedAtMs);
     }
 
-    // Name reservation is the only shared part of export; audio decoding remains independent.
-    private synchronized Uri reserve(ExportCheckpoint checkpoint, String inputName) throws IOException {
-        if (checkpoint.target != null) return checkpoint.target;
+    /**
+     * Task 2 (TRANSLATE): translates either an upstream Task 1 SRT or an external subtitle file.
+     * Supports batch-level checkpoint resume, strict retry/split recovery, BCP 47 single or
+     * underscore-joined bilingual naming, and leaves external non-LocalCap subtitles untouched
+     * (never injecting LocalCap metadata or deleting external inputs).
+     */
+    String translateSubtitle(String rawContent, Uri sourceUri, String sourceDisplayName,
+                             String sourceMediaName, boolean externalSubtitle,
+                             String knownSourceLang, String speechModel,
+                             String executionDevice, long generatedAtMs,
+                             ExportCheckpoint checkpoint, SubtitleCorrector translator,
+                             String targetLangTag, boolean bilingual, boolean deleteSourceAfter,
+                             BiConsumer<Integer, Integer> onCueProgress)
+            throws IOException, InterruptedException {
+        String asSrt = SubtitleFormats.toSrt(rawContent, sourceDisplayName);
+        List<SubtitleCorrector.Cue> allCues = SrtBatchProcessor.parse(asSrt);
+        if (allCues.isEmpty()) {
+            throw new IOException("Empty subtitle content");
+        }
+        SrtIntro.StripResult stripped = SrtIntro.stripIntro(asSrt);
+        boolean hasLocalCapIntro = stripped.hadIntro();
+        String dialogueSrt = hasLocalCapIntro ? stripped.dialogueSrt() : asSrt;
+        if (SrtBatchProcessor.parse(dialogueSrt).isEmpty()) {
+            throw new IOException("Empty subtitle content");
+        }
+
+        String resolvedSourceLang = knownSourceLang == null ? "" : knownSourceLang.trim();
+        if (resolvedSourceLang.isEmpty() && stripped.intro() != null
+                && !stripped.intro().languageTag().isEmpty()) {
+            String introLang = stripped.intro().languageTag();
+            String[] split = introLang.split("[、,]");
+            resolvedSourceLang = SubtitleLanguages.bcp47Tag(split[0].trim());
+        }
+        if (resolvedSourceLang.isEmpty()) {
+            resolvedSourceLang = SubtitleLanguages.extractLanguageTagFromFileName(sourceDisplayName);
+        }
+        if (resolvedSourceLang.isEmpty()) {
+            resolvedSourceLang = SubtitleLanguageDetector.detectBcp47(dialogueSrt);
+        }
+
+        SrtBatchProcessor.BatchCheckpoint batchCheckpoint = new SrtBatchProcessor.BatchCheckpoint() {
+            @Override
+            public List<String> loadCompleted() {
+                return checkpoint.loadTranslatedPrefix();
+            }
+
+            @Override
+            public void saveCompleted(List<String> completedTexts) throws IOException {
+                checkpoint.saveTranslatedPrefix(completedTexts);
+            }
+        };
+
+        String translatedDialogue = SrtBatchProcessor.correctSrtStrict(
+                dialogueSrt, translator, translator.preferredBatchSize(), onCueProgress,
+                batchCheckpoint, null);
+        if (Thread.currentThread().isInterrupted()) {
+            throw new InterruptedException();
+        }
+
+        String outputText;
+        if (hasLocalCapIntro && (!externalSubtitle || "srt".equals(SubtitleFormats.outputExtension(sourceDisplayName)))) {
+            SrtIntro.Labels labels = localizedIntroLabels(context);
+            SrtIntro.ParsedIntro prev = stripped.intro();
+            Instant when = generatedAtMs > 0 ? Instant.ofEpochMilli(generatedAtMs)
+                    : (prev != null && !Instant.EPOCH.equals(prev.generatedAt())
+                    ? prev.generatedAt() : Instant.now());
+            String media = (sourceMediaName != null && !sourceMediaName.isBlank()) ? sourceMediaName
+                    : (prev != null ? prev.sourceMediaName() : "");
+            String model = (speechModel != null && !speechModel.isBlank()) ? speechModel
+                    : (prev != null ? prev.speechModel() : "");
+            String device = (executionDevice != null && !executionDevice.isBlank()) ? executionDevice
+                    : (prev != null ? prev.executionDevice() : "");
+            String langDisplay = SrtIntro.formatLanguageDisplay(resolvedSourceLang, targetLangTag, bilingual, labels);
+            SrtIntro.Metadata meta = new SrtIntro.Metadata(when, media, langDisplay, model, device, labels);
+            outputText = SrtIntro.replaceIntro(translatedDialogue, meta);
+        } else if (externalSubtitle) {
+            outputText = SubtitleFormats.fromSrt(translatedDialogue, sourceDisplayName, rawContent);
+        } else {
+            SrtIntro.Labels labels = localizedIntroLabels(context);
+            Instant when = generatedAtMs > 0 ? Instant.ofEpochMilli(generatedAtMs) : Instant.now();
+            String langDisplay = SrtIntro.formatLanguageDisplay(resolvedSourceLang, targetLangTag, bilingual, labels);
+            SrtIntro.Metadata meta = new SrtIntro.Metadata(when, sourceMediaName, langDisplay,
+                    speechModel, executionDevice, labels);
+            outputText = SrtIntro.replaceIntro(translatedDialogue, meta);
+        }
+
+        String nameSeed = (sourceMediaName != null && !sourceMediaName.isBlank())
+                ? sourceMediaName : sourceDisplayName;
+        String baseName = SubtitleLanguages.stripKnownLanguageSuffix(nameSeed);
+        String suffix = SubtitleLanguages.buildOutputSuffix(resolvedSourceLang, targetLangTag, bilingual);
+        String ext = externalSubtitle ? SubtitleFormats.outputExtension(sourceDisplayName) : "srt";
+        String mime = externalSubtitle ? SubtitleFormats.mimeType(sourceDisplayName) : "application/x-subrip";
+        Uri document = reserveDirect(checkpoint, baseName, suffix, ext, mime);
+        try (OutputStream output = resolver.openOutputStream(document, "wt")) {
+            if (output == null) throw new IOException("Could not write a subtitle document");
+            output.write(outputText.getBytes(StandardCharsets.UTF_8));
+        }
+        checkpoint.clearTranslatedPrefix();
+
+        // Only remove the intermediate source SRT generated by Task 1 AFTER the translation wrote cleanly.
+        if (deleteSourceAfter && !externalSubtitle && sourceUri != null && !sourceUri.equals(document)) {
+            if (!Thread.currentThread().isInterrupted()) {
+                try {
+                    DocumentsContract.deleteDocument(resolver, sourceUri);
+                } catch (RuntimeException error) {
+                    Log.w("LocalCapFiles", "Could not delete intermediate source SRT", error);
+                }
+            }
+        }
+        return displayName(resolver, document, baseName + "." + suffix + "." + ext);
+    }
+
+    static String resolveSourceLanguage(String trackLanguage, String modelEngine, String sampleSrt) {
+        String fromTrack = SubtitleLanguageDetector.isoToDefaultBcp47(trackLanguage, sampleSrt);
+        if (!fromTrack.isEmpty()) {
+            return fromTrack;
+        }
+        if ("nemotron".equals(modelEngine) || "whisper".equals(modelEngine)) {
+            return "en-US";
+        }
+        return SubtitleLanguageDetector.detectBcp47(sampleSrt);
+    }
+
+    private static String baseFileName(String inputName) {
         int extension = inputName.lastIndexOf('.');
         String base = extension > 0 ? inputName.substring(0, extension) : inputName;
-        base = base.replace('/', '_').replace('\\', '_');
-        String name = base + ".srt";
-        for (int suffix = 2; usedNames.contains(name.toLowerCase(Locale.ROOT)); suffix++) {
-            name = base + " (" + suffix + ").srt";
+        return base.replace('/', '_').replace('\\', '_');
+    }
+
+    private synchronized Uri reserveNamed(ExportCheckpoint checkpoint, String inputName,
+                                          String suffix, String ext) throws IOException {
+        return reserveDirect(checkpoint, baseFileName(inputName), suffix, ext, "application/x-subrip");
+    }
+
+    private synchronized Uri reserveDirect(ExportCheckpoint checkpoint, String rawBase,
+                                           String suffix, String ext, String mime) throws IOException {
+        if (checkpoint.target != null) return checkpoint.target;
+        String base = rawBase.replace('/', '_').replace('\\', '_');
+        String cleanSuffix = suffix == null ? "" : suffix.trim();
+        String tail = cleanSuffix.isEmpty() ? "." + ext : "." + cleanSuffix + "." + ext;
+        String name = base + tail;
+        for (int n = 2; usedNames.contains(name.toLowerCase(Locale.ROOT)); n++) {
+            name = base + (cleanSuffix.isEmpty() ? " (" + n + ")." + ext
+                    : "." + cleanSuffix + " (" + n + ")." + ext);
         }
-        Uri document = DocumentsContract.createDocument(resolver, directory, "application/x-subrip", name);
-        if (document == null) throw new IOException("Could not create an SRT document");
+        Uri document = DocumentsContract.createDocument(resolver, directory, mime, name);
+        if (document == null) throw new IOException("Could not create a subtitle document");
         try {
             checkpoint.target = document;
             checkpoint.save();
@@ -132,175 +315,6 @@ final class FileSubtitleExporter {
         }
         usedNames.add(name.toLowerCase(Locale.ROOT));
         return document;
-    }
-
-    private String publish(ExportCheckpoint checkpoint, String inputName, String modelName,
-                           String executionDevice, org.offlinecaptions.core.SubtitleCorrector corrector)
-            throws IOException, InterruptedException {
-        return publish(checkpoint, inputName, modelName, executionDevice, corrector, false);
-    }
-
-    private String publish(ExportCheckpoint checkpoint, String inputName, String modelName,
-                           String executionDevice, org.offlinecaptions.core.SubtitleCorrector corrector,
-                           boolean requireTranslation)
-            throws IOException, InterruptedException {
-        if (checkpoint.generatedAtMs == 0) {
-            checkpoint.generatedAtMs = System.currentTimeMillis();
-            checkpoint.save();
-        }
-        String corrected = null;
-        if (corrector != null) {
-            String raw = new String(Files.readAllBytes(checkpoint.srt), StandardCharsets.UTF_8);
-            if (requireTranslation) {
-                corrected = org.offlinecaptions.core.SrtBatchProcessor.correctSrtStrict(raw, corrector, 16, null);
-            } else {
-                corrected = org.offlinecaptions.core.SrtBatchProcessor.correctSrt(raw, corrector, 16, null);
-            }
-            if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
-        }
-        Uri document = reserve(checkpoint, inputName);
-        // Rewrite the same document on resume if interrupted during publishing.
-        try (OutputStream output = resolver.openOutputStream(document, "wt")) {
-            if (output == null) throw new IOException("Could not write an SRT document");
-            if (corrected != null) {
-                try (var input = new java.io.BufferedReader(new java.io.StringReader(corrected));
-                     var text = new OutputStreamWriter(output, StandardCharsets.UTF_8)) {
-                    SrtIntro.write(input, text, Instant.ofEpochMilli(checkpoint.generatedAtMs),
-                            modelName, executionDevice);
-                }
-            } else {
-                try (var input = Files.newBufferedReader(checkpoint.srt);
-                     var text = new OutputStreamWriter(output, StandardCharsets.UTF_8)) {
-                    SrtIntro.write(input, text, Instant.ofEpochMilli(checkpoint.generatedAtMs),
-                            modelName, executionDevice);
-                }
-            }
-        }
-        return displayName(resolver, document, inputName + ".srt");
-    }
-
-    /** Writes subtitle text in the format of {@code inputName} (SRT for media inputs). */
-    String writeSubtitle(ExportCheckpoint checkpoint, String inputName, String suffix, String content)
-            throws IOException {
-        if (checkpoint.target == null) {
-            int extension = inputName.lastIndexOf('.');
-            String base = extension > 0 ? inputName.substring(0, extension) : inputName;
-            base = base.replace('/', '_').replace('\\', '_');
-            String cleanSuffix = (suffix == null || suffix.isBlank()) ? "translated" : suffix.trim();
-            String type = SubtitleFormats.outputExtension(inputName);
-            String name = base + "." + cleanSuffix + "." + type;
-            synchronized (this) {
-                for (int n = 2; usedNames.contains(name.toLowerCase(Locale.ROOT)); n++) {
-                    name = base + "." + cleanSuffix + " (" + n + ")." + type;
-                }
-                Uri document = DocumentsContract.createDocument(resolver, directory,
-                        SubtitleFormats.mimeType(inputName), name);
-                if (document == null) throw new IOException("Could not create a subtitle document");
-                checkpoint.target = document;
-                checkpoint.save();
-                usedNames.add(name.toLowerCase(Locale.ROOT));
-            }
-        }
-        try (OutputStream output = resolver.openOutputStream(checkpoint.target, "wt")) {
-            if (output == null) throw new IOException("Could not write a subtitle document");
-            output.write(content.getBytes(StandardCharsets.UTF_8));
-        }
-        return displayName(resolver, checkpoint.target, inputName);
-    }
-
-    /** Writes a collision-safe secondary SRT copy and records its URI on {@code checkpoint} for resume. */
-    String writeCopy(ExportCheckpoint checkpoint, String inputName, String suffix, String content,
-                     Instant generatedAt, String modelName, String executionDevice)
-            throws IOException {
-        Uri document = checkpoint.translatedTarget;
-        String fallbackName = inputName;
-        if (document == null) {
-            int extension = inputName.lastIndexOf('.');
-            String base = extension > 0 ? inputName.substring(0, extension) : inputName;
-            base = base.replace('/', '_').replace('\\', '_');
-            String cleanSuffix = (suffix == null || suffix.isBlank()) ? "translated" : suffix.trim();
-            String name = base + "." + cleanSuffix + ".srt";
-            synchronized (this) {
-                for (int n = 2; usedNames.contains(name.toLowerCase(Locale.ROOT)); n++) {
-                    name = base + "." + cleanSuffix + " (" + n + ").srt";
-                }
-                document = DocumentsContract.createDocument(resolver, directory, "application/x-subrip", name);
-                if (document == null) throw new IOException("Could not create an SRT document");
-                try {
-                    checkpoint.translatedTarget = document;
-                    checkpoint.save();
-                } catch (IOException error) {
-                    checkpoint.translatedTarget = null;
-                    try {
-                        DocumentsContract.deleteDocument(resolver, document);
-                    } catch (IOException | RuntimeException cleanup) {
-                        error.addSuppressed(cleanup);
-                    }
-                    throw error;
-                }
-                usedNames.add(name.toLowerCase(Locale.ROOT));
-            }
-            fallbackName = name;
-        }
-        try (OutputStream output = resolver.openOutputStream(document, "wt")) {
-            if (output == null) throw new IOException("Could not write an SRT document");
-            try (var input = new java.io.BufferedReader(new java.io.StringReader(content));
-                 var text = new OutputStreamWriter(output, StandardCharsets.UTF_8)) {
-                SrtIntro.write(input, text, generatedAt, modelName, executionDevice);
-            }
-        }
-        return displayName(resolver, document, fallbackName);
-    }
-
-    /** Decodes media once and writes original SRT, translated SRT, or both. */
-    String exportDual(Uri media, String name, TimedSpeechRecognizer recognizer,
-                      ExportCheckpoint checkpoint, boolean pauseBased, String modelName,
-                      int trackIndex, String languageHint,
-                      boolean writeOriginal, boolean writeTranslated, String translatedSuffix,
-                      org.offlinecaptions.core.SubtitleCorrector corrector,
-                      org.offlinecaptions.core.SubtitleCorrector translator,
-                      LongConsumer progress)
-            throws IOException, InterruptedException {
-        checkpoint.restorePrefix();
-        if (!checkpoint.decoded) {
-            recognizer.beginFile();
-            recognizer.setLanguageHint(languageHint);
-            try (var output = Files.newBufferedWriter(checkpoint.srt, StandardOpenOption.APPEND)) {
-                SrtWriter writer = new SrtWriter(output, checkpoint.cues, checkpoint.lastEndMs);
-                Timeline audio = new Timeline(recognizer, writer, output, checkpoint, pauseBased, progress);
-                try {
-                    FileAudioDecoder.read(context, media, checkpoint.nextUs, trackIndex, audio::accept);
-                    if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
-                    audio.finishRun();
-                    audio.save(true);
-                } catch (InterruptedException interrupted) {
-                    Thread.interrupted();
-                    try { audio.save(false); }
-                    catch (IOException error) { interrupted.addSuppressed(error); }
-                    finally { Thread.currentThread().interrupt(); }
-                    throw interrupted;
-                }
-            }
-        }
-        if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
-        if (checkpoint.cues == 0) return null;
-        if (writeOriginal && writeTranslated) {
-            String originalName = publish(checkpoint, name, modelName, checkpoint.executionDevice, corrector, false);
-            if (translator != null) {
-                String raw = new String(Files.readAllBytes(checkpoint.srt), StandardCharsets.UTF_8);
-                String translated = org.offlinecaptions.core.SrtBatchProcessor.correctSrtStrict(
-                        raw, translator, 16, null);
-                if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
-                String transName = writeCopy(checkpoint, name, translatedSuffix, translated,
-                        Instant.ofEpochMilli(checkpoint.generatedAtMs), modelName, checkpoint.executionDevice);
-                return originalName + ", " + transName;
-            }
-            return originalName;
-        }
-        if (writeTranslated) {
-            return publish(checkpoint, name, modelName, checkpoint.executionDevice, translator, true);
-        }
-        return publish(checkpoint, name, modelName, checkpoint.executionDevice, corrector, false);
     }
 
     static String displayName(ContentResolver resolver, Uri uri, String fallback) {
@@ -334,6 +348,7 @@ final class FileSubtitleExporter {
         private long samplesRead;
         private long segmentStartUs;
         private int blockSize;
+
         Timeline(TimedSpeechRecognizer recognizer, SrtWriter output, BufferedWriter writer,
                  ExportCheckpoint checkpoint, boolean pauseBased, LongConsumer progress) {
             this.recognizer = recognizer;
@@ -441,6 +456,6 @@ final class FileSubtitleExporter {
         if (previous.equals(current) || "CPU".equals(current)) return previous;
         if ("CPU".equals(previous)) return current;
         if ("NNAPI + CPU".equals(previous) || "NNAPI + CPU".equals(current)) return "NNAPI + CPU";
-        return previous + " / " + current;
+        return previous + " + " + current;
     }
 }

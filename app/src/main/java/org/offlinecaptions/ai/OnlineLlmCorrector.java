@@ -3,22 +3,38 @@ package org.offlinecaptions.ai;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+import org.offlinecaptions.core.BatchLineParser;
 import org.offlinecaptions.core.SubtitleCorrector;
-import org.offlinecaptions.recognition.models.LocalLlmCorrector;
+import org.offlinecaptions.core.TranslationException;
+import org.offlinecaptions.core.TranslationException.ErrorCode;
 
+import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.ConnectException;
 import java.net.HttpURLConnection;
+import java.net.NoRouteToHostException;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
 import java.net.URL;
+import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
+
+import javax.net.ssl.SSLException;
 
 /**
  * Online SubtitleCorrector supporting OpenAI-compatible /v1/chat/completions and Ollama /api/chat.
  */
 public final class OnlineLlmCorrector implements SubtitleCorrector {
     private static final String CHAT_SYSTEM_PROMPT = "You are a helpful, concise assistant.";
+    private static final int CONNECT_TIMEOUT_MS = 10_000;
+    private static final int LIVE_READ_TIMEOUT_MS = 20_000;
+    private static final int BATCH_READ_TIMEOUT_MS = 60_000;
+
+    record LlmResponse(String content, String finishReason, boolean hasReasoning) {}
 
     private final String endpointUrl;
     private final String apiKey;
@@ -69,19 +85,52 @@ public final class OnlineLlmCorrector implements SubtitleCorrector {
     }
 
     @Override
+    public int preferredBatchSize() {
+        return 10;
+    }
+
+    @Override
     public List<String> correctBatch(List<Cue> cues, String priorContext) throws IOException {
+        return correctBatch(cues, priorContext, 1);
+    }
+
+    @Override
+    public List<String> correctBatch(List<Cue> cues, String priorContext, int tokenBoost) throws IOException {
         if (cues.isEmpty()) return List.of();
         String user = SubtitleCorrector.batchUserPrompt(cues, priorContext, options);
-        String reply = sendMessages(SubtitleCorrector.systemPrompt(options),
-                List.of(new ChatMessage("user", user)),
-                Math.min(2000, cues.size() * (options.translates() ? 96 : 64)), 0.2);
-        List<String> parsed = LocalLlmCorrector.parseNumberedLines(reply, cues);
-        if (!options.translates() || !options.bilingual()) {
-            return parsed;
+        int perCue = options.translates() ? 320 : 192;
+        int baseTokens = Math.max(4096, cues.size() * perCue);
+        int maxTokens = Math.min(8192, baseTokens * Math.max(1, tokenBoost));
+        LlmResponse response = sendMessagesDetailed(SubtitleCorrector.systemPrompt(options),
+                List.of(new ChatMessage("user", user)), maxTokens, 0.2, BATCH_READ_TIMEOUT_MS);
+        BatchLineParser.CleanResult cleaned = BatchLineParser.stripThinkAndFences(response.content());
+        boolean hitLength = "length".equalsIgnoreCase(response.finishReason());
+        if (cleaned.text().isBlank()) {
+            boolean exhausted = response.hasReasoning() || hitLength || cleaned.unclosedThink();
+            throw new TranslationException(ErrorCode.TR_201,
+                    exhausted ? "Empty model reply (thinking or token limit reached)" : "Empty model reply",
+                    0, exhausted);
         }
-        List<String> combined = new java.util.ArrayList<>(cues.size());
+        if (hitLength || cleaned.unclosedThink()) {
+            throw new TranslationException(ErrorCode.TR_202,
+                    "Model output truncated (" + (hitLength ? "finish_reason=length" : "unclosed think block") + ")");
+        }
+        BatchLineParser.ParseResult parsed = BatchLineParser.parseStrict(cleaned.text(), cues.size());
+        if (options.translates() && parsed.missingCount() > 0) {
+            throw new TranslationException(ErrorCode.TR_203,
+                    "Model returned " + parsed.matchedCount() + "/" + cues.size() + " numbered lines");
+        }
+        List<String> resolved = new ArrayList<>(cues.size());
         for (int i = 0; i < cues.size(); i++) {
-            combined.add(SubtitleCorrector.applyBilingual(cues.get(i).text(), parsed.get(i), options));
+            String candidate = parsed.lines().get(i);
+            resolved.add((candidate != null && !candidate.isBlank()) ? candidate : cues.get(i).text());
+        }
+        if (!options.translates() || !options.bilingual()) {
+            return resolved;
+        }
+        List<String> combined = new ArrayList<>(cues.size());
+        for (int i = 0; i < cues.size(); i++) {
+            combined.add(SubtitleCorrector.applyBilingual(cues.get(i).text(), resolved.get(i), options));
         }
         return combined;
     }
@@ -90,8 +139,10 @@ public final class OnlineLlmCorrector implements SubtitleCorrector {
     public String correctLive(String utterance, String recentContext) throws IOException {
         if (utterance == null || utterance.isBlank()) return utterance;
         String user = SubtitleCorrector.liveUserPrompt(utterance, recentContext, options);
-        String reply = sendMessages(SubtitleCorrector.systemPrompt(options),
-                List.of(new ChatMessage("user", user)), options.translates() ? 256 : 128, 0.2).trim();
+        LlmResponse response = sendMessagesDetailed(SubtitleCorrector.systemPrompt(options),
+                List.of(new ChatMessage("user", user)), options.translates() ? 512 : 256, 0.2,
+                LIVE_READ_TIMEOUT_MS);
+        String reply = BatchLineParser.stripThinkAndFences(response.content()).text();
         if (reply.isEmpty()) {
             return utterance;
         }
@@ -104,7 +155,8 @@ public final class OnlineLlmCorrector implements SubtitleCorrector {
         if (trimmed.isEmpty()) {
             return "";
         }
-        return sendMessages(CHAT_SYSTEM_PROMPT, trimmed, 512, 0.7).trim();
+        LlmResponse response = sendMessagesDetailed(CHAT_SYSTEM_PROMPT, trimmed, 512, 0.7, LIVE_READ_TIMEOUT_MS);
+        return BatchLineParser.stripThinkAndFences(response.content()).text();
     }
 
     static List<ChatMessage> trimHistory(List<ChatMessage> history, int maxMessages) {
@@ -126,16 +178,42 @@ public final class OnlineLlmCorrector implements SubtitleCorrector {
         return collapsed;
     }
 
-    private String sendMessages(String systemPrompt, List<ChatMessage> history, int maxTokens, double temperature)
+    static int parseRetryAfterSeconds(String header) {
+        if (header == null || header.isBlank()) {
+            return 0;
+        }
+        try {
+            int seconds = Integer.parseInt(header.trim());
+            return Math.max(0, Math.min(30, seconds));
+        } catch (NumberFormatException ignored) {
+            return 0;
+        }
+    }
+
+    static ErrorCode mapHttpStatus(int code) {
+        if (code == 401 || code == 403) {
+            return ErrorCode.TR_401;
+        }
+        if (code == 429) {
+            return ErrorCode.TR_429;
+        }
+        if (code == 408 || code >= 500) {
+            return ErrorCode.TR_5XX;
+        }
+        return ErrorCode.TR_404;
+    }
+
+    private LlmResponse sendMessagesDetailed(String systemPrompt, List<ChatMessage> history,
+                                             int maxTokens, double temperature, int readTimeoutMs)
             throws IOException {
         if (endpointUrl.isEmpty()) {
-            throw new IOException("API endpoint not configured");
+            throw new TranslationException(ErrorCode.TR_404, "API endpoint not configured");
         }
         HttpURLConnection conn = (HttpURLConnection) new URL(endpointUrl).openConnection();
         try {
             conn.setRequestMethod("POST");
-            conn.setConnectTimeout(6_000);
-            conn.setReadTimeout(20_000);
+            conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
+            conn.setReadTimeout(readTimeoutMs);
             conn.setDoOutput(true);
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
             AiRequestOptions.applyHeaders(conn, endpointUrl, apiKey, customHeaders, sessionId);
@@ -158,7 +236,7 @@ public final class OnlineLlmCorrector implements SubtitleCorrector {
                 }
                 payload.put("messages", messages);
             } catch (JSONException error) {
-                throw new IOException("Failed to build request JSON", error);
+                throw new TranslationException(ErrorCode.TR_404, "Failed to build request JSON", error);
             }
             AiRequestOptions.mergeExtraBody(payload, extraBody);
             try (OutputStream os = conn.getOutputStream()) {
@@ -171,17 +249,32 @@ public final class OnlineLlmCorrector implements SubtitleCorrector {
                     stream, ok ? AiEndpointProber.MAX_RESPONSE_BYTES : AiEndpointProber.MAX_ERROR_BYTES);
             if (!ok) {
                 String summary = AiRequestOptions.redactSecrets(summarizeErrorBody(body), apiKey, customHeaders);
-                throw new IOException(summary.isEmpty() ? "HTTP " + code : "HTTP " + code + ": " + summary);
+                int retryAfter = (code == 429 || code == 503)
+                        ? parseRetryAfterSeconds(conn.getHeaderField("Retry-After")) : 0;
+                String msg = summary.isEmpty() ? "HTTP " + code : "HTTP " + code + ": " + summary;
+                throw new TranslationException(mapHttpStatus(code), msg, retryAfter, false);
             }
-            return extractContent(body);
+            return extractResponse(body);
+        } catch (TranslationException error) {
+            throw error;
+        } catch (SocketTimeoutException error) {
+            String message = AiRequestOptions.redactSecrets(error.getMessage(), apiKey, customHeaders);
+            throw new TranslationException(ErrorCode.TR_102,
+                    message.isEmpty() ? "Request timed out" : message, error);
+        } catch (UnknownHostException | ConnectException | NoRouteToHostException error) {
+            String message = AiRequestOptions.redactSecrets(error.getMessage(), apiKey, customHeaders);
+            throw new TranslationException(ErrorCode.TR_101,
+                    message.isEmpty() ? "Unable to reach endpoint" : message, error);
+        } catch (SSLException | SocketException | EOFException error) {
+            String message = AiRequestOptions.redactSecrets(error.getMessage(), apiKey, customHeaders);
+            throw new TranslationException(ErrorCode.TR_103,
+                    message.isEmpty() ? "Connection interrupted" : message, error);
         } catch (java.io.InterruptedIOException error) {
             String message = AiRequestOptions.redactSecrets(error.getMessage(), apiKey, customHeaders);
             if (message.equals(error.getMessage())) {
                 throw error;
             }
-            java.io.InterruptedIOException redacted = error instanceof java.net.SocketTimeoutException
-                    ? new java.net.SocketTimeoutException(message)
-                    : new java.io.InterruptedIOException(message);
+            java.io.InterruptedIOException redacted = new java.io.InterruptedIOException(message);
             redacted.initCause(error);
             throw redacted;
         } catch (IOException error) {
@@ -196,22 +289,67 @@ public final class OnlineLlmCorrector implements SubtitleCorrector {
     }
 
     static String extractContent(String json) throws IOException {
+        return extractResponse(json).content();
+    }
+
+    static LlmResponse extractResponse(String json) throws IOException {
         try {
             JSONObject obj = new JSONObject(json);
             JSONArray choices = obj.optJSONArray("choices");
             if (choices != null && choices.length() > 0) {
-                JSONObject message = choices.getJSONObject(0).optJSONObject("message");
+                JSONObject choice = choices.getJSONObject(0);
+                String finishReason = choice.isNull("finish_reason") ? "" : choice.optString("finish_reason", "");
+                JSONObject message = choice.optJSONObject("message");
                 if (message != null) {
-                    return message.optString("content", "");
+                    String content = readMessageContent(message);
+                    boolean hasReasoning = hasNonBlankField(message, "reasoning_content")
+                            || hasNonBlankField(message, "reasoning")
+                            || hasNonBlankField(message, "thinking");
+                    return new LlmResponse(content, finishReason, hasReasoning);
                 }
+                return new LlmResponse("", finishReason, false);
             }
             JSONObject message = obj.optJSONObject("message");
             if (message != null) {
-                return message.optString("content", "");
+                String doneReason = obj.isNull("done_reason") ? "" : obj.optString("done_reason", "");
+                String content = readMessageContent(message);
+                boolean hasReasoning = hasNonBlankField(message, "thinking")
+                        || hasNonBlankField(message, "reasoning")
+                        || hasNonBlankField(message, "reasoning_content");
+                return new LlmResponse(content, doneReason, hasReasoning);
             }
-            return "";
+            return new LlmResponse("", "", false);
         } catch (JSONException error) {
-            throw new IOException("Invalid LLM JSON response", error);
+            throw new TranslationException(ErrorCode.TR_204, "Invalid LLM JSON response", error);
         }
+    }
+
+    private static String readMessageContent(JSONObject message) throws JSONException {
+        if (message.isNull("content")) {
+            return "";
+        }
+        Object raw = message.opt("content");
+        if (raw instanceof String text) {
+            return text;
+        }
+        if (raw instanceof JSONArray parts) {
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < parts.length(); i++) {
+                JSONObject part = parts.optJSONObject(i);
+                if (part != null && !part.isNull("text")) {
+                    sb.append(part.optString("text", ""));
+                }
+            }
+            return sb.toString();
+        }
+        return "";
+    }
+
+    private static boolean hasNonBlankField(JSONObject obj, String name) {
+        if (!obj.has(name) || obj.isNull(name)) {
+            return false;
+        }
+        String value = obj.optString(name, "");
+        return !value.isBlank();
     }
 }

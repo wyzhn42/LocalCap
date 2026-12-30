@@ -36,6 +36,18 @@ public final class SubtitleCorrectorFactory {
                                                 boolean bilingual) {
         SharedPreferences prefs = CaptionSettings.preferences(context);
         String target = forceTranslate ? resolveTargetLanguage(prefs, true) : "";
+        return openForFile(context, library, allowCorrection, forceTranslate, bilingual, target);
+    }
+
+    /** Opens the file corrector with an explicit target language override (e.g. from a TaskSpec). */
+    public static SubtitleCorrector openForFile(Context context, ModelLibrary library,
+                                                boolean allowCorrection, boolean forceTranslate,
+                                                boolean bilingual, String targetOverride) {
+        SharedPreferences prefs = CaptionSettings.preferences(context);
+        String target = forceTranslate
+                ? ((targetOverride != null && !targetOverride.isBlank())
+                ? targetOverride : resolveTargetLanguage(prefs, true))
+                : "";
         SubtitleCorrector.Options options = new SubtitleCorrector.Options(
                 allowCorrection,
                 target,

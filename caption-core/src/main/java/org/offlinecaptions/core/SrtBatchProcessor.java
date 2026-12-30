@@ -9,9 +9,24 @@ import java.util.regex.Pattern;
 
 /** Parses SRT cue blocks, runs batched SubtitleCorrector passes, and preserves original timings. */
 public final class SrtBatchProcessor {
-    private static final int DEFAULT_BATCH_SIZE = 16;
+    private static final int DEFAULT_BATCH_SIZE = 10;
+    private static final int MAX_TRANSPORT_ATTEMPTS = 4;
+    private static final long[] RETRY_BACKOFF_MS = {1_500L, 3_000L, 6_000L};
+    private static final long MAX_RETRY_AFTER_MS = 30_000L;
+    private static final int MAX_SINGLE_CONTENT_ATTEMPTS = 3;
     private static final Pattern TIMING_LINE = Pattern.compile(
             "^\\d{2,}:\\d{2}:\\d{2}[,.]\\d{1,3}\\s+-->\\s+\\d{2,}:\\d{2}:\\d{2}[,.]\\d{1,3}.*$");
+
+    public interface BatchCheckpoint {
+        List<String> loadCompleted() throws IOException;
+
+        void saveCompleted(List<String> completedTexts) throws IOException;
+    }
+
+    @FunctionalInterface
+    public interface BackoffSleeper {
+        void sleep(long millis) throws InterruptedException;
+    }
 
     public record BatchResult(String content, int totalBatches, int failedBatches, int totalCues) {
         public boolean allFailed() {
@@ -98,15 +113,24 @@ public final class SrtBatchProcessor {
         return correctSrtStrict(srtContent, corrector, DEFAULT_BATCH_SIZE, null);
     }
 
-    /**
-     * Strict batch processor for translation workflows: propagates LLM errors and thread
-     * interruption instead of silently falling back to untranslated source lines.
-     */
     public static String correctSrtStrict(String srtContent, SubtitleCorrector corrector, int batchSize,
                                           java.util.function.BiConsumer<Integer, Integer> onProgress)
             throws IOException, InterruptedException {
+        return correctSrtStrict(srtContent, corrector, batchSize, onProgress, null, Thread::sleep);
+    }
+
+    /**
+     * Strict batch processor for translation workflows: supports checkpoint resume, backoff retries
+     * on transient network/rate-limit failures, token-boost retry and recursive binary splitting on
+     * truncation or incomplete replies, and propagates typed errors instead of silently falling back
+     * to untranslated source lines.
+     */
+    public static String correctSrtStrict(String srtContent, SubtitleCorrector corrector, int batchSize,
+                                          java.util.function.BiConsumer<Integer, Integer> onProgress,
+                                          BatchCheckpoint checkpoint, BackoffSleeper sleeper)
+            throws IOException, InterruptedException {
         if (corrector == null) {
-            throw new IOException("Subtitle corrector unavailable");
+            throw new TranslationException(TranslationException.ErrorCode.TR_301, "Subtitle corrector unavailable");
         }
         if (srtContent == null || srtContent.isBlank()) {
             throw new IOException("Empty subtitle content");
@@ -115,48 +139,49 @@ public final class SrtBatchProcessor {
         if (cues.isEmpty()) {
             throw new IOException("No valid SRT cues found");
         }
+        BackoffSleeper effectiveSleeper = sleeper == null ? Thread::sleep : sleeper;
         int step = Math.max(1, batchSize);
         List<String> correctedTexts = new ArrayList<>(cues.size());
-        StringBuilder priorContext = new StringBuilder();
-        if (onProgress != null) {
-            onProgress.accept(0, cues.size());
+        if (checkpoint != null) {
+            List<String> saved = checkpoint.loadCompleted();
+            if (saved != null && !saved.isEmpty() && saved.size() <= cues.size()) {
+                boolean valid = true;
+                for (String item : saved) {
+                    if (item == null || item.isBlank()) {
+                        valid = false;
+                        break;
+                    }
+                }
+                if (valid) {
+                    correctedTexts.addAll(saved);
+                }
+            }
         }
-        for (int start = 0; start < cues.size(); start += step) {
+        StringBuilder priorContext = new StringBuilder();
+        updateContext(priorContext, correctedTexts);
+        if (onProgress != null) {
+            onProgress.accept(correctedTexts.size(), cues.size());
+        }
+        for (int start = correctedTexts.size(); start < cues.size(); start += step) {
             if (Thread.currentThread().isInterrupted()) {
                 throw new InterruptedException("Subtitle batch cancelled");
             }
             int end = Math.min(cues.size(), start + step);
             List<Cue> batch = cues.subList(start, end);
-            List<String> batchResult;
-            try {
-                batchResult = corrector.correctBatch(batch, priorContext.toString());
-            } catch (java.io.InterruptedIOException error) {
-                if (error instanceof java.net.SocketTimeoutException && !Thread.currentThread().isInterrupted()) {
-                    throw error;
-                }
-                Thread.currentThread().interrupt();
-                InterruptedException interrupted = new InterruptedException("Subtitle batch cancelled");
-                interrupted.initCause(error);
-                throw interrupted;
-            }
+            List<String> batchResult = executeWithRecovery(batch, priorContext.toString(),
+                    corrector, effectiveSleeper, 1, 0);
             if (Thread.currentThread().isInterrupted()) {
                 throw new InterruptedException("Subtitle batch cancelled");
             }
-            if (batchResult == null || batchResult.size() != batch.size()) {
-                throw new IOException("Incomplete subtitle translation batch");
-            }
-            int nonBlank = 0;
-            for (int i = 0; i < batch.size(); i++) {
-                String candidate = batchResult.get(i);
-                if (candidate != null && !candidate.isBlank()) {
-                    correctedTexts.add(candidate.trim());
-                    nonBlank++;
-                } else {
-                    correctedTexts.add(batch.get(i).text());
+            for (String candidate : batchResult) {
+                if (candidate == null || candidate.isBlank()) {
+                    throw new TranslationException(TranslationException.ErrorCode.TR_203,
+                            "Incomplete subtitle translation batch");
                 }
+                correctedTexts.add(candidate.trim());
             }
-            if (nonBlank == 0) {
-                throw new IOException("Empty subtitle translation batch");
+            if (checkpoint != null) {
+                checkpoint.saveCompleted(List.copyOf(correctedTexts));
             }
             updateContext(priorContext, correctedTexts);
             if (onProgress != null) {
@@ -164,6 +189,137 @@ public final class SrtBatchProcessor {
             }
         }
         return format(cues, correctedTexts);
+    }
+
+    private static List<String> executeWithRecovery(List<Cue> batch, String priorContext,
+                                                    SubtitleCorrector corrector, BackoffSleeper sleeper,
+                                                    int tokenBoost, int singleContentAttempts)
+            throws IOException, InterruptedException {
+        IOException lastError = null;
+        for (int attempt = 1; attempt <= MAX_TRANSPORT_ATTEMPTS; attempt++) {
+            if (Thread.currentThread().isInterrupted()) {
+                throw new InterruptedException("Subtitle batch cancelled");
+            }
+            try {
+                List<String> result = tokenBoost > 1
+                        ? corrector.correctBatch(batch, priorContext, tokenBoost)
+                        : corrector.correctBatch(batch, priorContext);
+                if (Thread.currentThread().isInterrupted()) {
+                    throw new InterruptedException("Subtitle batch cancelled");
+                }
+                if (isComplete(result, batch.size())) {
+                    return result;
+                }
+                int matched = countNonBlank(result);
+                throw new TranslationException(matched == 0
+                        ? TranslationException.ErrorCode.TR_201
+                        : TranslationException.ErrorCode.TR_203,
+                        matched == 0
+                                ? "Empty subtitle translation batch"
+                                : "Incomplete subtitle translation batch (" + matched + "/" + batch.size() + ")");
+            } catch (java.io.InterruptedIOException error) {
+                if (!TranslationException.isTimeout(error) || Thread.currentThread().isInterrupted()) {
+                    Thread.currentThread().interrupt();
+                    InterruptedException interrupted = new InterruptedException("Subtitle batch cancelled");
+                    interrupted.initCause(error);
+                    throw interrupted;
+                }
+                lastError = error;
+                if (attempt < MAX_TRANSPORT_ATTEMPTS) {
+                    sleepBeforeRetry(sleeper, RETRY_BACKOFF_MS[Math.min(attempt - 1, RETRY_BACKOFF_MS.length - 1)]);
+                    continue;
+                }
+                throw error;
+            } catch (IOException error) {
+                TranslationException.ErrorCode code = TranslationException.extractCode(error);
+                if (code.retryable()) {
+                    lastError = error;
+                    if (attempt < MAX_TRANSPORT_ATTEMPTS) {
+                        long waitMs = RETRY_BACKOFF_MS[Math.min(attempt - 1, RETRY_BACKOFF_MS.length - 1)];
+                        if (error instanceof TranslationException typed && typed.retryAfterSeconds() > 0) {
+                            waitMs = Math.min(MAX_RETRY_AFTER_MS, typed.retryAfterSeconds() * 1_000L);
+                        }
+                        sleepBeforeRetry(sleeper, waitMs);
+                        continue;
+                    }
+                    throw error;
+                }
+                if (code.splittable()) {
+                    if (tokenBoost == 1 && (code == TranslationException.ErrorCode.TR_201
+                            || code == TranslationException.ErrorCode.TR_202)) {
+                        return executeWithRecovery(batch, priorContext, corrector, sleeper, 2, singleContentAttempts);
+                    }
+                    if (batch.size() > 1) {
+                        int mid = batch.size() / 2;
+                        List<String> left = executeWithRecovery(batch.subList(0, mid), priorContext,
+                                corrector, sleeper, 1, 0);
+                        String rightContext = appendContext(priorContext, left);
+                        List<String> right = executeWithRecovery(batch.subList(mid, batch.size()), rightContext,
+                                corrector, sleeper, 1, 0);
+                        List<String> merged = new ArrayList<>(batch.size());
+                        merged.addAll(left);
+                        merged.addAll(right);
+                        return merged;
+                    }
+                    if (singleContentAttempts + 1 < MAX_SINGLE_CONTENT_ATTEMPTS) {
+                        return executeWithRecovery(batch, priorContext, corrector, sleeper,
+                                Math.max(tokenBoost, 2), singleContentAttempts + 1);
+                    }
+                }
+                throw error;
+            }
+        }
+        throw lastError != null ? lastError
+                : new TranslationException(TranslationException.ErrorCode.UNKNOWN, "Subtitle translation batch failed");
+    }
+
+    private static void sleepBeforeRetry(BackoffSleeper sleeper, long waitMs) throws InterruptedException {
+        if (Thread.currentThread().isInterrupted()) {
+            throw new InterruptedException("Subtitle batch cancelled");
+        }
+        if (waitMs > 0) {
+            sleeper.sleep(waitMs);
+        }
+    }
+
+    private static boolean isComplete(List<String> result, int expected) {
+        if (result == null || result.size() != expected) {
+            return false;
+        }
+        for (String item : result) {
+            if (item == null || item.isBlank()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static int countNonBlank(List<String> result) {
+        if (result == null) return 0;
+        int n = 0;
+        for (String item : result) {
+            if (item != null && !item.isBlank()) n++;
+        }
+        return n;
+    }
+
+    private static String appendContext(String base, List<String> added) {
+        List<String> lines = new ArrayList<>();
+        if (base != null && !base.isBlank()) {
+            for (String line : base.split("\n")) {
+                if (!line.isBlank()) lines.add(line.trim());
+            }
+        }
+        for (String line : added) {
+            if (line != null && !line.isBlank()) lines.add(line.replace('\n', ' ').trim());
+        }
+        StringBuilder sb = new StringBuilder();
+        int start = Math.max(0, lines.size() - 3);
+        for (int i = start; i < lines.size(); i++) {
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(lines.get(i));
+        }
+        return sb.toString();
     }
 
     private static void updateContext(StringBuilder priorContext, List<String> correctedTexts) {
@@ -212,7 +368,7 @@ public final class SrtBatchProcessor {
         return cues;
     }
 
-    private static String format(List<Cue> cues, List<String> texts) {
+    public static String format(List<Cue> cues, List<String> texts) {
         StringBuilder out = new StringBuilder();
         for (int i = 0; i < cues.size(); i++) {
             Cue cue = cues.get(i);

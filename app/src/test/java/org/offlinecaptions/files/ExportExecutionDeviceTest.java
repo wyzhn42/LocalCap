@@ -10,5 +10,6 @@ public class ExportExecutionDeviceTest {
         assertEquals("NNAPI + CPU", FileSubtitleExporter.mergeExecutionDevices("CPU", "NNAPI + CPU"));
         assertEquals("NNAPI + CPU", FileSubtitleExporter.mergeExecutionDevices("NNAPI (unverified)", "NNAPI + CPU"));
         assertEquals("NNAPI (unverified)", FileSubtitleExporter.mergeExecutionDevices("CPU", "NNAPI (unverified)"));
+        assertEquals("GPU + NPU", FileSubtitleExporter.mergeExecutionDevices("GPU", "NPU"));
     }
 }

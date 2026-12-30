@@ -57,6 +57,8 @@ public final class MainScreen {
                               Runnable pickOutputFolder, Runnable generate, Runnable cancel,
                               Runnable stopLive, Runnable discard,
                               Consumer<java.util.Set<String>> setCheckedPaths,
+                              Consumer<java.util.Set<String>> setCheckedTaskIds,
+                              java.util.function.BiConsumer<String, Boolean> toggleTask,
                               Consumer<FileSubtitleService.BatchOptions> setBatchOptions,
                               Runnable dismissResults,
                               Runnable retryFailed) {}
@@ -1162,11 +1164,14 @@ public final class MainScreen {
                             ModelPack selected, CharSequence modelStatusText,
                             java.util.Set<String> checkedPaths, FileSubtitleService.BatchOptions batchOptions,
                             boolean canRemoveSubtitles, boolean llmReady, CharSequence targetLangLabel,
-                            int blockMessage, boolean hasJobModel, boolean translateEnabled) {
+                            int blockMessage, boolean hasJobModel, boolean translateEnabled,
+                            List<FileSubtitleService.TaskSpec> plannedTasks,
+                            java.util.Set<String> checkedTaskIds) {
         settingsContent.setExportAppliesNextVisible(batch.active() || batch.resumable());
         fileSubtitles.render(inputs, source, destination, batch, canGenerate, liveRunning, scanMessage,
                 modelValue(selected, modelStatusText), checkedPaths, batchOptions,
-                canRemoveSubtitles, llmReady, targetLangLabel, blockMessage, hasJobModel, translateEnabled);
+                canRemoveSubtitles, llmReady, targetLangLabel, blockMessage, hasJobModel, translateEnabled,
+                plannedTasks, checkedTaskIds);
         if (batch.active()) {
             renderFileExportProgress(batch.percent());
         }
