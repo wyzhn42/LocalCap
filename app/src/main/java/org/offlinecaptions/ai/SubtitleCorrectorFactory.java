@@ -83,11 +83,19 @@ public final class SubtitleCorrectorFactory {
     }
 
     public static boolean isFileLlmConfigured(ModelLibrary library, SharedPreferences prefs) {
-        if ("local".equals(prefs.getString(CaptionSettings.AI_CORRECTION_MODE, "online"))) {
-            return library.available(LocalLlmCorrector.QWEN3_LLM_ID) != null;
+        return isFileLlmConfigured(pluginId -> library.available(pluginId) != null, prefs);
+    }
+
+    static boolean isFileLlmConfigured(java.util.function.Predicate<String> localPluginAvailable,
+                                       SharedPreferences prefs) {
+        LlmProfile active = LlmProfileStore.activeProfile(prefs);
+        if (active == null) {
+            return false;
         }
-        String url = prefs.getString(CaptionSettings.AI_API_BASE_URL, "");
-        return url != null && !url.isBlank();
+        if (active.isLocal()) {
+            return localPluginAvailable.test(active.localPluginId());
+        }
+        return !active.baseUrl().isBlank();
     }
 
     public static boolean isLiveTranslateEnabled(SharedPreferences prefs) {
@@ -144,8 +152,12 @@ public final class SubtitleCorrectorFactory {
 
     private static SubtitleCorrector openConfigured(Context context, SharedPreferences prefs,
                                                     ModelLibrary library, SubtitleCorrector.Options options) {
-        if ("local".equals(prefs.getString(CaptionSettings.AI_CORRECTION_MODE, "online"))) {
-            ModelPack llm = library.available(LocalLlmCorrector.QWEN3_LLM_ID);
+        LlmProfile active = LlmProfileStore.activeProfile(context, prefs);
+        if (active == null) {
+            return null;
+        }
+        if (active.isLocal()) {
+            ModelPack llm = library.available(active.localPluginId());
             if (llm == null) return null;
             try {
                 return LocalLlmCorrector.open(library.prepare(llm), options);
@@ -154,7 +166,7 @@ public final class SubtitleCorrectorFactory {
                 return null;
             }
         }
-        return openOnline(context, prefs, options);
+        return openOnline(context, active, options);
     }
 
     public static OnlineLlmCorrector openOnlineForTest(Context context, String url, String key, String model,
@@ -167,8 +179,13 @@ public final class SubtitleCorrectorFactory {
     }
 
     public static LocalLlmCorrector openLocalForTest(Context context) throws IOException {
+        return openLocalForTest(context, LocalLlmCorrector.QWEN3_LLM_ID);
+    }
+
+    public static LocalLlmCorrector openLocalForTest(Context context, String pluginId) throws IOException {
         ModelLibrary library = new ModelLibrary(context.getApplicationContext());
-        ModelPack llm = library.available(LocalLlmCorrector.QWEN3_LLM_ID);
+        String resolvedId = (pluginId == null || pluginId.isBlank()) ? LocalLlmCorrector.QWEN3_LLM_ID : pluginId;
+        ModelPack llm = library.available(resolvedId);
         if (llm == null) {
             throw new IOException(context.getString(R.string.ai_test_local_not_installed));
         }
@@ -179,18 +196,17 @@ public final class SubtitleCorrectorFactory {
         return LocalLlmCorrector.open(dir);
     }
 
-    private static SubtitleCorrector openOnline(Context context, SharedPreferences prefs,
+    private static SubtitleCorrector openOnline(Context context, LlmProfile profile,
                                                 SubtitleCorrector.Options options) {
-        String url = prefs.getString(CaptionSettings.AI_API_BASE_URL, "");
-        if (url == null || url.isBlank()) {
+        String url = profile.baseUrl();
+        if (url.isBlank()) {
             return null;
         }
-        String key = org.offlinecaptions.settings.SecretStore.readApiKey(context);
-        String model = prefs.getString(CaptionSettings.AI_API_MODEL, "");
-        String customHeaders = org.offlinecaptions.settings.SecretStore.readCustomHeaders(context);
-        String extraBody = prefs.getString(CaptionSettings.AI_API_EXTRA_BODY, "");
-        ThinkingDisableScheme thinkingScheme = ThinkingDisableScheme.fromId(
-                prefs.getString(CaptionSettings.AI_API_THINKING_SCHEME, ""));
+        String key = LlmProfileStore.readApiKey(context, profile);
+        String model = profile.model();
+        String customHeaders = LlmProfileStore.readCustomHeaders(context, profile);
+        String extraBody = profile.extraBody();
+        ThinkingDisableScheme thinkingScheme = ThinkingDisableScheme.fromId(profile.thinkingSchemeId());
         return new OnlineLlmCorrector(url, key, model, customHeaders, extraBody,
                 AiRequestOptions.newSessionId(), options, thinkingScheme);
     }

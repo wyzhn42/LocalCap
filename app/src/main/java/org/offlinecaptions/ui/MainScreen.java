@@ -550,6 +550,9 @@ public final class MainScreen {
         filesPage.setVisibility(tab == R.id.nav_files ? View.VISIBLE : View.GONE);
         pluginsScroll.setVisibility(tab == R.id.nav_plugins ? View.VISIBLE : View.GONE);
         settingsPage.setVisibility(tab == R.id.nav_settings ? View.VISIBLE : View.GONE);
+        if (tab == R.id.nav_settings && settingsContent != null) {
+            settingsContent.refreshLlmSection();
+        }
         if (animate && previous != -1 && previous != tab && UiMotion.animationsEnabled(context)) {
             View target = pageView(tab);
             float direction = tabOrder(tab) >= tabOrder(previous) ? 1f : -1f;
@@ -687,9 +690,13 @@ public final class MainScreen {
     private void refreshSettingsSummaries(boolean notifyHost) {
         if (settingsContent != null) {
             settingsContent.refreshOverlaySummary();
+            settingsContent.refreshLlmSection();
         }
-        String mode = settings.getString(CaptionSettings.AI_CORRECTION_MODE, "online");
-        CharSequence modeText = AiCorrectionSheet.modeLabel(context, mode);
+        org.offlinecaptions.ai.LlmProfile activeLlm =
+                org.offlinecaptions.ai.LlmProfileStore.activeProfile(context, settings);
+        CharSequence llmLabel = activeLlm != null
+                ? activeLlm.displayTitle(context.getString(R.string.ai_engine_local_qwen3))
+                : context.getString(R.string.ai_api_config_unset);
         boolean liveLlm = settings.getBoolean(CaptionSettings.AI_LIVE_CORRECTION, false);
         boolean liveTrans = org.offlinecaptions.ai.SubtitleCorrectorFactory.isLiveTranslateEnabled(settings);
         CharSequence liveTarget = org.offlinecaptions.ai.SubtitleLanguages.label(context,
@@ -698,7 +705,7 @@ public final class MainScreen {
         liveSettingsValue.setText(R.string.home_live_settings_value);
         List<StatusCard.Badge> liveBadges = new java.util.ArrayList<>();
         if (liveLlm) {
-            liveBadges.add(new StatusCard.Badge(context.getString(R.string.badge_llm, modeText), true));
+            liveBadges.add(new StatusCard.Badge(context.getString(R.string.badge_llm, llmLabel), true));
         }
         if (liveTrans) {
             liveBadges.add(new StatusCard.Badge(context.getString(R.string.badge_translate, liveTarget), true));
@@ -728,7 +735,7 @@ public final class MainScreen {
             fileBadges.add(new StatusCard.Badge(context.getString(R.string.badge_intro_cue), true));
         }
         if (fileLlm) {
-            fileBadges.add(new StatusCard.Badge(context.getString(R.string.badge_llm, modeText), true));
+            fileBadges.add(new StatusCard.Badge(context.getString(R.string.badge_llm, llmLabel), true));
         }
         if (fileTrans) {
             fileBadges.add(new StatusCard.Badge(context.getString(R.string.badge_translate, fileTarget), true));

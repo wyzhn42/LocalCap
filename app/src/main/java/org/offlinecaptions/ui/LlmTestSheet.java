@@ -70,7 +70,7 @@ final class LlmTestSheet extends LinearLayout {
     });
 
     private LocalLlmCorrector cachedLocal;
-    private String lastMode = "";
+    private String lastProfileId = "";
     private String testSessionId = org.offlinecaptions.ai.AiRequestOptions.newSessionId();
     private boolean sending;
 
@@ -183,25 +183,29 @@ final class LlmTestSheet extends LinearLayout {
 
     void refreshTarget() {
         Context context = getContext();
-        String mode = settings.getString(CaptionSettings.AI_CORRECTION_MODE, "online");
-        if (!lastMode.isEmpty() && !lastMode.equals(mode)) {
+        org.offlinecaptions.ai.LlmProfile active =
+                org.offlinecaptions.ai.LlmProfileStore.activeProfile(context, settings);
+        String profileId = active == null ? "" : active.id();
+        if (!lastProfileId.isEmpty() && !lastProfileId.equals(profileId)) {
+            testSessionId = org.offlinecaptions.ai.AiRequestOptions.newSessionId();
             executor.execute(this::closeCachedLocal);
         }
-        lastMode = mode;
+        lastProfileId = profileId;
 
-        if ("local".equals(mode)) {
+        if (active == null) {
+            targetTitle.setText(R.string.ai_model_none_selected);
+            targetDetail.setText(R.string.ai_test_no_model);
+        } else if (active.isLocal()) {
             targetTitle.setText(R.string.ai_mode_local);
-            targetDetail.setText(R.string.ai_engine_local_qwen3);
+            targetDetail.setText(active.displayTitle(context.getString(R.string.ai_engine_local_qwen3)));
         } else {
-            targetTitle.setText(R.string.ai_mode_online);
-            String url = settings.getString(CaptionSettings.AI_API_BASE_URL, "");
-            String model = settings.getString(CaptionSettings.AI_API_MODEL, "");
-            if (url == null || url.isBlank()) {
+            targetTitle.setText(active.displayTitle(""));
+            if (active.baseUrl().isBlank()) {
                 targetDetail.setText(R.string.ai_test_online_no_url);
             } else {
-                String resolvedUrl = new OnlineLlmCorrector(url, "", model).endpointUrl();
-                String resolvedModel = (model == null || model.isBlank()) ? "gpt-4o-mini" : model.trim();
-                targetDetail.setText(context.getString(R.string.ai_test_target_online, resolvedModel, resolvedUrl));
+                String resolvedUrl = new OnlineLlmCorrector(active.baseUrl(), "", active.model()).endpointUrl();
+                targetDetail.setText(context.getString(R.string.ai_test_target_online,
+                        active.resolvedModel(), resolvedUrl));
             }
         }
     }
@@ -234,19 +238,29 @@ final class LlmTestSheet extends LinearLayout {
         if (prompt.isEmpty() || sending) {
             return;
         }
-        String mode = settings.getString(CaptionSettings.AI_CORRECTION_MODE, "online");
-        String url = settings.getString(CaptionSettings.AI_API_BASE_URL, "");
-        String key = org.offlinecaptions.settings.SecretStore.readApiKey(getContext());
-        String model = settings.getString(CaptionSettings.AI_API_MODEL, "");
-        String customHeaders = org.offlinecaptions.settings.SecretStore.readCustomHeaders(getContext());
-        String extraBody = settings.getString(CaptionSettings.AI_API_EXTRA_BODY, "");
+        Context context = getContext();
+        org.offlinecaptions.ai.LlmProfile active =
+                org.offlinecaptions.ai.LlmProfileStore.activeProfile(context, settings);
+        if (active == null) {
+            appendBubble(context.getString(R.string.ai_test_error_header),
+                    context.getString(R.string.ai_test_no_model), BubbleKind.ERROR);
+            scrollToBottom();
+            return;
+        }
+        boolean local = active.isLocal();
+        String url = active.baseUrl();
+        String key = org.offlinecaptions.ai.LlmProfileStore.readApiKey(context, active);
+        String model = active.model();
+        String customHeaders = org.offlinecaptions.ai.LlmProfileStore.readCustomHeaders(context, active);
+        String extraBody = active.extraBody();
+        String pluginId = active.localPluginId();
         String session = testSessionId;
         boolean proofread = proofreadSwitch.isChecked();
         int reqGen = generation.get();
 
         input.setText("");
         setSendingState(true);
-        appendBubble(getContext().getString(R.string.ai_test_user_label), prompt, BubbleKind.USER);
+        appendBubble(context.getString(R.string.ai_test_user_label), prompt, BubbleKind.USER);
         if (!proofread) {
             history.add(new ChatMessage("user", prompt));
         }
@@ -258,18 +272,18 @@ final class LlmTestSheet extends LinearLayout {
             String reply = null;
             String errorDetail = null;
             try {
-                if ("local".equals(mode)) {
+                if (local) {
                     if (cachedLocal == null) {
-                        cachedLocal = SubtitleCorrectorFactory.openLocalForTest(getContext());
+                        cachedLocal = SubtitleCorrectorFactory.openLocalForTest(context, pluginId);
                     }
                     reply = proofread ? cachedLocal.correctLive(prompt, "") : cachedLocal.chat(snapshot);
                 } else {
                     OnlineLlmCorrector online = SubtitleCorrectorFactory.openOnlineForTest(
-                            getContext(), url, key, model, customHeaders, extraBody, session);
+                            context, url, key, model, customHeaders, extraBody, session);
                     reply = proofread ? online.correctLive(prompt, "") : online.chat(snapshot);
                 }
             } catch (IOException | RuntimeException | LinkageError error) {
-                if ("local".equals(mode)) {
+                if (local) {
                     closeCachedLocal();
                 }
                 String msg = org.offlinecaptions.ai.AiRequestOptions.redactSecrets(

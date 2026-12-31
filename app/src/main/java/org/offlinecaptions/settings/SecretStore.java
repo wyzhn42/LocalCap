@@ -30,6 +30,8 @@ public final class SecretStore {
     private static final String PREFS_NAME = "captions_secrets";
     private static final String ENC_API_KEY = "ai_api_key_enc";
     private static final String ENC_CUSTOM_HEADERS = "ai_custom_headers_enc";
+    private static final String PROFILE_KEY_PREFIX = "ai_profile_key_";
+    private static final String PROFILE_HEADERS_PREFIX = "ai_profile_headers_";
     private static final Object KEYSTORE_LOCK = new Object();
 
     private SecretStore() {}
@@ -48,6 +50,66 @@ public final class SecretStore {
 
     public static String readCustomHeaders(Context context) {
         return readSecret(context, CaptionSettings.AI_API_CUSTOM_HEADERS, ENC_CUSTOM_HEADERS);
+    }
+
+    public static boolean writeProfileApiKey(Context context, String profileId, String rawKey) {
+        if (profileId == null || profileId.isBlank()) {
+            return false;
+        }
+        return writeEncOnly(context, PROFILE_KEY_PREFIX + profileId, rawKey);
+    }
+
+    public static String readProfileApiKey(Context context, String profileId) {
+        if (profileId == null || profileId.isBlank()) {
+            return "";
+        }
+        return readEncOnly(context, PROFILE_KEY_PREFIX + profileId);
+    }
+
+    public static boolean writeProfileCustomHeaders(Context context, String profileId, String rawHeaders) {
+        if (profileId == null || profileId.isBlank()) {
+            return false;
+        }
+        return writeEncOnly(context, PROFILE_HEADERS_PREFIX + profileId, rawHeaders);
+    }
+
+    public static String readProfileCustomHeaders(Context context, String profileId) {
+        if (profileId == null || profileId.isBlank()) {
+            return "";
+        }
+        return readEncOnly(context, PROFILE_HEADERS_PREFIX + profileId);
+    }
+
+    public static void deleteProfileSecrets(Context context, String profileId) {
+        if (profileId == null || profileId.isBlank()) {
+            return;
+        }
+        SharedPreferences secrets = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        secrets.edit()
+                .remove(PROFILE_KEY_PREFIX + profileId)
+                .remove(PROFILE_HEADERS_PREFIX + profileId)
+                .commit();
+    }
+
+    private static boolean writeEncOnly(Context context, String encKey, String rawValue) {
+        SharedPreferences secrets = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        if (rawValue == null || rawValue.trim().isEmpty()) {
+            return secrets.edit().remove(encKey).commit();
+        }
+        String encrypted = encrypt(rawValue.trim());
+        if (encrypted == null) {
+            return false;
+        }
+        return secrets.edit().putString(encKey, encrypted).commit();
+    }
+
+    private static String readEncOnly(Context context, String encKey) {
+        SharedPreferences secrets = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String encoded = secrets.getString(encKey, "");
+        if (encoded == null || encoded.isEmpty()) {
+            return "";
+        }
+        return decrypt(encoded);
     }
 
     private static boolean writeSecret(Context context, String legacyKey, String encKey, String rawValue) {

@@ -41,7 +41,7 @@ This specification consolidates all UI design rules previously spread across `do
   2. **Live captions**: `Overlay appearance` (opens preview + sliders sheet), `Use language model in live captions`, and `Enable live translation` (toggle only, shows active global target language).
   3. **Video subtitle generation**: `Audio track selection`, `Split by pauses`, `Opening info cue`, `Use language model in video subtitles`, and `Enable subtitle translation` (toggle only, shows active global target language).
   4. **Translation** (dedicated global section): `Target language` (presets plus custom text input) and `Display mode` (visual preview bottom sheet for target-only, merged bilingual, and dual pane).
-  5. **Language model**: Explicitly separates **Runtime mode** (`Online API` vs `Local model`), **Model engine** (follows mode: `OpenAI-compatible API` or `Qwen3 0.6B`), and **Configuration** (API configuration sheet for Online API, or installed status row linking to Plugins for Local model), plus test chat button.
+  5. **Language model**: Saved multi-model list with single-choice radio selection, type pill badges (`Local` / `Online`), overflow menu actions (edit, delete, or install plugin), missing-plugin jump callout when an uninstalled local model is active, `Add model` button opening a rounded `28dp` sheet (`Local model` → `Qwen3 0.6B`; `Online model` → `AiCorrectionSheet` requiring verified connectivity before save), and test chat button.
   6. **Diagnostics**: Recording toggle + export action.
   7. **About**: App title, version/edition, and action rows (`Check for updates`, `Source code`, `Feedback`).
 - **Live Captions & File Subtitles Tabs**: Keep primary task controls on the tab and show both `Language model` and `Translation` pill badges inside wrapping `BadgeFlowLayout` rows (which must honor view padding in `onMeasure` and `onLayout` so badges never clip).
@@ -78,7 +78,7 @@ This specification consolidates all UI design rules previously spread across `do
 
 ## 6. Credential Input & Security
 
-- Store API keys encrypted via Android Keystore (`SecretStore`, AES-256-GCM) with app backup disabled.
+- Store per-profile API keys and custom headers encrypted via Android Keystore (`SecretStore`, AES-256-GCM) with app backup disabled; remove encrypted entries immediately when a saved model is deleted.
 - Mask API key fields by default (`PasswordTransformationMethod`), disable autofill (`IMPORTANT_FOR_AUTOFILL_NO`), and set `IME_FLAG_NO_PERSONALIZED_LEARNING`.
 - Refuse sending API keys over plaintext `http://` to non-local hosts, disable automatic HTTP redirects, and redact keys from error messages.
 

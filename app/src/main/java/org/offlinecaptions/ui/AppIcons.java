@@ -38,6 +38,8 @@ final class AppIcons {
     static final int OUTPUT = R.drawable.ic_action_output;
     static final int STYLE = R.drawable.ic_action_style;
     static final int TRANSLATE = R.drawable.ic_action_translate;
+    static final int ADD = R.drawable.ic_action_add;
+    static final int MORE_VERT = R.drawable.ic_action_more_vert;
     static final int MEMORY = R.drawable.ic_dashboard_memory;
     static final int ACCELERATION = R.drawable.ic_dashboard_acceleration;
     static final int TAB_CAPTIONS = R.drawable.ic_tab_captions;

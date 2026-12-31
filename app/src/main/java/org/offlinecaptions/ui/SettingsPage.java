@@ -26,6 +26,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.appcompat.app.AppCompatDelegate;
+import androidx.appcompat.widget.PopupMenu;
 import androidx.core.os.LocaleListCompat;
 import androidx.core.widget.NestedScrollView;
 
@@ -35,10 +36,13 @@ import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.divider.MaterialDivider;
 import com.google.android.material.materialswitch.MaterialSwitch;
+import com.google.android.material.radiobutton.MaterialRadioButton;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
 import org.offlinecaptions.R;
+import org.offlinecaptions.ai.LlmProfile;
+import org.offlinecaptions.ai.LlmProfileStore;
 import org.offlinecaptions.ai.SubtitleCorrectorFactory;
 import org.offlinecaptions.ai.SubtitleLanguages;
 import org.offlinecaptions.recognition.models.LocalLlmCorrector;
@@ -46,6 +50,8 @@ import org.offlinecaptions.recognition.models.ModelLibrary;
 import org.offlinecaptions.session.InferenceDiagnostics;
 import org.offlinecaptions.settings.CaptionSettings;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Consumer;
 
 @SuppressLint("ViewConstructor") // Built programmatically with navigation and action callbacks.
@@ -58,17 +64,24 @@ final class SettingsPage extends LinearLayout {
     private final View llmSection;
     private final MaterialCardView llmCardContainer;
     private final LinearLayout llmCard;
+    private final LinearLayout llmListContainer;
+    private final LinearLayout llmLocalMissingWrap;
+    private final MaterialButton testLlmBtn;
+    private final List<LlmRowHolder> llmRowHolders = new ArrayList<>();
     private final MaterialSwitch liveLlmSwitch;
     private final TextView overlayStyleValue;
     private final TextView liveTranslateDetail;
     private final TextView fileTranslateDetail;
     private final PickerRow fileExport;
-    private final TextView llmModeValue;
-    private final View llmOnlineConfigRow;
-    private final TextView llmOnlineConfigValue;
-    private final PickerRow llmLocalStatus;
     private final TextView exportAppliesNext;
     private final SharedPreferences settings;
+    private final Consumer<String> onOpenPlugin;
+    private final Runnable onSettingsChanged;
+    private String llmListSignature = "";
+    private boolean llmBinding;
+
+    private record LlmRowHolder(LlmProfile profile, LinearLayout row, MaterialRadioButton radio,
+                                TextView title, TextView typePill) {}
 
     SettingsPage(Context context, SharedPreferences settings, String version, int edition,
                  OverlayStyleSheet overlayContent, Consumer<Boolean> onPauseBasedChanged,
@@ -76,6 +89,8 @@ final class SettingsPage extends LinearLayout {
                  Runnable onExportDiagnostics, Runnable onUpdate, Runnable onSource, Runnable onFeedback) {
         super(context);
         this.settings = settings;
+        this.onOpenPlugin = onOpenPlugin;
+        this.onSettingsChanged = onSettingsChanged;
         setOrientation(VERTICAL);
         int padding = dp(context, 24);
         setPadding(padding, padding, padding, padding);
@@ -144,17 +159,15 @@ final class SettingsPage extends LinearLayout {
         addDivider(fileCard);
         boolean pauseBased = settings.getBoolean(CaptionSettings.PAUSE_BASED_EXPORT,
                 CaptionSettings.DEFAULT_PAUSE_BASED_EXPORT);
-        MaterialSwitch pauseSwitch = addSwitchRow(fileCard, R.string.export_pause_based, 0,
-                0, pauseBased, checked -> {
+        exportAppliesNext = addSwitchRowWithDetail(fileCard, R.string.export_pause_based, 0,
+                context.getString(R.string.export_applies_next),
+                pauseBased, checked -> {
                     settings.edit().putBoolean(CaptionSettings.PAUSE_BASED_EXPORT, checked).apply();
                     onPauseBasedChanged.accept(checked);
                     onSettingsChanged.run();
                 });
-        Views.applyCardRowRipple((View) pauseSwitch.getParent(), 0, 0);
-        exportAppliesNext = text(context, R.string.export_applies_next, 13, ON_VARIANT);
-        exportAppliesNext.setPadding(dp(context, 16), 0, dp(context, 16), dp(context, 12));
         exportAppliesNext.setVisibility(View.GONE);
-        add(fileCard, exportAppliesNext, 0);
+        Views.applyCardRowRipple(rowOf(exportAppliesNext), 0, 0);
         addDivider(fileCard);
         boolean includeIntro = settings.getBoolean(CaptionSettings.EXPORT_INCLUDE_INTRO,
                 CaptionSettings.DEFAULT_EXPORT_INCLUDE_INTRO);
@@ -200,55 +213,71 @@ final class SettingsPage extends LinearLayout {
                 valueView -> showGlobalDisplayModeSheet(context, valueView, onSettingsChanged)));
         Views.applyCardRowRipple(modePreviewRow, 0, 20);
 
-        // 5. Language model: Runtime Mode -> Mode-specific Config -> Test action row
+        // 5. Language model: Saved model list (local/online) -> Add model -> Test action
+        LlmProfileStore.ensureMigrated(context, settings);
         llmSection = sectionHeading(context, R.string.settings_llm_config);
         add(this, llmSection, 24);
         llmCard = groupedCard(context, 8);
         llmCardContainer = (MaterialCardView) llmCard.getParent();
 
-        llmModeValue = addPickerRow(llmCard, R.string.ai_correction_mode, 0,
-                AiCorrectionSheet.modeLabel(context, currentMode()),
-                valueView -> showRuntimeModeDialog(context, onSettingsChanged));
-        Views.applyCardRowRipple(rowOf(llmModeValue), 20, 0);
-        addDivider(llmCard);
+        llmListContainer = new LinearLayout(context);
+        llmListContainer.setOrientation(VERTICAL);
+        llmCard.addView(llmListContainer, new LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        final AiCorrectionSheet[] aiConfigHolder = new AiCorrectionSheet[1];
-        llmOnlineConfigValue = addPickerRow(llmCard, R.string.ai_api_config_label, 0,
-                onlineConfigSummary(context),
-                valueView -> {
-                    if (aiConfigHolder[0] == null) {
-                        aiConfigHolder[0] = new AiCorrectionSheet(context, settings, () -> {
-                            refreshLlmAvailability();
-                            refreshLlmSection(context);
-                            onSettingsChanged.run();
-                        });
-                    }
-                    aiConfigHolder[0].reloadFromSettings();
-                    android.app.Dialog dialog = showEmbeddedSheet(context, R.string.ai_api_config_label, aiConfigHolder[0]);
-                    aiConfigHolder[0].setOnSavedDismiss(dialog::dismiss);
-                });
-        llmOnlineConfigRow = rowOf(llmOnlineConfigValue);
-        Views.applyCardRowRipple(llmOnlineConfigRow, 0, 0);
-
-        llmLocalStatus = addPickerRowEntry(llmCard, R.string.ai_engine_local_qwen3, 0,
-                localStatusSummary(context),
-                valueView -> {
-                    if (!isLocalPluginInstalled(context) && onOpenPlugin != null) {
-                        onOpenPlugin.accept(LocalLlmCorrector.QWEN3_LLM_ID);
-                    }
-                });
-
-        refreshLlmSection(context);
-        refreshLlmAvailability();
+        llmLocalMissingWrap = new LinearLayout(context);
+        llmLocalMissingWrap.setOrientation(VERTICAL);
+        llmLocalMissingWrap.setClipChildren(true);
+        LinearLayout missingBanner = new LinearLayout(context);
+        missingBanner.setOrientation(HORIZONTAL);
+        missingBanner.setGravity(Gravity.CENTER_VERTICAL);
+        missingBanner.setMinimumHeight(dp(context, 48));
+        missingBanner.setPadding(dp(context, 12), dp(context, 10), dp(context, 10), dp(context, 10));
+        Views.applyRoundedRipple(missingBanner,
+                color(context, com.google.android.material.R.attr.colorSurfaceContainerHigh),
+                AppCards.RADIUS_CALLOUT);
+        ImageView downloadIcon = AppIcons.create(context, AppIcons.DOWNLOAD,
+                color(context, androidx.appcompat.R.attr.colorPrimary));
+        LayoutParams dlIconLp = new LayoutParams(dp(context, 18), dp(context, 18));
+        dlIconLp.setMarginEnd(dp(context, 10));
+        missingBanner.addView(downloadIcon, dlIconLp);
+        TextView missingText = text(context, R.string.ai_model_local_missing_banner, 13, ON_VARIANT);
+        missingBanner.addView(missingText, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        ImageView missingChevron = AppIcons.chevron(context);
+        missingBanner.addView(missingChevron, AppIcons.trailingChevronParams(context, 18));
+        missingBanner.setClickable(true);
+        missingBanner.setFocusable(true);
+        missingBanner.setOnClickListener(v -> {
+            if (onOpenPlugin != null) {
+                onOpenPlugin.accept(LocalLlmCorrector.QWEN3_LLM_ID);
+            }
+        });
+        LayoutParams bannerLp = new LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bannerLp.setMargins(dp(context, 16), dp(context, 4), dp(context, 16), dp(context, 12));
+        llmLocalMissingWrap.addView(missingBanner, bannerLp);
+        llmLocalMissingWrap.setVisibility(View.GONE);
+        llmCard.addView(llmLocalMissingWrap, new LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         addDivider(llmCard);
         LinearLayout llmBtnWrap = new LinearLayout(context);
         llmBtnWrap.setOrientation(VERTICAL);
-        llmBtnWrap.setPadding(dp(context, 16), dp(context, 8), dp(context, 16), dp(context, 14));
-        llmBtnWrap.addView(iconButton(context, R.string.ai_test_chat_open,
-                AppIcons.PLAY, true, onTestLlm), new LayoutParams(
+        llmBtnWrap.setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 14));
+        MaterialButton addModelBtn = iconButton(context, R.string.ai_model_add,
+                AppIcons.ADD, false, () -> showAddModelSheet(context));
+        llmBtnWrap.addView(addModelBtn, new LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        testLlmBtn = iconButton(context, R.string.ai_test_chat_open,
+                AppIcons.PLAY, true, onTestLlm);
+        LayoutParams testBtnLp = new LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        testBtnLp.topMargin = dp(context, 8);
+        llmBtnWrap.addView(testLlmBtn, testBtnLp);
         add(llmCard, llmBtnWrap, 0);
+
+        refreshLlmSection(false);
+        refreshLlmAvailability();
 
         // 6. Diagnostics
         add(this, sectionHeading(context, R.string.settings_diagnostics), 24);
@@ -330,12 +359,9 @@ final class SettingsPage extends LinearLayout {
         }
     }
 
-    private String currentMode() {
-        return settings.getString(CaptionSettings.AI_CORRECTION_MODE, "online");
-    }
-
     private boolean isLocalMode() {
-        return "local".equals(currentMode());
+        LlmProfile active = LlmProfileStore.activeProfile(getContext(), settings);
+        return active != null && active.isLocal();
     }
 
     private void refreshLlmAvailability() {
@@ -347,62 +373,322 @@ final class SettingsPage extends LinearLayout {
                 .available(LocalLlmCorrector.QWEN3_LLM_ID) != null;
     }
 
-    private String onlineConfigSummary(Context context) {
-        String url = settings.getString(CaptionSettings.AI_API_BASE_URL, "");
-        if (url == null || url.isBlank()) {
-            return context.getString(R.string.ai_api_config_unset);
-        }
-        String model = settings.getString(CaptionSettings.AI_API_MODEL, "");
-        if (model != null && !model.isBlank()) {
-            return model.trim();
-        }
-        return "gpt-4o-mini";
+    void refreshLlmSection() {
+        refreshLlmSection(true);
     }
 
-    private String localStatusSummary(Context context) {
-        return context.getString(isLocalPluginInstalled(context)
-                ? R.string.ai_local_plugin_ready : R.string.ai_local_plugin_missing);
+    private void refreshLlmSection(boolean animate) {
+        Context context = getContext();
+        List<LlmProfile> profiles = LlmProfileStore.loadProfiles(settings);
+        String activeId = LlmProfileStore.activeProfileId(settings, profiles);
+        boolean localInstalled = isLocalPluginInstalled(context);
+        String signature = llmProfileSignature(profiles, localInstalled);
+
+        if (!signature.equals(llmListSignature)) {
+            if (animate) {
+                UiMotion.beginTransition(llmCard);
+            }
+            llmListSignature = signature;
+            llmRowHolders.clear();
+            llmListContainer.removeAllViews();
+
+            if (profiles.isEmpty()) {
+                LinearLayout emptyBox = new LinearLayout(context);
+                emptyBox.setOrientation(VERTICAL);
+                emptyBox.setPadding(dp(context, 16), dp(context, 16), dp(context, 16), dp(context, 14));
+                TextView emptyTitle = text(context, R.string.ai_model_empty_title, 15, ON_SURFACE);
+                emptyBox.addView(emptyTitle);
+                TextView emptyDesc = text(context, R.string.ai_model_empty_desc, 13, ON_VARIANT);
+                LayoutParams descLp = new LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                descLp.topMargin = dp(context, 2);
+                emptyBox.addView(emptyDesc, descLp);
+                llmListContainer.addView(emptyBox, new LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            } else {
+                String qwenLabel = context.getString(R.string.ai_engine_local_qwen3);
+                for (int i = 0; i < profiles.size(); i++) {
+                    if (i > 0) {
+                        llmListContainer.addView(AppCards.divider(context, 16), new LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                    }
+                    LlmProfile profile = profiles.get(i);
+                    LinearLayout row = new LinearLayout(context);
+                    row.setOrientation(HORIZONTAL);
+                    row.setGravity(Gravity.CENTER_VERTICAL);
+                    row.setMinimumHeight(dp(context, 56));
+                    row.setPadding(dp(context, 12), dp(context, 10), dp(context, 8), dp(context, 10));
+                    row.setClickable(true);
+                    row.setFocusable(true);
+                    Views.applyCardRowRipple(row, i == 0 ? 20 : 0, 0);
+
+                    MaterialRadioButton radio = new MaterialRadioButton(context);
+                    radio.setClickable(false);
+                    radio.setFocusable(false);
+                    radio.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                    radio.setMinimumWidth(0);
+                    radio.setMinimumHeight(0);
+                    LayoutParams radioLp = new LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    radioLp.setMarginEnd(dp(context, 6));
+                    row.addView(radio, radioLp);
+
+                    LinearLayout textCol = new LinearLayout(context);
+                    textCol.setOrientation(VERTICAL);
+
+                    LinearLayout titleRow = new LinearLayout(context);
+                    titleRow.setOrientation(HORIZONTAL);
+                    titleRow.setGravity(Gravity.CENTER_VERTICAL);
+
+                    TextView title = text(context, 0, 15, ON_SURFACE);
+                    title.setText(profile.displayTitle(qwenLabel));
+                    title.setSingleLine(true);
+                    title.setEllipsize(TextUtils.TruncateAt.END);
+                    LayoutParams titleLp = new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                    titleLp.setMarginEnd(dp(context, 8));
+                    titleRow.addView(title, titleLp);
+
+                    TextView typePill = new TextView(context);
+                    typePill.setText(profile.isLocal() ? R.string.ai_model_type_local : R.string.ai_model_type_online);
+                    typePill.setTextSize(11);
+                    typePill.setTypeface(null, Typeface.BOLD);
+                    typePill.setPadding(dp(context, 7), dp(context, 2), dp(context, 7), dp(context, 2));
+                    titleRow.addView(typePill, new LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                    textCol.addView(titleRow, new LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+                    TextView subtitle = text(context, 0, 13, ON_VARIANT);
+                    subtitle.setText(profile.isLocal()
+                            ? context.getString(localInstalled ? R.string.ai_local_plugin_ready : R.string.ai_local_plugin_missing)
+                            : profile.onlineSubtitle());
+                    subtitle.setSingleLine(true);
+                    subtitle.setEllipsize(TextUtils.TruncateAt.END);
+                    LayoutParams subLp = new LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    subLp.topMargin = dp(context, 2);
+                    textCol.addView(subtitle, subLp);
+
+                    LayoutParams colLp = new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                    colLp.setMarginEnd(dp(context, 4));
+                    row.addView(textCol, colLp);
+
+                    ImageView moreBtn = AppIcons.create(context, AppIcons.MORE_VERT, color(context, ON_VARIANT));
+                    int btnPad = dp(context, 10);
+                    moreBtn.setPadding(btnPad, btnPad, btnPad, btnPad);
+                    moreBtn.setClickable(true);
+                    moreBtn.setFocusable(true);
+                    moreBtn.setContentDescription(context.getString(R.string.ai_model_more_actions));
+                    moreBtn.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+                    Views.applyPillRipple(moreBtn, 22);
+                    moreBtn.setOnClickListener(v -> showProfileActionsMenu(context, moreBtn, profile, localInstalled));
+                    row.addView(moreBtn, new LayoutParams(dp(context, 44), dp(context, 44)));
+
+                    row.setOnClickListener(v -> {
+                        if (llmBinding) return;
+                        LlmProfileStore.setActiveProfile(context, settings, profile.id());
+                        syncLlmSelectionInPlace(profile.id(), isLocalPluginInstalled(context), true);
+                        onSettingsChanged.run();
+                    });
+
+                    llmListContainer.addView(row, new LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                    llmRowHolders.add(new LlmRowHolder(profile, row, radio, title, typePill));
+                }
+            }
+        }
+
+        syncLlmSelectionInPlace(activeId, localInstalled, animate);
     }
 
-    private void refreshLlmSection(Context context) {
-        String mode = currentMode();
-        boolean local = "local".equals(mode);
-        llmModeValue.setText(AiCorrectionSheet.modeLabel(context, mode));
-        llmOnlineConfigValue.setText(onlineConfigSummary(context));
-        boolean installed = isLocalPluginInstalled(context);
-        llmLocalStatus.value().setText(context.getString(
-                installed ? R.string.ai_local_plugin_ready : R.string.ai_local_plugin_missing));
-        llmLocalStatus.chevron().setVisibility(installed ? View.GONE : View.VISIBLE);
-        llmLocalStatus.row().setClickable(!installed);
-        llmLocalStatus.row().setFocusable(!installed);
-        if (installed) {
-            llmLocalStatus.row().setBackground(null);
+    private void syncLlmSelectionInPlace(String activeId, boolean localInstalled, boolean animate) {
+        Context context = getContext();
+        int activeBg = color(context, com.google.android.material.R.attr.colorPrimaryContainer);
+        int activeFg = color(context, com.google.android.material.R.attr.colorOnPrimaryContainer);
+        int idleBg = color(context, com.google.android.material.R.attr.colorSurfaceContainerHighest);
+        int idleFg = color(context, ON_VARIANT);
+
+        LlmProfile activeProfile = null;
+        llmBinding = true;
+        try {
+            for (LlmRowHolder holder : llmRowHolders) {
+                boolean selected = holder.profile.id().equals(activeId);
+                if (selected) {
+                    activeProfile = holder.profile;
+                }
+                if (holder.radio.isChecked() != selected) {
+                    holder.radio.setChecked(selected);
+                }
+                holder.row.setSelected(selected);
+                holder.title.setTypeface(null, selected ? Typeface.BOLD : Typeface.NORMAL);
+                AppExpandable.animateChipColors(holder.typePill,
+                        selected ? activeBg : idleBg,
+                        selected ? activeFg : idleFg,
+                        8);
+            }
+        } finally {
+            llmBinding = false;
+        }
+
+        testLlmBtn.setEnabled(activeProfile != null);
+        boolean showLocalMissing = activeProfile != null && activeProfile.isLocal() && !localInstalled;
+        if (animate) {
+            AppExpandable.setExpanded(llmLocalMissingWrap, showLocalMissing, true);
         } else {
-            Views.applyCardRowRipple(llmLocalStatus.row(), 0, 0);
+            AppExpandable.setImmediate(llmLocalMissingWrap, showLocalMissing, null, 0f, 0f);
         }
-        llmOnlineConfigRow.setVisibility(local ? View.GONE : View.VISIBLE);
-        llmLocalStatus.row().setVisibility(local ? View.VISIBLE : View.GONE);
     }
 
-    private void showRuntimeModeDialog(Context context, Runnable onChanged) {
-        String[] values = {"online", "local"};
-        CharSequence[] labels = {
-                context.getString(R.string.ai_mode_online),
-                context.getString(R.string.ai_mode_local)
-        };
-        int checked = isLocalMode() ? 1 : 0;
+    private static String llmProfileSignature(List<LlmProfile> profiles, boolean localInstalled) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(localInstalled ? '1' : '0').append(';');
+        for (LlmProfile profile : profiles) {
+            sb.append(profile.id()).append(',')
+                    .append(profile.kind().id()).append(',')
+                    .append(profile.name()).append(',')
+                    .append(profile.localPluginId()).append(',')
+                    .append(profile.baseUrl()).append(',')
+                    .append(profile.model()).append(';');
+        }
+        return sb.toString();
+    }
+
+    private void showProfileActionsMenu(Context context, View anchor, LlmProfile profile,
+                                        boolean localInstalled) {
+        PopupMenu menu = new PopupMenu(context, anchor);
+        if (profile.isOnline()) {
+            menu.getMenu().add(0, 1, 0, R.string.ai_model_edit);
+        } else if (!localInstalled) {
+            menu.getMenu().add(0, 2, 0, R.string.ai_model_install_plugin);
+        }
+        menu.getMenu().add(0, 3, 1, R.string.ai_model_delete);
+        menu.setOnMenuItemClickListener(item -> {
+            if (item.getItemId() == 1) {
+                openOnlineProfileEditor(context, profile);
+                return true;
+            }
+            if (item.getItemId() == 2) {
+                if (onOpenPlugin != null) {
+                    onOpenPlugin.accept(profile.localPluginId());
+                }
+                return true;
+            }
+            if (item.getItemId() == 3) {
+                confirmDeleteProfile(context, profile);
+                return true;
+            }
+            return false;
+        });
+        menu.show();
+    }
+
+    private void confirmDeleteProfile(Context context, LlmProfile profile) {
+        String name = profile.displayTitle(context.getString(R.string.ai_engine_local_qwen3));
         new MaterialAlertDialogBuilder(context)
-                .setTitle(R.string.ai_correction_mode)
-                .setSingleChoiceItems(labels, checked, (dialog, which) -> {
-                    dialog.dismiss();
-                    UiMotion.beginTransition(llmCard);
-                    settings.edit().putString(CaptionSettings.AI_CORRECTION_MODE, values[which]).apply();
-                    refreshLlmSection(context);
+                .setTitle(R.string.ai_model_delete_confirm_title)
+                .setMessage(context.getString(R.string.ai_model_delete_confirm_message, name))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(R.string.ai_model_delete, (dialog, which) -> {
+                    LlmProfileStore.deleteProfile(context, settings, profile.id());
+                    refreshLlmSection(true);
+                    onSettingsChanged.run();
+                })
+                .show();
+    }
+
+    private void showAddModelSheet(Context context) {
+        BottomSheetDialog sheet = new BottomSheetDialog(context);
+        LinearLayout root = Views.createSheetRoot(context, context.getString(R.string.ai_model_add_title));
+        LinearLayout list = new LinearLayout(context);
+        list.setOrientation(VERTICAL);
+        list.setPadding(dp(context, 12), 0, dp(context, 12), dp(context, 20));
+        list.addView(addModelSheetRow(context, AppIcons.MEMORY, R.string.ai_mode_local,
+                R.string.ai_model_add_local_desc, () -> {
+                    sheet.dismiss();
+                    showAddLocalModelDialog(context);
+                }), new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        list.addView(addModelSheetRow(context, AppIcons.EXTERNAL, R.string.ai_model_online,
+                R.string.ai_model_add_online_desc, () -> {
+                    sheet.dismiss();
+                    openOnlineProfileEditor(context, null);
+                }), new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(list, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        sheet.setContentView(root);
+        Views.configureBottomSheet(sheet, context);
+        sheet.show();
+    }
+
+    private static LinearLayout addModelSheetRow(Context context, int iconRes, int titleRes,
+                                                 int descRes, Runnable onClick) {
+        LinearLayout row = new LinearLayout(context);
+        row.setOrientation(HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(context, 64));
+        row.setPadding(dp(context, 12), dp(context, 10), dp(context, 12), dp(context, 10));
+        row.setClickable(true);
+        row.setFocusable(true);
+        Views.applyPillRipple(row, 16);
+        UiMotion.attachPressFeedback(row);
+        row.setOnClickListener(view -> onClick.run());
+
+        LinearLayout iconBox = new LinearLayout(context);
+        iconBox.setGravity(Gravity.CENTER);
+        iconBox.setBackground(Views.rounded(context,
+                color(context, com.google.android.material.R.attr.colorPrimaryContainer), 20));
+        ImageView icon = AppIcons.create(context, iconRes,
+                color(context, com.google.android.material.R.attr.colorOnPrimaryContainer));
+        iconBox.addView(icon, new LayoutParams(dp(context, 20), dp(context, 20)));
+        LayoutParams boxParams = new LayoutParams(dp(context, 40), dp(context, 40));
+        boxParams.setMarginEnd(dp(context, 14));
+        row.addView(iconBox, boxParams);
+
+        LinearLayout texts = new LinearLayout(context);
+        texts.setOrientation(VERTICAL);
+        texts.addView(text(context, titleRes, 15, ON_SURFACE));
+        TextView desc = text(context, descRes, 13, ON_VARIANT);
+        LayoutParams descParams = new LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        descParams.topMargin = dp(context, 2);
+        texts.addView(desc, descParams);
+        row.addView(texts, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        return row;
+    }
+
+    private void showAddLocalModelDialog(Context context) {
+        String qwenName = context.getString(R.string.ai_engine_local_qwen3);
+        String status = context.getString(isLocalPluginInstalled(context)
+                ? R.string.ai_local_plugin_ready : R.string.ai_local_plugin_missing);
+        boolean alreadyAdded = LlmProfileStore.hasProfile(settings, LlmProfile.LOCAL_QWEN3_ID);
+        CharSequence optionLabel = context.getString(
+                alreadyAdded ? R.string.ai_model_local_option_added : R.string.ai_model_local_option_status,
+                qwenName, status);
+        new MaterialAlertDialogBuilder(context)
+                .setTitle(R.string.ai_model_add_local_title)
+                .setItems(new CharSequence[] {optionLabel}, (dialog, which) -> {
+                    if (alreadyAdded) {
+                        LlmProfileStore.setActiveProfile(context, settings, LlmProfile.LOCAL_QWEN3_ID);
+                    } else {
+                        LlmProfileStore.saveProfile(context, settings, LlmProfile.localQwen3(), true);
+                    }
+                    refreshLlmSection(true);
                     refreshLlmAvailability();
-                    onChanged.run();
+                    onSettingsChanged.run();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
+    }
+
+    private void openOnlineProfileEditor(Context context, LlmProfile editingProfile) {
+        AiCorrectionSheet sheetContent = new AiCorrectionSheet(context, settings, editingProfile, () -> {
+            refreshLlmAvailability();
+            refreshLlmSection(true);
+            onSettingsChanged.run();
+        });
+        int titleRes = editingProfile == null
+                ? R.string.ai_model_add_online_title
+                : R.string.ai_model_edit_online_title;
+        android.app.Dialog dialog = showEmbeddedSheet(context, titleRes, sheetContent);
+        sheetContent.setOnSavedDismiss(dialog::dismiss);
     }
 
     /** The export language only applies while file translation is on; otherwise explain below the title. */

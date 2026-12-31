@@ -19,6 +19,8 @@ public final class CaptionSettings {
     public static final String AI_API_EXTRA_BODY = "ai_api_extra_body";
     public static final String AI_API_THINKING_SCHEME = "ai_api_thinking_scheme";
     public static final String AI_API_VERIFIED_HASH = "ai_api_verified_hash";
+    public static final String AI_LLM_PROFILES = "ai_llm_profiles";
+    public static final String AI_ACTIVE_LLM_ID = "ai_active_llm_id";
     public static final String AI_LIVE_CORRECTION = "ai_live_correction";
     public static final String AI_FILE_CORRECTION = "ai_file_correction";
     public static final String AI_LIVE_TRANSLATE = "ai_live_translate";

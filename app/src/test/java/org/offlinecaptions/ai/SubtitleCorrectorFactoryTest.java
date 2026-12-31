@@ -40,6 +40,33 @@ public class SubtitleCorrectorFactoryTest {
                 SubtitleCorrectorFactory.resolveExportLanguage(new FakePrefs(data)));
     }
 
+    @Test
+    public void fileLlmConfiguredFollowsActiveProfileInList() {
+        org.junit.Assert.assertFalse(SubtitleCorrectorFactory.isFileLlmConfigured(
+                id -> true, new FakePrefs(new HashMap<>())));
+
+        LlmProfile online = LlmProfile.online("online:1", "API", "https://api.example.com/v1", "gpt-4o", "", "none", "h");
+        LlmProfile local = LlmProfile.localQwen3();
+        String json = LlmProfileStore.encodeJson(java.util.List.of(online, local));
+
+        Map<String, Object> onlineActive = new HashMap<>();
+        onlineActive.put(CaptionSettings.AI_LLM_PROFILES, json);
+        onlineActive.put(CaptionSettings.AI_ACTIVE_LLM_ID, "online:1");
+        org.junit.Assert.assertTrue(SubtitleCorrectorFactory.isFileLlmConfigured(
+                id -> false, new FakePrefs(onlineActive)));
+
+        Map<String, Object> localActive = new HashMap<>();
+        localActive.put(CaptionSettings.AI_LLM_PROFILES, json);
+        localActive.put(CaptionSettings.AI_ACTIVE_LLM_ID, LlmProfile.LOCAL_QWEN3_ID);
+        org.junit.Assert.assertFalse(SubtitleCorrectorFactory.isFileLlmConfigured(
+                id -> false, new FakePrefs(localActive)));
+        org.junit.Assert.assertTrue(SubtitleCorrectorFactory.isFileLlmConfigured(
+                LlmProfile.LOCAL_QWEN3_ID.equals("local:" + org.offlinecaptions.recognition.models.LocalLlmCorrector.QWEN3_LLM_ID)
+                        ? org.offlinecaptions.recognition.models.LocalLlmCorrector.QWEN3_LLM_ID::equals
+                        : id -> false,
+                new FakePrefs(localActive)));
+    }
+
     private static final class FakePrefs implements SharedPreferences {
         private final Map<String, Object> values;
 

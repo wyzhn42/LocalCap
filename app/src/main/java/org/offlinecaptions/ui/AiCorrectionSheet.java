@@ -29,8 +29,9 @@ import com.google.android.material.textfield.TextInputLayout;
 
 import org.offlinecaptions.R;
 import org.offlinecaptions.ai.AiEndpointProber;
+import org.offlinecaptions.ai.LlmProfile;
+import org.offlinecaptions.ai.LlmProfileStore;
 import org.offlinecaptions.ai.ThinkingDisableScheme;
-import org.offlinecaptions.settings.CaptionSettings;
 import org.offlinecaptions.settings.SecretStore;
 
 import java.util.Collections;
@@ -39,16 +40,18 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/** Online API endpoint, credential, model, and advanced request configuration panel with mandatory verify-before-save. */
-@SuppressLint("ViewConstructor") // Built programmatically with SharedPreferences.
+/** Online API profile editor with mandatory connection verification before saving. */
+@SuppressLint("ViewConstructor") // Built programmatically with SharedPreferences and optional profile.
 final class AiCorrectionSheet extends LinearLayout {
     private final SharedPreferences settings;
+    private final LlmProfile editingProfile;
     private final Runnable onChanged;
     private final TextInputLayout keyLayout;
     private final TextInputLayout customHeadersLayout;
     private final TextInputEditText urlInput;
     private final TextInputEditText keyInput;
     private final TextInputEditText modelInput;
+    private final TextInputEditText nameInput;
     private final TextInputEditText customHeadersInput;
     private final TextInputEditText extraBodyInput;
     private final MaterialButton verifyBtn;
@@ -62,16 +65,18 @@ final class AiCorrectionSheet extends LinearLayout {
     private Runnable onSavedDismiss;
     private boolean binding;
     private boolean probing;
-    private String savedUrl = "";
+    private String savedName = "";
     private String savedHash = "";
     private boolean savedWasVerified;
     private String verifiedHash = "";
     private ThinkingDisableScheme verifiedScheme = ThinkingDisableScheme.NONE;
     private List<String> discoveredModels = Collections.emptyList();
 
-    AiCorrectionSheet(Context context, SharedPreferences settings, Runnable onChanged) {
+    AiCorrectionSheet(Context context, SharedPreferences settings, LlmProfile editingProfile,
+                      Runnable onChanged) {
         super(context);
         this.settings = settings;
+        this.editingProfile = editingProfile;
         this.onChanged = onChanged;
         setOrientation(VERTICAL);
 
@@ -89,6 +94,10 @@ final class AiCorrectionSheet extends LinearLayout {
         TextInputLayout modelLayout = createLayout(R.string.ai_api_model, R.string.ai_api_model_hint);
         modelInput = createInput(modelLayout, InputType.TYPE_CLASS_TEXT, false, false, false);
         add(this, modelLayout, 10);
+
+        TextInputLayout nameLayout = createLayout(R.string.ai_model_name_label, R.string.ai_model_name_hint);
+        nameInput = createInput(nameLayout, InputType.TYPE_CLASS_TEXT, false, false, false);
+        add(this, nameLayout, 10);
 
         LinearLayout advancedHeader = new LinearLayout(context);
         advancedHeader.setOrientation(HORIZONTAL);
@@ -150,7 +159,7 @@ final class AiCorrectionSheet extends LinearLayout {
         probeStatus.setVisibility(View.GONE);
         add(this, probeStatus, 8);
 
-        TextWatcher draftWatcher = new TextWatcher() {
+        TextWatcher apiWatcher = new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
             @Override public void afterTextChanged(Editable s) {
@@ -167,20 +176,37 @@ final class AiCorrectionSheet extends LinearLayout {
                 updateActionState(true);
             }
         };
-        urlInput.addTextChangedListener(draftWatcher);
-        keyInput.addTextChangedListener(draftWatcher);
-        modelInput.addTextChangedListener(draftWatcher);
-        customHeadersInput.addTextChangedListener(draftWatcher);
-        extraBodyInput.addTextChangedListener(draftWatcher);
+        urlInput.addTextChangedListener(apiWatcher);
+        keyInput.addTextChangedListener(apiWatcher);
+        modelInput.addTextChangedListener(apiWatcher);
+        customHeadersInput.addTextChangedListener(apiWatcher);
+        extraBodyInput.addTextChangedListener(apiWatcher);
 
-        reloadFromSettings();
+        // Changing only the optional display alias keeps existing API verification intact.
+        nameInput.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) {
+                if (binding) return;
+                updateActionState(false);
+            }
+        });
+
+        loadProfile(editingProfile);
     }
 
     void setOnSavedDismiss(Runnable onSavedDismiss) {
         this.onSavedDismiss = onSavedDismiss;
     }
 
-    void reloadFromSettings() {
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        probeGeneration.incrementAndGet();
+        probeExecutor.shutdownNow();
+    }
+
+    private void loadProfile(LlmProfile profile) {
         Context context = getContext();
         probeGeneration.incrementAndGet();
         probing = false;
@@ -189,14 +215,36 @@ final class AiCorrectionSheet extends LinearLayout {
         keyLayout.setError(null);
         customHeadersLayout.setError(null);
 
-        savedUrl = settings.getString(CaptionSettings.AI_API_BASE_URL, "");
-        String savedKey = SecretStore.readApiKey(context);
-        String savedModel = settings.getString(CaptionSettings.AI_API_MODEL, "");
-        String savedHeaders = SecretStore.readCustomHeaders(context);
-        String savedExtra = settings.getString(CaptionSettings.AI_API_EXTRA_BODY, "");
-        ThinkingDisableScheme storedScheme = ThinkingDisableScheme.fromId(
-                settings.getString(CaptionSettings.AI_API_THINKING_SCHEME, ""));
-        String storedVerifiedHash = settings.getString(CaptionSettings.AI_API_VERIFIED_HASH, "");
+        if (profile == null) {
+            savedName = "";
+            savedHash = "";
+            savedWasVerified = false;
+            verifiedHash = "";
+            verifiedScheme = ThinkingDisableScheme.NONE;
+            binding = true;
+            try {
+                urlInput.setText("");
+                keyInput.setText("");
+                modelInput.setText("");
+                nameInput.setText("");
+                customHeadersInput.setText("");
+                extraBodyInput.setText("");
+            } finally {
+                binding = false;
+            }
+            updateActionState(false);
+            showStatus(context.getString(R.string.ai_api_verify_required), ON_VARIANT);
+            return;
+        }
+
+        String savedUrl = profile.baseUrl();
+        String savedKey = LlmProfileStore.readApiKey(context, profile);
+        String savedModel = profile.model();
+        savedName = profile.name();
+        String savedHeaders = LlmProfileStore.readCustomHeaders(context, profile);
+        String savedExtra = profile.extraBody();
+        ThinkingDisableScheme storedScheme = ThinkingDisableScheme.fromId(profile.thinkingSchemeId());
+        String storedVerifiedHash = profile.verifiedHash();
 
         savedHash = ThinkingDisableScheme.configHash(savedUrl, savedKey, savedModel, savedHeaders, savedExtra);
         savedWasVerified = !savedUrl.isBlank() && savedHash.equals(storedVerifiedHash);
@@ -208,6 +256,7 @@ final class AiCorrectionSheet extends LinearLayout {
             urlInput.setText(savedUrl);
             keyInput.setText(savedKey);
             modelInput.setText(savedModel);
+            nameInput.setText(savedName);
             customHeadersInput.setText(savedHeaders);
             extraBodyInput.setText(savedExtra);
         } finally {
@@ -296,28 +345,7 @@ final class AiCorrectionSheet extends LinearLayout {
     private void saveDraft() {
         Context context = getContext();
         String rawUrl = textOf(urlInput);
-        boolean isClearing = rawUrl.isEmpty();
-        boolean isDirty = isDirty(rawUrl);
-        if (probing) return;
-        if (isClearing) {
-            if (!isDirty) return;
-            if (!SecretStore.writeApiKey(context, "")) {
-                keyLayout.setError(context.getString(R.string.ai_secret_save_failed));
-                return;
-            }
-            if (!SecretStore.writeCustomHeaders(context, "")) {
-                customHeadersLayout.setError(context.getString(R.string.ai_secret_save_failed));
-                return;
-            }
-            settings.edit()
-                    .remove(CaptionSettings.AI_API_BASE_URL)
-                    .remove(CaptionSettings.AI_API_MODEL)
-                    .remove(CaptionSettings.AI_API_EXTRA_BODY)
-                    .remove(CaptionSettings.AI_API_THINKING_SCHEME)
-                    .remove(CaptionSettings.AI_API_VERIFIED_HASH)
-                    .apply();
-            onChanged.run();
-            if (onSavedDismiss != null) onSavedDismiss.run();
+        if (probing || rawUrl.isEmpty()) {
             return;
         }
         String currentHash = draftHash();
@@ -326,51 +354,45 @@ final class AiCorrectionSheet extends LinearLayout {
             updateActionState(false);
             return;
         }
+        String profileId = editingProfile != null ? editingProfile.id() : LlmProfile.newOnlineId();
         String key = textOf(keyInput);
         String customHeaders = textOf(customHeadersInput);
-        if (!SecretStore.writeApiKey(context, key)) {
+        if (!SecretStore.writeProfileApiKey(context, profileId, key)) {
             keyLayout.setError(context.getString(R.string.ai_secret_save_failed));
             return;
         }
-        if (!SecretStore.writeCustomHeaders(context, customHeaders)) {
+        if (!SecretStore.writeProfileCustomHeaders(context, profileId, customHeaders)) {
             customHeadersLayout.setError(context.getString(R.string.ai_secret_save_failed));
             return;
         }
         String normalizedUrl = AiEndpointProber.normalizeBase(rawUrl);
         String model = textOf(modelInput);
+        String displayName = textOf(nameInput);
         String extraBody = textOf(extraBodyInput);
         String persistedHash = ThinkingDisableScheme.configHash(
                 normalizedUrl, key, model, customHeaders, extraBody);
-        settings.edit()
-                .putString(CaptionSettings.AI_API_BASE_URL, normalizedUrl)
-                .putString(CaptionSettings.AI_API_MODEL, model)
-                .putString(CaptionSettings.AI_API_EXTRA_BODY, extraBody)
-                .putString(CaptionSettings.AI_API_THINKING_SCHEME, verifiedScheme.id())
-                .putString(CaptionSettings.AI_API_VERIFIED_HASH, persistedHash)
-                .apply();
+        LlmProfile saved = LlmProfile.online(
+                profileId, displayName, normalizedUrl, model, extraBody,
+                verifiedScheme.id(), persistedHash);
+        LlmProfileStore.saveProfile(context, settings, saved, editingProfile == null);
         onChanged.run();
         if (onSavedDismiss != null) onSavedDismiss.run();
     }
 
     private void updateActionState(boolean fromEdit) {
-        String rawUrl = textOf(urlInput);
-        boolean isClearing = rawUrl.isEmpty();
-        boolean isDirty = isDirty(rawUrl);
-        boolean isVerified = !isClearing && draftHash().equals(verifiedHash);
-        verifyBtn.setEnabled(!probing && !isClearing);
-        saveBtn.setEnabled(!probing && (isClearing ? isDirty : (isVerified && (isDirty || !savedWasVerified))));
+        boolean hasUrl = !textOf(urlInput).isEmpty();
+        boolean isVerified = hasUrl && draftHash().equals(verifiedHash);
+        boolean nameChanged = !textOf(nameInput).equals(savedName);
+        boolean isDirty = editingProfile == null || !draftHash().equals(savedHash) || nameChanged;
+        verifyBtn.setEnabled(!probing && hasUrl);
+        saveBtn.setEnabled(!probing && hasUrl && isVerified && (isDirty || !savedWasVerified));
         if (fromEdit) {
-            if (!isClearing && !isVerified && isDirty) {
+            if (hasUrl && !isVerified && isDirty) {
                 showStatus(getContext().getString(R.string.ai_api_verify_required), ON_VARIANT);
-            } else if (isClearing) {
+            } else if (!hasUrl) {
                 probeStatus.setVisibility(View.GONE);
             }
         }
-    }
-
-    private boolean isDirty(String rawUrl) {
-        boolean isClearing = rawUrl.isEmpty();
-        return !draftHash().equals(savedHash) || (isClearing && !savedUrl.isBlank());
     }
 
     private String draftHash() {
@@ -391,7 +413,9 @@ final class AiCorrectionSheet extends LinearLayout {
             case UNSUPPORTED -> context.getString(R.string.ai_api_verify_ok_unsupported);
             default -> context.getString(R.string.ai_api_verify_ok_scheme, effective.displayParam());
         };
-        int colorAttr = effective == ThinkingDisableScheme.UNSUPPORTED ? androidx.appcompat.R.attr.colorError : androidx.appcompat.R.attr.colorPrimary;
+        int colorAttr = effective == ThinkingDisableScheme.UNSUPPORTED
+                ? androidx.appcompat.R.attr.colorError
+                : androidx.appcompat.R.attr.colorPrimary;
         showStatus(message, colorAttr);
     }
 
@@ -440,15 +464,5 @@ final class AiCorrectionSheet extends LinearLayout {
     private static String textOf(TextInputEditText input) {
         Editable e = input.getText();
         return e == null ? "" : e.toString().trim();
-    }
-
-    static CharSequence modeLabel(Context context, String mode) {
-        return context.getString("local".equals(mode) ? R.string.ai_mode_local : R.string.ai_mode_online);
-    }
-
-    static CharSequence engineLabel(Context context, String mode) {
-        return context.getString("local".equals(mode)
-                ? R.string.ai_engine_local_qwen3
-                : R.string.ai_engine_online_openai);
     }
 }
