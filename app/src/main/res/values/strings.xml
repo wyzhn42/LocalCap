@@ -228,7 +228,9 @@
     <string name="translate_target_custom_empty">Enter a target language</string>
     <string name="translate_mode_preview_target_desc">Shows translation only</string>
     <string name="translate_mode_preview_bilingual_desc">Source and translation in one block</string>
-    <string name="translate_mode_preview_split_desc">Split panes in live overlay; merged bilingual in file export</string>
+    <string name="translate_mode_preview_split_desc">Separate source and translation panes in the live overlay</string>
+    <string name="ai_requires_available_llm">Requires an available language model</string>
+    <string name="translate_needs_live_switch">Turn on live translation to choose</string>
     <string name="translate_preview_src_en" translatable="false">The weather is nice today. Let’s go for a walk.</string>
     <string name="translate_preview_dst_zh" translatable="false">今天天气真不错，我们出去走走吧。</string>
     <string name="qs_tile_state_on">On</string>

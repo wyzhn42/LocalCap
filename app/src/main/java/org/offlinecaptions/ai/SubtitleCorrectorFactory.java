@@ -78,6 +78,14 @@ public final class SubtitleCorrectorFactory {
         return prefs.getBoolean(CaptionSettings.AI_FILE_CORRECTION, CaptionSettings.DEFAULT_AI_FILE_CORRECTION);
     }
 
+    public static boolean isLlmAvailable(Context context, SharedPreferences prefs) {
+        return isFileLlmConfigured(context, prefs);
+    }
+
+    public static boolean isLlmAvailable(ModelLibrary library, SharedPreferences prefs) {
+        return isFileLlmConfigured(library, prefs);
+    }
+
     public static boolean isFileLlmConfigured(Context context, SharedPreferences prefs) {
         return isFileLlmConfigured(new ModelLibrary(context.getApplicationContext()), prefs);
     }
@@ -129,11 +137,11 @@ public final class SubtitleCorrectorFactory {
     }
 
     public static String resolveTargetLanguage(SharedPreferences prefs, boolean isFile) {
-        String global = prefs.getString(CaptionSettings.TRANSLATE_TARGET_LANG, "");
-        if (!global.isBlank()) return global;
-        String legacy = prefs.getString(isFile
+        String scoped = prefs.getString(isFile
                 ? CaptionSettings.AI_FILE_TARGET_LANG : CaptionSettings.AI_LIVE_TARGET_LANG, "");
-        if (!legacy.isBlank()) return legacy;
+        if (!scoped.isBlank()) return scoped;
+        String legacyGlobal = prefs.getString(CaptionSettings.TRANSLATE_TARGET_LANG, "");
+        if (!legacyGlobal.isBlank()) return legacyGlobal;
         return "Simplified Chinese";
     }
 

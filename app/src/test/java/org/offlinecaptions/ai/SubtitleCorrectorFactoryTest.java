@@ -67,6 +67,34 @@ public class SubtitleCorrectorFactoryTest {
                 new FakePrefs(localActive)));
     }
 
+    @Test
+    public void targetLanguagesFallbackToLegacyAndResolveIndependently() {
+        FakePrefs empty = new FakePrefs(new HashMap<>());
+        assertEquals("Simplified Chinese", SubtitleCorrectorFactory.resolveTargetLanguage(empty, false));
+        assertEquals("Simplified Chinese", SubtitleCorrectorFactory.resolveTargetLanguage(empty, true));
+
+        Map<String, Object> legacyOnly = new HashMap<>();
+        legacyOnly.put(CaptionSettings.TRANSLATE_TARGET_LANG, "Japanese");
+        FakePrefs legacyPrefs = new FakePrefs(legacyOnly);
+        assertEquals("Japanese", SubtitleCorrectorFactory.resolveTargetLanguage(legacyPrefs, false));
+        assertEquals("Japanese", SubtitleCorrectorFactory.resolveTargetLanguage(legacyPrefs, true));
+
+        Map<String, Object> scoped = new HashMap<>();
+        scoped.put(CaptionSettings.TRANSLATE_TARGET_LANG, "Japanese");
+        scoped.put(CaptionSettings.AI_LIVE_TARGET_LANG, "Korean");
+        scoped.put(CaptionSettings.AI_FILE_TARGET_LANG, "French");
+        FakePrefs scopedPrefs = new FakePrefs(scoped);
+        assertEquals("Korean", SubtitleCorrectorFactory.resolveTargetLanguage(scopedPrefs, false));
+        assertEquals("French", SubtitleCorrectorFactory.resolveTargetLanguage(scopedPrefs, true));
+
+        Map<String, Object> liveOnlyScoped = new HashMap<>();
+        liveOnlyScoped.put(CaptionSettings.TRANSLATE_TARGET_LANG, "Japanese");
+        liveOnlyScoped.put(CaptionSettings.AI_LIVE_TARGET_LANG, "German");
+        FakePrefs partialPrefs = new FakePrefs(liveOnlyScoped);
+        assertEquals("German", SubtitleCorrectorFactory.resolveTargetLanguage(partialPrefs, false));
+        assertEquals("Japanese", SubtitleCorrectorFactory.resolveTargetLanguage(partialPrefs, true));
+    }
+
     private static final class FakePrefs implements SharedPreferences {
         private final Map<String, Object> values;
 

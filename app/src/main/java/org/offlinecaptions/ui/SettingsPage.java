@@ -68,10 +68,14 @@ final class SettingsPage extends LinearLayout {
     private final LinearLayout llmLocalMissingWrap;
     private final MaterialButton testLlmBtn;
     private final List<LlmRowHolder> llmRowHolders = new ArrayList<>();
-    private final MaterialSwitch liveLlmSwitch;
+    private final SwitchRow liveLlmRow;
+    private final SwitchRow liveTranslateRow;
+    private final PickerRow liveTargetRow;
+    private final PickerRow liveDisplayModeRow;
+    private final SwitchRow fileLlmRow;
+    private final SwitchRow fileTranslateRow;
+    private final PickerRow fileTargetRow;
     private final TextView overlayStyleValue;
-    private final TextView liveTranslateDetail;
-    private final TextView fileTranslateDetail;
     private final PickerRow fileExport;
     private final TextView exportAppliesNext;
     private final SharedPreferences settings;
@@ -105,7 +109,7 @@ final class SettingsPage extends LinearLayout {
                 currentLanguageLabel(context), valueView -> showLanguageDialog(context)));
         Views.applyCardRowRipple(langRow, 20, 20);
 
-        // 2. Live captions (module toggles only; sliders live in rounded M3 bottom sheet)
+        // 2. Live captions (module toggles + independent live translation options; sliders live in sheet)
         liveSection = sectionHeading(context, R.string.settings_live_captions);
         add(this, liveSection, 24);
         LinearLayout liveCard = groupedCard(context, 8);
@@ -115,7 +119,7 @@ final class SettingsPage extends LinearLayout {
                 valueView -> showEmbeddedSheet(context, R.string.settings_overlay_style, overlayContent));
         Views.applyCardRowRipple(rowOf(overlayStyleValue), 20, 0);
         addDivider(liveCard);
-        liveLlmSwitch = addSwitchRow(liveCard, R.string.ai_live_correction, 0, R.string.badge_experimental,
+        liveLlmRow = addSwitchRowEntry(liveCard, R.string.ai_live_correction, 0, R.string.badge_experimental,
                 settings.getBoolean(CaptionSettings.AI_LIVE_CORRECTION, false), checked -> {
                     settings.edit().putBoolean(CaptionSettings.AI_LIVE_CORRECTION, checked).apply();
                     if (checked && isLocalMode()) {
@@ -127,24 +131,26 @@ final class SettingsPage extends LinearLayout {
                     }
                     onSettingsChanged.run();
                 });
-        Views.applyCardRowRipple((View) liveLlmSwitch.getParent(), 0, 0);
         addDivider(liveCard);
-        liveTranslateDetail = addSwitchRowWithDetail(liveCard, R.string.translate_live_switch,
-                R.string.badge_experimental, translateSummary(context, false),
+        liveTranslateRow = addSwitchRowEntry(liveCard, R.string.translate_live_switch,
+                0, R.string.badge_experimental,
                 SubtitleCorrectorFactory.isLiveTranslateEnabled(settings),
                 checked -> {
                     settings.edit().putBoolean(CaptionSettings.AI_LIVE_TRANSLATE, checked).apply();
-                    refreshTranslationSummaries(context);
+                    refreshLlmDependentControls(context);
                     onSettingsChanged.run();
                 });
+        addDivider(liveCard);
+        liveTargetRow = addPickerRowEntry(liveCard, R.string.translate_target_label, 0, "",
+                valueView -> showTargetLangDialog(context, false, onSettingsChanged));
+        addDivider(liveCard);
+        liveDisplayModeRow = addPickerRowEntry(liveCard, R.string.translate_mode_label, 0, "",
+                valueView -> showLiveDisplayModeSheet(context, onSettingsChanged));
         if (android.os.Build.VERSION.SDK_INT >= 33) {
-            Views.applyCardRowRipple(rowOf(liveTranslateDetail), 0, 0);
             addDivider(liveCard);
             View qsTileRow = addActionRow(liveCard, R.string.qs_tile_add_title, R.string.qs_tile_add_detail,
                     () -> QuickSettingsTileSheet.show(context));
             Views.applyCardRowRipple(qsTileRow, 0, 20);
-        } else {
-            Views.applyCardRowRipple(rowOf(liveTranslateDetail), 0, 20);
         }
 
         // 3. File subtitles (matches tab name; pause splitting and LLM correction default ON)
@@ -178,40 +184,25 @@ final class SettingsPage extends LinearLayout {
                 });
         Views.applyCardRowRipple((View) introSwitch.getParent(), 0, 0);
         addDivider(fileCard);
-        MaterialSwitch fileLlmSwitch = addSwitchRow(fileCard, R.string.ai_file_correction, R.string.ai_file_correction_detail,
+        fileLlmRow = addSwitchRowEntry(fileCard, R.string.ai_file_correction, R.string.ai_file_correction_detail,
                 0, SubtitleCorrectorFactory.isFileCorrectionEnabled(settings), checked -> {
                     settings.edit().putBoolean(CaptionSettings.AI_FILE_CORRECTION, checked).apply();
                     onSettingsChanged.run();
                 });
-        Views.applyCardRowRipple((View) fileLlmSwitch.getParent(), 0, 0);
         addDivider(fileCard);
-        fileTranslateDetail = addSwitchRowWithDetail(fileCard, R.string.translate_file_switch, 0,
-                translateSummary(context, true),
+        fileTranslateRow = addSwitchRowEntry(fileCard, R.string.translate_file_switch, 0, 0,
                 SubtitleCorrectorFactory.isFileTranslateEnabled(settings),
                 checked -> {
                     settings.edit().putBoolean(CaptionSettings.AI_FILE_TRANSLATE, checked).apply();
-                    refreshTranslationSummaries(context);
-                    refreshFileExportRow(context);
+                    refreshLlmDependentControls(context);
                     onSettingsChanged.run();
                 });
-        Views.applyCardRowRipple(rowOf(fileTranslateDetail), 0, 0);
+        addDivider(fileCard);
+        fileTargetRow = addPickerRowEntry(fileCard, R.string.translate_target_label, 0, "",
+                valueView -> showTargetLangDialog(context, true, onSettingsChanged));
         addDivider(fileCard);
         fileExport = addPickerRowEntry(fileCard, R.string.export_language_label, 0, "",
                 valueView -> showExportLanguageDialog(context, onSettingsChanged));
-        refreshFileExportRow(context);
-
-        // 4. Dedicated Translation section (custom target language + visual display mode preview)
-        add(this, sectionHeading(context, R.string.settings_translation), 24);
-        LinearLayout transCard = groupedCard(context, 8);
-        View targetRow = rowOf(addPickerRow(transCard, R.string.translate_target_label, 0,
-                SubtitleLanguages.label(context, SubtitleCorrectorFactory.resolveTargetLanguage(settings, false)),
-                valueView -> showGlobalTargetLangDialog(context, valueView, onSettingsChanged)));
-        Views.applyCardRowRipple(targetRow, 20, 0);
-        addDivider(transCard);
-        View modePreviewRow = rowOf(addPickerRow(transCard, R.string.translate_mode_label, 0,
-                SubtitleLanguages.modeLabel(context, SubtitleCorrectorFactory.resolveDisplayMode(settings, true)),
-                valueView -> showGlobalDisplayModeSheet(context, valueView, onSettingsChanged)));
-        Views.applyCardRowRipple(modePreviewRow, 0, 20);
 
         // 5. Language model: Saved model list (local/online) -> Add model -> Test action
         LlmProfileStore.ensureMigrated(context, settings);
@@ -277,7 +268,7 @@ final class SettingsPage extends LinearLayout {
         add(llmCard, llmBtnWrap, 0);
 
         refreshLlmSection(false);
-        refreshLlmAvailability();
+        refreshLlmDependentControls(context);
 
         // 6. Diagnostics
         add(this, sectionHeading(context, R.string.settings_diagnostics), 24);
@@ -364,8 +355,80 @@ final class SettingsPage extends LinearLayout {
         return active != null && active.isLocal();
     }
 
-    private void refreshLlmAvailability() {
-        liveLlmSwitch.setEnabled(true);
+    private void refreshLlmDependentControls(Context context) {
+        boolean llmAvailable = SubtitleCorrectorFactory.isLlmAvailable(context, settings);
+        boolean liveTranslate = SubtitleCorrectorFactory.isLiveTranslateEnabled(settings);
+        boolean fileTranslate = SubtitleCorrectorFactory.isFileTranslateEnabled(settings);
+        int liveModeBottomRadius = android.os.Build.VERSION.SDK_INT >= 33 ? 0 : 20;
+
+        applySwitchRowState(liveLlmRow, llmAvailable, R.string.ai_requires_available_llm, 0, 0);
+        applySwitchRowState(liveTranslateRow, llmAvailable, R.string.ai_requires_available_llm, 0, 0);
+        applyPickerRowState(liveTargetRow, llmAvailable && liveTranslate,
+                SubtitleLanguages.label(context, SubtitleCorrectorFactory.resolveTargetLanguage(settings, false)),
+                !llmAvailable ? R.string.ai_requires_available_llm : R.string.translate_needs_live_switch,
+                0, 0);
+        applyPickerRowState(liveDisplayModeRow, llmAvailable && liveTranslate,
+                SubtitleLanguages.modeLabel(context, SubtitleCorrectorFactory.resolveDisplayMode(settings, true)),
+                !llmAvailable ? R.string.ai_requires_available_llm : R.string.translate_needs_live_switch,
+                0, liveModeBottomRadius);
+
+        applySwitchRowState(fileLlmRow, llmAvailable, R.string.ai_requires_available_llm, 0, 0);
+        applySwitchRowState(fileTranslateRow, llmAvailable, R.string.ai_requires_available_llm, 0, 0);
+        applyPickerRowState(fileTargetRow, llmAvailable && fileTranslate,
+                SubtitleLanguages.label(context, SubtitleCorrectorFactory.resolveTargetLanguage(settings, true)),
+                !llmAvailable ? R.string.ai_requires_available_llm : R.string.export_language_needs_translate,
+                0, 0);
+        applyPickerRowState(fileExport, llmAvailable && fileTranslate,
+                SubtitleLanguages.exportLabel(context, SubtitleCorrectorFactory.resolveExportLanguage(settings)),
+                !llmAvailable ? R.string.ai_requires_available_llm : R.string.export_language_needs_translate,
+                0, 20);
+    }
+
+    private static void applySwitchRowState(SwitchRow entry, boolean enabled, int disabledReasonRes,
+                                            int topRadiusDp, int bottomRadiusDp) {
+        entry.row().setEnabled(enabled);
+        entry.row().setClickable(enabled);
+        entry.row().setFocusable(enabled);
+        entry.toggle().setEnabled(enabled);
+        entry.row().setAlpha(enabled ? 1f : 0.55f);
+        if (enabled) {
+            if (entry.row().getBackground() == null) {
+                Views.applyCardRowRipple(entry.row(), topRadiusDp, bottomRadiusDp);
+            }
+            if (entry.defaultDetailRes() != 0) {
+                entry.detail().setText(entry.defaultDetailRes());
+                entry.detail().setVisibility(View.VISIBLE);
+            } else {
+                entry.detail().setVisibility(View.GONE);
+            }
+        } else {
+            entry.row().setBackground(null);
+            entry.detail().setText(disabledReasonRes);
+            entry.detail().setVisibility(View.VISIBLE);
+        }
+    }
+
+    private static void applyPickerRowState(PickerRow entry, boolean enabled, CharSequence activeValue,
+                                            int disabledReasonRes, int topRadiusDp, int bottomRadiusDp) {
+        entry.row().setEnabled(enabled);
+        entry.row().setClickable(enabled);
+        entry.row().setFocusable(enabled);
+        entry.row().setAlpha(enabled ? 1f : 0.55f);
+        if (enabled) {
+            entry.value().setVisibility(View.VISIBLE);
+            entry.value().setText(activeValue);
+            entry.detail().setVisibility(View.GONE);
+            entry.chevron().setVisibility(View.VISIBLE);
+            if (entry.row().getBackground() == null) {
+                Views.applyCardRowRipple(entry.row(), topRadiusDp, bottomRadiusDp);
+            }
+        } else {
+            entry.value().setVisibility(View.GONE);
+            entry.detail().setVisibility(View.VISIBLE);
+            entry.detail().setText(disabledReasonRes);
+            entry.chevron().setVisibility(View.GONE);
+            entry.row().setBackground(null);
+        }
     }
 
     private boolean isLocalPluginInstalled(Context context) {
@@ -537,6 +600,7 @@ final class SettingsPage extends LinearLayout {
         } else {
             AppExpandable.setImmediate(llmLocalMissingWrap, showLocalMissing, null, 0f, 0f);
         }
+        refreshLlmDependentControls(context);
     }
 
     private static String llmProfileSignature(List<LlmProfile> profiles, boolean localInstalled) {
@@ -671,7 +735,6 @@ final class SettingsPage extends LinearLayout {
                         LlmProfileStore.saveProfile(context, settings, LlmProfile.localQwen3(), true);
                     }
                     refreshLlmSection(true);
-                    refreshLlmAvailability();
                     onSettingsChanged.run();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
@@ -680,7 +743,6 @@ final class SettingsPage extends LinearLayout {
 
     private void openOnlineProfileEditor(Context context, LlmProfile editingProfile) {
         AiCorrectionSheet sheetContent = new AiCorrectionSheet(context, settings, editingProfile, () -> {
-            refreshLlmAvailability();
             refreshLlmSection(true);
             onSettingsChanged.run();
         });
@@ -691,31 +753,9 @@ final class SettingsPage extends LinearLayout {
         sheetContent.setOnSavedDismiss(dialog::dismiss);
     }
 
-    /** The export language only applies while file translation is on; otherwise explain below the title. */
-    private void refreshFileExportRow(Context context) {
-        boolean translate = SubtitleCorrectorFactory.isFileTranslateEnabled(settings);
-        fileExport.row().setEnabled(translate);
-        fileExport.row().setClickable(translate);
-        fileExport.row().setFocusable(translate);
-        fileExport.row().setAlpha(translate ? 1f : 0.55f);
-        if (translate) {
-            fileExport.value().setVisibility(View.VISIBLE);
-            fileExport.value().setText(SubtitleLanguages.exportLabel(
-                    context, SubtitleCorrectorFactory.resolveExportLanguage(settings)));
-            fileExport.detail().setVisibility(View.GONE);
-            fileExport.chevron().setVisibility(View.VISIBLE);
-            Views.applyCardRowRipple(fileExport.row(), 0, 20);
-        } else {
-            fileExport.value().setVisibility(View.GONE);
-            fileExport.detail().setVisibility(View.VISIBLE);
-            fileExport.detail().setText(R.string.export_language_needs_translate);
-            fileExport.chevron().setVisibility(View.GONE);
-            fileExport.row().setBackground(null);
-        }
-    }
-
     private void showExportLanguageDialog(Context context, Runnable onChanged) {
-        if (!SubtitleCorrectorFactory.isFileTranslateEnabled(settings)) return;
+        if (!SubtitleCorrectorFactory.isLlmAvailable(context, settings)
+                || !SubtitleCorrectorFactory.isFileTranslateEnabled(settings)) return;
         String[] values = SubtitleLanguages.exportValues();
         String[] labels = SubtitleLanguages.exportLabels(context);
         String[] details = SubtitleLanguages.exportDetails(context);
@@ -737,7 +777,7 @@ final class SettingsPage extends LinearLayout {
             card.setOnClickListener(v -> {
                 dialog.dismiss();
                 settings.edit().putString(CaptionSettings.FILE_EXPORT_LANGUAGE, value).apply();
-                refreshFileExportRow(context);
+                refreshLlmDependentControls(context);
                 onChanged.run();
             });
 
@@ -867,17 +907,6 @@ final class SettingsPage extends LinearLayout {
         return pill;
     }
 
-    private String translateSummary(Context context, boolean isFile) {
-        CharSequence target = SubtitleLanguages.label(context,
-                SubtitleCorrectorFactory.resolveTargetLanguage(settings, isFile));
-        return context.getString(R.string.translate_switch_detail, target);
-    }
-
-    private void refreshTranslationSummaries(Context context) {
-        liveTranslateDetail.setText(translateSummary(context, false));
-        fileTranslateDetail.setText(translateSummary(context, true));
-    }
-
     private String overlaySummary(Context context) {
         return context.getString(R.string.settings_overlay_summary,
                 CaptionSettings.IntSetting.FONT_SIZE.read(settings),
@@ -951,7 +980,14 @@ final class SettingsPage extends LinearLayout {
         return flow;
     }
 
+    private record SwitchRow(LinearLayout row, MaterialSwitch toggle, TextView detail, int defaultDetailRes) {}
+
     private static MaterialSwitch addSwitchRow(LinearLayout card, int titleRes, int detailRes,
+                                               int badgeRes, boolean initial, Consumer<Boolean> onChanged) {
+        return addSwitchRowEntry(card, titleRes, detailRes, badgeRes, initial, onChanged).toggle();
+    }
+
+    private static SwitchRow addSwitchRowEntry(LinearLayout card, int titleRes, int detailRes,
                                                int badgeRes, boolean initial, Consumer<Boolean> onChanged) {
         Context context = card.getContext();
         LinearLayout row = new LinearLayout(context);
@@ -962,13 +998,12 @@ final class SettingsPage extends LinearLayout {
         LinearLayout textCol = new LinearLayout(context);
         textCol.setOrientation(VERTICAL);
         textCol.addView(buildTitleWithBadge(context, titleRes, badgeRes));
-        if (detailRes != 0) {
-            TextView detail = text(context, detailRes, 13, ON_VARIANT);
-            LayoutParams detailParams = new LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            detailParams.topMargin = dp(context, 2);
-            textCol.addView(detail, detailParams);
-        }
+        TextView detail = text(context, detailRes, 13, ON_VARIANT);
+        detail.setVisibility(detailRes != 0 ? View.VISIBLE : View.GONE);
+        LayoutParams detailParams = new LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        detailParams.topMargin = dp(context, 2);
+        textCol.addView(detail, detailParams);
         LayoutParams colParams = new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
         colParams.setMarginEnd(dp(context, 12));
         row.addView(textCol, colParams);
@@ -984,7 +1019,7 @@ final class SettingsPage extends LinearLayout {
             if (toggle.isEnabled()) toggle.toggle();
         });
         card.addView(row, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        return toggle;
+        return new SwitchRow(row, toggle, detail, detailRes);
     }
 
     private record PickerRow(LinearLayout row, TextView value, TextView detail, ImageView chevron) {}
@@ -1193,8 +1228,12 @@ final class SettingsPage extends LinearLayout {
         return detail;
     }
 
-    private void showGlobalTargetLangDialog(Context context, TextView valueView, Runnable onSettingsChanged) {
-        String current = SubtitleCorrectorFactory.resolveTargetLanguage(settings, false);
+    private void showTargetLangDialog(Context context, boolean isFile, Runnable onChanged) {
+        if (!SubtitleCorrectorFactory.isLlmAvailable(context, settings)) return;
+        if (isFile ? !SubtitleCorrectorFactory.isFileTranslateEnabled(settings)
+                : !SubtitleCorrectorFactory.isLiveTranslateEnabled(settings)) return;
+        String current = SubtitleCorrectorFactory.resolveTargetLanguage(settings, isFile);
+        String prefKey = isFile ? CaptionSettings.AI_FILE_TARGET_LANG : CaptionSettings.AI_LIVE_TARGET_LANG;
         String[] allCodes = SubtitleLanguages.CODES;
         String[] allLabels = SubtitleLanguages.labels(context);
         int presetCount = allCodes.length - 1;
@@ -1223,20 +1262,20 @@ final class SettingsPage extends LinearLayout {
                 .setSingleChoiceItems(labels, checked, (dialog, which) -> {
                     dialog.dismiss();
                     if (which == presetCount) {
-                        showCustomTargetLangDialog(context, isCustom ? current : "", valueView, onSettingsChanged);
+                        showCustomTargetLangDialog(context, isFile, isCustom ? current : "", onChanged);
                     } else {
-                        settings.edit().putString(CaptionSettings.TRANSLATE_TARGET_LANG, codes[which]).apply();
-                        valueView.setText(labels[which]);
-                        refreshTranslationSummaries(context);
-                        onSettingsChanged.run();
+                        settings.edit().putString(prefKey, codes[which]).apply();
+                        refreshLlmDependentControls(context);
+                        onChanged.run();
                     }
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
     }
 
-    private void showCustomTargetLangDialog(Context context, String initial, TextView valueView,
-                                            Runnable onSettingsChanged) {
+    private void showCustomTargetLangDialog(Context context, boolean isFile, String initial,
+                                            Runnable onChanged) {
+        String prefKey = isFile ? CaptionSettings.AI_FILE_TARGET_LANG : CaptionSettings.AI_LIVE_TARGET_LANG;
         LinearLayout container = new LinearLayout(context);
         container.setOrientation(VERTICAL);
         container.setPadding(dp(context, 24), dp(context, 12), dp(context, 24), dp(context, 4));
@@ -1267,16 +1306,17 @@ final class SettingsPage extends LinearLayout {
                         inputLayout.setError(context.getString(R.string.translate_target_custom_empty));
                         return;
                     }
-                    settings.edit().putString(CaptionSettings.TRANSLATE_TARGET_LANG, chosen).apply();
-                    valueView.setText(chosen);
-                    refreshTranslationSummaries(context);
-                    onSettingsChanged.run();
+                    settings.edit().putString(prefKey, chosen).apply();
+                    refreshLlmDependentControls(context);
+                    onChanged.run();
                     dialog.dismiss();
                 }));
         dialog.show();
     }
 
-    private void showGlobalDisplayModeSheet(Context context, TextView valueView, Runnable onSettingsChanged) {
+    private void showLiveDisplayModeSheet(Context context, Runnable onChanged) {
+        if (!SubtitleCorrectorFactory.isLlmAvailable(context, settings)
+                || !SubtitleCorrectorFactory.isLiveTranslateEnabled(settings)) return;
         String[] values = SubtitleLanguages.liveModeValues();
         String[] labels = SubtitleLanguages.liveModeLabels(context);
         int[] descs = {
@@ -1305,8 +1345,8 @@ final class SettingsPage extends LinearLayout {
             card.setOnClickListener(v -> {
                 dialog.dismiss();
                 settings.edit().putString(CaptionSettings.TRANSLATE_DISPLAY_MODE, values[idx]).apply();
-                valueView.setText(labels[idx]);
-                onSettingsChanged.run();
+                refreshLlmDependentControls(context);
+                onChanged.run();
             });
 
             LinearLayout inner = new LinearLayout(context);

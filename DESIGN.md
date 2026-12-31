@@ -32,18 +32,18 @@ This specification consolidates all UI design rules previously spread across `do
   - Right: `current value (14sp onSurfaceVariant)` + chevron icon.
   - Entire row uses native bounded Material 3 ripple (`Views.applyRipple`).
 - **Minimum Touch Target**: Real interactive controls preserve at least `48dp` touch height/area. Navigable status uses Material 3 cards with label and value on separate lines.
+- **Disabled / Unavailable Options (Default Rule)**: Keep unavailable options visible and grayed out instead of hiding them (`alpha = 0.55f`, disabled interaction, ripple cleared). On picker rows, hide the trailing value and chevron while displaying the prerequisite explanation in the Tier-2 (`13sp colorOnSurfaceVariant`) subtitle underneath the title (including unavailable language model states displaying `"需要一个可用的大语言模型"` / `"Requires an available language model"` and parent-toggle-off states for dependent choices). Preserve stored preferences while disabled so re-enabling the prerequisite restores the user's previous selection.
 - **`CardView` Ripple Safety**: Never apply `Views.applyCardRowRipple` or `Views.applyCornerRipple` (which create a `RippleDrawable` with `content = null`) directly on a `CardView` or `MaterialCardView`. Those views enable `clipToOutline = true`, and a content-less `RippleDrawable` returns an empty outline that clips all child views to invisible. Grouped rows embedded inside a `MaterialCardView` (such as `StatusCard`) must extend `LinearLayout` or `FrameLayout`.
 
 ## 3. Information Architecture & Single Source of Truth
 
 - **Settings (`SettingsPage`)** keeps compact grouped overview cards and uses rounded `28dp` modal bottom sheets for heavy visual previews or multi-field forms:
   1. **General**: App language.
-  2. **Live captions**: `Overlay appearance` (opens preview + sliders sheet), `Use language model in live captions`, and `Enable live translation` (toggle only, shows active global target language).
-  3. **Video subtitle generation**: `Audio track selection`, `Split by pauses`, `Opening info cue`, `Use language model in video subtitles`, and `Enable subtitle translation` (toggle only, shows active global target language).
-  4. **Translation** (dedicated global section): `Target language` (presets plus custom text input) and `Display mode` (visual preview bottom sheet for target-only, merged bilingual, and dual pane).
-  5. **Language model**: Saved multi-model list with single-choice radio selection, type pill badges (`Local` / `Online`), overflow menu actions (edit, delete, or install plugin), missing-plugin jump callout when an uninstalled local model is active, `Add model` button opening a rounded `28dp` sheet (`Local model` → `Qwen3 0.6B`; `Online model` → `AiCorrectionSheet` requiring verified connectivity before save), and test chat button.
-  6. **Diagnostics**: Recording toggle + export action.
-  7. **About**: App title, version/edition, and action rows (`Check for updates`, `Source code`, `Feedback`).
+  2. **Live captions**: `Overlay appearance` (opens preview + sliders sheet), `Use language model in live captions`, `Enable live translation`, independent live `Target language` (presets plus custom text input), and live `Display mode` (visual preview bottom sheet for target-only, merged bilingual, and dual pane). Dependent rows remain visible and grayed out when no language model is available or live translation is off.
+  3. **Video subtitle generation**: `Audio track selection`, `Split by pauses`, `Opening info cue`, `Use language model in video subtitles`, `Enable subtitle translation`, independent file `Target language` (presets plus custom text input), and `Export language`. Dependent rows remain visible and grayed out when no language model is available or subtitle translation is off.
+  4. **Language model**: Saved multi-model list with single-choice radio selection, type pill badges (`Local` / `Online`), overflow menu actions (edit, delete, or install plugin), missing-plugin jump callout when an uninstalled local model is active, `Add model` button opening a rounded `28dp` sheet (`Local model` → `Qwen3 0.6B`; `Online model` → `AiCorrectionSheet` requiring verified connectivity before save), and test chat button.
+  5. **Diagnostics**: Recording toggle + export action.
+  6. **About**: App title, version/edition, and action rows (`Check for updates`, `Source code`, `Feedback`).
 - **Live Captions & File Subtitles Tabs**: Keep primary task controls on the tab and show both `Language model` and `Translation` pill badges inside wrapping `BadgeFlowLayout` rows (which must honor view padding in `onMeasure` and `onLayout` so badges never clip).
 
 ## 4. Plain-Language Copy (`说人话`), De-Slop & Bilingual States

@@ -216,7 +216,9 @@
     <string name="translate_target_custom_empty">请输入目标语言</string>
     <string name="translate_mode_preview_target_desc">仅显示译文</string>
     <string name="translate_mode_preview_bilingual_desc">原文与译文合并在同一字幕块</string>
-    <string name="translate_mode_preview_split_desc">实时浮窗分上下两栏，文件导出时合并双语</string>
+    <string name="translate_mode_preview_split_desc">在实时浮窗中分上下两栏显示原文与译文</string>
+    <string name="ai_requires_available_llm">需要一个可用的大语言模型</string>
+    <string name="translate_needs_live_switch">开启实时翻译后可选</string>
     <string name="qs_tile_state_on">已开启</string>
     <string name="qs_tile_state_preparing">准备中…</string>
     <string name="qs_tile_state_off">已关闭</string>
