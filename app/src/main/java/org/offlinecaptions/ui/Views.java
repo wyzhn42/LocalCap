@@ -84,7 +84,14 @@ public final class Views {
         applyCardRowRipple(view, topRadiusDp, bottomRadiusDp);
     }
 
-    /** Applies an RTL-aware corner-masked Material 3 ripple for grouped or split card cells. */
+    /**
+     * Applies an RTL-aware corner-masked Material 3 ripple for grouped or split card cells.
+     *
+     * <p>Never call this (or {@link #applyCardRowRipple}) directly on a {@code CardView} or
+     * {@code MaterialCardView}: those views enable {@code clipToOutline = true}, and a
+     * {@code RippleDrawable} with {@code content == null} reports an empty outline that clips
+     * every child view to invisible. Use a plain {@code LinearLayout} or {@code FrameLayout} row.
+     */
     static void applyCornerRipple(View view, int topStartDp, int topEndDp, int bottomEndDp, int bottomStartDp) {
         if (view == null) return;
         Context context = view.getContext();

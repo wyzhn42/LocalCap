@@ -246,10 +246,16 @@ final class PluginsPage extends LinearLayout {
             name.setAccessibilityHeading(true);
             header.addView(name, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
+            String sizeText = context.getString(R.string.plugin_size_badge,
+                    Math.round(pack.bytes() / 1048576.0));
+            Runnable badgeAction = available ? null : () -> onDownloadPlugin.accept(pack);
+            CharSequence badgeDesc = available ? null : context.getString(R.string.label_and_value,
+                    context.getString(R.string.plugin_not_installed),
+                    context.getString(R.string.plugin_download_size, sizeText));
             LayoutParams badgeLp = new LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             badgeLp.setMarginStart(dp(context, 8));
-            header.addView(stateBadge(context, selectedNow, available), badgeLp);
+            header.addView(stateBadge(context, selectedNow, available, badgeAction, badgeDesc), badgeLp);
             topZone.addView(header, matchWrap());
 
             int detailRes = switch (pack.engine()) {
@@ -339,16 +345,19 @@ final class PluginsPage extends LinearLayout {
                     chevron.animate().rotation(expand ? 270f : 90f).setDuration(180L).start();
                 });
             } else if (!available) {
-                String sizeText = context.getString(R.string.plugin_size_badge,
-                        Math.round(pack.bytes() / 1048576.0));
-                MaterialButton downloadBtn = compactFooterButton(context,
-                        context.getString(R.string.plugin_download_size, sizeText),
-                        AppIcons.DOWNLOAD, true, () -> onDownloadPlugin.accept(pack));
-                footerRow.addView(downloadBtn);
+                TextView sizeView = new TextView(context);
+                sizeView.setText(sizeText);
+                sizeView.setTextSize(12.5f);
+                sizeView.setTextColor(cardMutedColor);
+                sizeView.setFontFeatureSettings("tnum");
+                LayoutParams sizeLp = new LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                sizeLp.setMarginStart(dp(context, 8));
+                footerRow.addView(sizeView, sizeLp);
             } else if (pack.kind() != ModelPack.PluginKind.LLM_POST_PROCESS && !selectedNow) {
                 MaterialButton useBtn = compactFooterButton(context,
                         context.getString(R.string.plugin_use),
-                        AppIcons.PLAY, false, () -> onSelect.accept(pack));
+                        AppIcons.PLAY, () -> onSelect.accept(pack));
                 useBtn.setEnabled(canChange);
                 footerRow.addView(useBtn);
             }
@@ -365,12 +374,10 @@ final class PluginsPage extends LinearLayout {
         }
     }
 
-    /** Compact M3 footer CTA button: tonal fill for Use model, outlined for Download (size). */
+    /** Compact tonal M3 footer CTA button for activating an installed model. */
     private static MaterialButton compactFooterButton(Context context, CharSequence label,
-                                                      int iconRes, boolean outlined, Runnable action) {
-        MaterialButton button = outlined
-                ? new MaterialButton(context, null, com.google.android.material.R.attr.materialButtonOutlinedStyle)
-                : new MaterialButton(context);
+                                                      int iconRes, Runnable action) {
+        MaterialButton button = new MaterialButton(context);
         button.setText(label);
         button.setAllCaps(false);
         button.setTextSize(12.5f);
@@ -384,23 +391,26 @@ final class PluginsPage extends LinearLayout {
         button.setInsetTop(0);
         button.setInsetBottom(0);
         button.setPadding(dp(context, 14), dp(context, 6), dp(context, 14), dp(context, 6));
-        if (!outlined) {
-            int bg = color(context, com.google.android.material.R.attr.colorPrimaryContainer);
-            int fg = color(context, com.google.android.material.R.attr.colorOnPrimaryContainer);
-            button.setBackgroundTintList(ColorStateList.valueOf(bg));
-            button.setTextColor(fg);
-            button.setIconTint(ColorStateList.valueOf(fg));
-        }
+        int bg = color(context, com.google.android.material.R.attr.colorPrimaryContainer);
+        int fg = color(context, com.google.android.material.R.attr.colorOnPrimaryContainer);
+        button.setBackgroundTintList(ColorStateList.valueOf(bg));
+        button.setTextColor(fg);
+        button.setIconTint(ColorStateList.valueOf(fg));
         button.setOnClickListener(view -> action.run());
         return button;
     }
 
-    /** 3-tier high-contrast status badge: solid primary (active), tonal container (installed), outlined (missing). */
-    private static LinearLayout stateBadge(Context context, boolean active, boolean available) {
+    /** 3-tier status badge: solid primary (active), tonal container (installed), clickable outlined action (missing). */
+    private static LinearLayout stateBadge(Context context, boolean active, boolean available,
+                                           Runnable onInstallClick, CharSequence actionDesc) {
         LinearLayout pill = new LinearLayout(context);
         pill.setOrientation(HORIZONTAL);
         pill.setGravity(Gravity.CENTER_VERTICAL);
-        pill.setPadding(dp(context, 10), dp(context, 4), dp(context, 10), dp(context, 4));
+        boolean interactiveInstall = !available && onInstallClick != null;
+        pill.setPadding(dp(context, interactiveInstall ? 12 : 10),
+                dp(context, interactiveInstall ? 6 : 4),
+                dp(context, interactiveInstall ? 12 : 10),
+                dp(context, interactiveInstall ? 6 : 4));
 
         int iconRes;
         int fg;
@@ -412,19 +422,34 @@ final class PluginsPage extends LinearLayout {
             fg = color(context, com.google.android.material.R.attr.colorOnPrimary);
             iconRes = AppIcons.PLAY;
             labelRes = R.string.plugin_active;
+            pill.setBackground(bg);
         } else if (available) {
             bg.setColor(color(context, com.google.android.material.R.attr.colorPrimaryContainer));
             fg = color(context, com.google.android.material.R.attr.colorOnPrimaryContainer);
             iconRes = AppIcons.CHECK;
             labelRes = R.string.plugin_installed;
+            pill.setBackground(bg);
         } else {
             bg.setColor(0x00000000);
             bg.setStroke(dp(context, 1), color(context, com.google.android.material.R.attr.colorOutline));
-            fg = color(context, ON_VARIANT);
+            fg = interactiveInstall
+                    ? color(context, androidx.appcompat.R.attr.colorPrimary)
+                    : color(context, ON_VARIANT);
             iconRes = AppIcons.DOWNLOAD;
             labelRes = R.string.plugin_not_installed;
+            if (interactiveInstall) {
+                int highlight = color(context, androidx.appcompat.R.attr.colorControlHighlight);
+                pill.setBackground(new android.graphics.drawable.RippleDrawable(
+                        ColorStateList.valueOf(highlight), bg,
+                        Views.rounded(context, android.graphics.Color.WHITE, 13)));
+                pill.setClickable(true);
+                pill.setFocusable(true);
+                pill.setContentDescription(actionDesc);
+                pill.setOnClickListener(view -> onInstallClick.run());
+            } else {
+                pill.setBackground(bg);
+            }
         }
-        pill.setBackground(bg);
 
         ImageView icon = AppIcons.create(context, iconRes, fg);
         LayoutParams iconLp = new LayoutParams(dp(context, 14), dp(context, 14));

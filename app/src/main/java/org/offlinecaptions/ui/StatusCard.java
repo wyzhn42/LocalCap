@@ -13,70 +13,67 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import com.google.android.material.card.MaterialCardView;
 import com.google.android.material.color.MaterialColors;
 
 import org.offlinecaptions.R;
 
 import java.util.List;
 
+/**
+ * Interactive settings summary row that can be shown standalone (rounded 20dp surface with press
+ * scale) or embedded cleanly inside a grouped MaterialCardView via {@link #embedInGroup(int, int)}.
+ * Extends {@link LinearLayout} rather than {@code MaterialCardView} so applying a content-less
+ * corner-masked ripple never triggers {@code CardView} {@code clipToOutline} clipping.
+ */
 @SuppressLint("ViewConstructor") // Created with a label and navigation callback in code.
-final class StatusCard extends MaterialCardView {
+final class StatusCard extends LinearLayout {
     record Badge(CharSequence text, boolean active) {}
 
     private final CharSequence label;
-    private final LinearLayout row;
+    private final LinearLayout headerRow;
     private final TextView value;
     private final TextView inlineValue;
     private final TextView titleView;
     private final BadgeFlowLayout badgeRow;
-    private boolean secondaryStyle;
 
     StatusCard(Context context, int title, int icon, Runnable onClick) {
         super(context);
         label = context.getText(title);
+        setOrientation(VERTICAL);
         int surface = MaterialColors.getColor(context, com.google.android.material.R.attr.colorSurfaceContainer,
                 Color.TRANSPARENT);
         int variant = MaterialColors.getColor(context, com.google.android.material.R.attr.colorOnSurfaceVariant,
                 Color.GRAY);
-        setCardBackgroundColor(surface);
-        setStrokeWidth(0);
-        setCardElevation(0);
-        setRadius(dp(context, AppCards.RADIUS_STANDARD));
-        AppCards.makeInteractive(this);
+        Views.applyRoundedRipple(this, surface, AppCards.RADIUS_STANDARD);
+        setClickable(true);
+        setFocusable(true);
+        UiMotion.attachPressFeedback(this);
         setOnClickListener(view -> onClick.run());
 
-        row = new LinearLayout(context);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        int padding = dp(context, 16);
-        row.setPadding(padding, dp(context, 14), padding, dp(context, 14));
-        row.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        LinearLayout labels = new LinearLayout(context);
-        labels.setOrientation(LinearLayout.VERTICAL);
-
-        LinearLayout headerRow = new LinearLayout(context);
-        headerRow.setOrientation(LinearLayout.HORIZONTAL);
+        headerRow = new LinearLayout(context);
+        headerRow.setOrientation(HORIZONTAL);
         headerRow.setGravity(Gravity.CENTER_VERTICAL);
+        headerRow.setMinimumHeight(dp(context, 56));
+        headerRow.setPadding(dp(context, 16), dp(context, 12), dp(context, 16), dp(context, 12));
+        headerRow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+
+        ImageView leadingIcon = new ImageView(context);
+        leadingIcon.setImageResource(icon);
+        leadingIcon.setColorFilter(variant);
+        leadingIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LayoutParams iconLp = new LayoutParams(dp(context, 22), dp(context, 22));
+        iconLp.setMarginEnd(dp(context, 14));
+        headerRow.addView(leadingIcon, iconLp);
+
+        LinearLayout labels = new LinearLayout(context);
+        labels.setOrientation(VERTICAL);
+
         titleView = new TextView(context);
         titleView.setText(label);
         titleView.setTextColor(MaterialColors.getColor(context, com.google.android.material.R.attr.colorOnSurface,
                 Color.BLACK));
         titleView.setTextSize(15);
-        StatusMark.show(titleView, icon, com.google.android.material.R.attr.colorOnSurfaceVariant);
-        headerRow.addView(titleView, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
-
-        inlineValue = new TextView(context);
-        inlineValue.setTextSize(13.5f);
-        inlineValue.setTextColor(variant);
-        inlineValue.setSingleLine(true);
-        inlineValue.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        inlineValue.setMaxWidth(dp(context, 140));
-        inlineValue.setVisibility(View.GONE);
-        LinearLayout.LayoutParams inlineLp = new LinearLayout.LayoutParams(
-                LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
-        inlineLp.setMarginStart(dp(context, 8));
-        headerRow.addView(inlineValue, inlineLp);
-        labels.addView(headerRow, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+        labels.addView(titleView, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
         value = new TextView(context);
         value.setTextColor(MaterialColors.getColor(context, com.google.android.material.R.attr.colorOnSurface,
@@ -84,44 +81,41 @@ final class StatusCard extends MaterialCardView {
         value.setTextSize(18);
         labels.addView(value);
 
-        badgeRow = new BadgeFlowLayout(context, dp(context, 6), dp(context, 6));
-        badgeRow.setVisibility(View.GONE);
-        LinearLayout.LayoutParams badgeRowParams = new LinearLayout.LayoutParams(
-                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-        badgeRowParams.topMargin = dp(context, 8);
-        labels.addView(badgeRow, badgeRowParams);
+        headerRow.addView(labels, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
 
-        row.addView(labels, new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+        inlineValue = new TextView(context);
+        inlineValue.setTextSize(13);
+        inlineValue.setTextColor(variant);
+        inlineValue.setSingleLine(true);
+        inlineValue.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        inlineValue.setMaxWidth(dp(context, 140));
+        inlineValue.setVisibility(View.GONE);
+        LayoutParams inlineLp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
+        inlineLp.setMarginStart(dp(context, 8));
+        headerRow.addView(inlineValue, inlineLp);
 
         ImageView chevron = AppIcons.chevron(context);
-        row.addView(chevron, AppIcons.trailingChevronParams(context, 20));
-        addView(row);
-        setValue("");
-    }
+        headerRow.addView(chevron, AppIcons.trailingChevronParams(context, 20));
+        addView(headerRow, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
 
-    /** Demotes card to lower-emphasis surfaceContainerLow and compact padding for secondary entries. */
-    void setSecondaryStyle(boolean enabled) {
-        secondaryStyle = enabled;
-        Context context = getContext();
-        int bgAttr = enabled
-                ? com.google.android.material.R.attr.colorSurfaceContainerLow
-                : com.google.android.material.R.attr.colorSurfaceContainer;
-        setCardBackgroundColor(MaterialColors.getColor(context, bgAttr, Color.TRANSPARENT));
-        int vPad = dp(context, enabled ? 11 : 14);
-        row.setPadding(dp(context, 16), vPad, dp(context, 16), vPad);
-        titleView.setTextColor(MaterialColors.getColor(context,
-                enabled ? com.google.android.material.R.attr.colorOnSurfaceVariant
-                        : com.google.android.material.R.attr.colorOnSurface, Color.BLACK));
-        titleView.setTextSize(enabled ? 14 : 15);
+        badgeRow = new BadgeFlowLayout(context, dp(context, 6), dp(context, 6));
+        badgeRow.setPaddingRelative(dp(context, 52), 0, dp(context, 16), dp(context, 14));
+        badgeRow.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        badgeRow.setVisibility(View.GONE);
+        addView(badgeRow, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
+
+        setValue("");
     }
 
     void setValue(CharSequence text) {
         boolean hasValue = text != null && text.length() > 0;
-        titleView.setTextSize(secondaryStyle ? 14 : 15);
+        titleView.setTextSize(15);
         value.setText(text);
         value.setVisibility(hasValue ? View.VISIBLE : View.GONE);
         inlineValue.setVisibility(View.GONE);
         badgeRow.setVisibility(View.GONE);
+        headerRow.setPadding(dp(getContext(), 16), dp(getContext(), 12),
+                dp(getContext(), 16), dp(getContext(), 12));
         setContentDescription(hasValue ? getContext().getString(R.string.label_and_value, label, text) : label);
     }
 
@@ -131,8 +125,6 @@ final class StatusCard extends MaterialCardView {
 
     /** Embeds this StatusCard as a borderless row inside a grouped MaterialCardView. */
     void embedInGroup(int topRadiusDp, int bottomRadiusDp) {
-        setCardBackgroundColor(Color.TRANSPARENT);
-        setRadius(0);
         setOnTouchListener(null);
         Views.applyCardRowRipple(this, topRadiusDp, bottomRadiusDp);
     }
@@ -152,9 +144,11 @@ final class StatusCard extends MaterialCardView {
             UiMotion.beginTransition(badgeRow);
         }
         badgeRow.removeAllViews();
-        titleView.setTextSize(secondaryStyle ? 14 : 15);
+        titleView.setTextSize(15);
         value.setVisibility(View.GONE);
         badgeRow.setVisibility(hasBadges ? View.VISIBLE : View.GONE);
+        headerRow.setPadding(dp(context, 16), dp(context, 12),
+                dp(context, 16), dp(context, hasBadges ? 6 : 12));
         boolean showFallback = !hasBadges && fallbackSummary != null && fallbackSummary.length() > 0;
         inlineValue.setText(showFallback ? fallbackSummary : "");
         inlineValue.setVisibility(showFallback ? View.VISIBLE : View.GONE);
@@ -177,7 +171,7 @@ final class StatusCard extends MaterialCardView {
             TextView pill = new TextView(context);
             pill.setText(item.text());
             pill.setTextSize(12);
-            pill.setTypeface(null, item.active() ? Typeface.BOLD : Typeface.NORMAL);
+            pill.setTypeface(null, Typeface.BOLD);
             pill.setTextColor(item.active() ? activeFg : neutralFg);
             pill.setPadding(dp(context, 10), dp(context, 4), dp(context, 10), dp(context, 4));
             pill.setBackground(Views.rounded(context, item.active() ? activeBg : neutralBg, 8));

@@ -148,6 +148,31 @@ final class UiMotion {
         TransitionManager.beginDelayedTransition(container, set);
     }
 
+    /**
+     * Animates layout bounds and sibling vertical positions smoothly without fade flashes
+     * when live text wraps or unwraps (e.g., active progress summary changing between 1 and 2 lines).
+     */
+    static void beginBoundsReflow(ViewGroup container, View... extraTargets) {
+        if (container == null || !container.isLaidOut() || !container.isShown()
+                || !animationsEnabled(container.getContext())) {
+            return;
+        }
+        TransitionManager.endTransitions(container);
+        ChangeBounds bounds = new ChangeBounds();
+        bounds.setDuration(220L);
+        bounds.setInterpolator(EMPHASIZED_DECELERATE);
+        bounds.addTarget(container);
+        for (int i = 0; i < container.getChildCount(); i++) {
+            bounds.addTarget(container.getChildAt(i));
+        }
+        if (extraTargets != null) {
+            for (View target : extraTargets) {
+                if (target != null) bounds.addTarget(target);
+            }
+        }
+        TransitionManager.beginDelayedTransition(container, bounds);
+    }
+
     /** Soft alpha pulse when an already-visible notice card swaps message text. */
     static void animateContentSwap(View content) {
         if (content == null || !content.isLaidOut() || !animationsEnabled(content.getContext())) {
@@ -421,6 +446,61 @@ final class UiMotion {
         anim.setInterpolator(EMPHASIZED_DECELERATE);
         anim.addUpdateListener(a ->
                 view.setBackground(Views.rounded(view.getContext(), (int) a.getAnimatedValue(), radiusDp)));
+        anim.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (COLOR_ANIMATORS.get(view) == anim) COLOR_ANIMATORS.remove(view);
+            }
+        });
+        COLOR_ANIMATORS.put(view, anim);
+        anim.start();
+    }
+
+    private static final java.util.WeakHashMap<View, Boolean> TARGET_SHAPES =
+            new java.util.WeakHashMap<>();
+
+    /**
+     * Smoothly transitions an icon container between a calm Circle ({@code activeShape = false})
+     * and an 8-sided soft Cookie ({@code activeShape = true}) while animating its fill color.
+     */
+    static void animateExpressiveBadge(View view, int targetColor, boolean activeShape) {
+        if (view == null) return;
+        float targetMorph = activeShape ? 1f : 0f;
+        Integer prevColor = TARGET_COLORS.get(view);
+        Boolean prevShape = TARGET_SHAPES.get(view);
+        if (prevColor != null && prevColor == targetColor
+                && prevShape != null && prevShape == activeShape) {
+            return;
+        }
+        TARGET_COLORS.put(view, targetColor);
+        TARGET_SHAPES.put(view, activeShape);
+
+        ValueAnimator running = COLOR_ANIMATORS.remove(view);
+        if (running != null) running.cancel();
+
+        ExpressiveShapeDrawable drawable = view.getBackground() instanceof ExpressiveShapeDrawable existing
+                ? existing
+                : new ExpressiveShapeDrawable(targetColor, targetMorph);
+        if (view.getBackground() != drawable) {
+            view.setBackground(drawable);
+        }
+
+        int fromColor = drawable.getColor();
+        float fromMorph = drawable.getMorph();
+        if (!view.isLaidOut() || !view.isShown() || !animationsEnabled(view.getContext())
+                || prevColor == null || (fromColor == targetColor && fromMorph == targetMorph)) {
+            drawable.setColor(targetColor);
+            drawable.setMorph(targetMorph);
+            return;
+        }
+        ValueAnimator anim = ValueAnimator.ofFloat(0f, 1f);
+        anim.setDuration(260L);
+        anim.setInterpolator(EMPHASIZED_DECELERATE);
+        anim.addUpdateListener(a -> {
+            float f = (float) a.getAnimatedValue();
+            drawable.setColor(androidx.core.graphics.ColorUtils.blendARGB(fromColor, targetColor, f));
+            drawable.setMorph(fromMorph + (targetMorph - fromMorph) * f);
+        });
         anim.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {

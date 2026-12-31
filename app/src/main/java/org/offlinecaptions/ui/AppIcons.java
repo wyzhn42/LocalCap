@@ -34,6 +34,8 @@ final class AppIcons {
     static final int EXTERNAL = R.drawable.ic_action_external;
     static final int DELETE = R.drawable.ic_action_delete;
     static final int FOLDER = R.drawable.ic_action_folder;
+    static final int INPUT = R.drawable.ic_action_input;
+    static final int OUTPUT = R.drawable.ic_action_output;
     static final int STYLE = R.drawable.ic_action_style;
     static final int TRANSLATE = R.drawable.ic_action_translate;
     static final int MEMORY = R.drawable.ic_dashboard_memory;

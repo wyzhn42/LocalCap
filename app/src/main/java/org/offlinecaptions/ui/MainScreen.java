@@ -722,19 +722,19 @@ public final class MainScreen {
             fileBadges.add(new StatusCard.Badge(context.getString(R.string.badge_track, track), false));
         }
         if (pauseBased) {
-            fileBadges.add(new StatusCard.Badge(context.getString(R.string.badge_pause_split), false));
+            fileBadges.add(new StatusCard.Badge(context.getString(R.string.badge_pause_split), true));
         }
         if (includeIntro) {
-            fileBadges.add(new StatusCard.Badge(context.getString(R.string.badge_intro_cue), false));
+            fileBadges.add(new StatusCard.Badge(context.getString(R.string.badge_intro_cue), true));
         }
         if (fileLlm) {
-            fileBadges.add(new StatusCard.Badge(context.getString(R.string.badge_llm, modeText), false));
+            fileBadges.add(new StatusCard.Badge(context.getString(R.string.badge_llm, modeText), true));
         }
         if (fileTrans) {
-            fileBadges.add(new StatusCard.Badge(context.getString(R.string.badge_translate, fileTarget), false));
+            fileBadges.add(new StatusCard.Badge(context.getString(R.string.badge_translate, fileTarget), true));
             fileBadges.add(new StatusCard.Badge(context.getString(R.string.badge_export_language,
                     org.offlinecaptions.ai.SubtitleLanguages.exportLabel(context,
-                            org.offlinecaptions.ai.SubtitleCorrectorFactory.resolveExportLanguage(settings))), false));
+                            org.offlinecaptions.ai.SubtitleCorrectorFactory.resolveExportLanguage(settings))), true));
         }
         fileSubtitles.setSettingsBadges(fileBadges, context.getString(R.string.badge_track, track));
         if (notifyHost && onSettingsChanged != null) {
