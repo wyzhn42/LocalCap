@@ -144,7 +144,7 @@ final class SettingsPage extends LinearLayout {
         addDivider(fileCard);
         boolean pauseBased = settings.getBoolean(CaptionSettings.PAUSE_BASED_EXPORT,
                 CaptionSettings.DEFAULT_PAUSE_BASED_EXPORT);
-        MaterialSwitch pauseSwitch = addSwitchRow(fileCard, R.string.export_pause_based, R.string.export_pause_description,
+        MaterialSwitch pauseSwitch = addSwitchRow(fileCard, R.string.export_pause_based, 0,
                 0, pauseBased, checked -> {
                     settings.edit().putBoolean(CaptionSettings.PAUSE_BASED_EXPORT, checked).apply();
                     onPauseBasedChanged.accept(checked);
@@ -155,6 +155,15 @@ final class SettingsPage extends LinearLayout {
         exportAppliesNext.setPadding(dp(context, 16), 0, dp(context, 16), dp(context, 12));
         exportAppliesNext.setVisibility(View.GONE);
         add(fileCard, exportAppliesNext, 0);
+        addDivider(fileCard);
+        boolean includeIntro = settings.getBoolean(CaptionSettings.EXPORT_INCLUDE_INTRO,
+                CaptionSettings.DEFAULT_EXPORT_INCLUDE_INTRO);
+        MaterialSwitch introSwitch = addSwitchRow(fileCard, R.string.export_include_intro,
+                R.string.export_include_intro_desc, 0, includeIntro, checked -> {
+                    settings.edit().putBoolean(CaptionSettings.EXPORT_INCLUDE_INTRO, checked).apply();
+                    onSettingsChanged.run();
+                });
+        Views.applyCardRowRipple((View) introSwitch.getParent(), 0, 0);
         addDivider(fileCard);
         MaterialSwitch fileLlmSwitch = addSwitchRow(fileCard, R.string.ai_file_correction, R.string.ai_file_correction_detail,
                 0, SubtitleCorrectorFactory.isFileCorrectionEnabled(settings), checked -> {

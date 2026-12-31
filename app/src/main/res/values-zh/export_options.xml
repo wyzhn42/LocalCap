@@ -3,7 +3,8 @@
     <string name="export_pause_based">按停顿分段</string>
     <string name="export_pause_enabled">按停顿分段：开</string>
     <string name="export_pause_disabled">按停顿分段：关</string>
-    <string name="export_pause_description">按语音停顿位置切分字幕。</string>
+    <string name="export_include_intro">字幕开头信息</string>
+    <string name="export_include_intro_desc">在导出字幕开头显示工具、语言与模型信息。</string>
     <string name="export_applies_next">已经开始的任务会沿用原设置。</string>
     <string name="export_audio_track">音轨选择</string>
     <string name="export_track_auto">自动</string>

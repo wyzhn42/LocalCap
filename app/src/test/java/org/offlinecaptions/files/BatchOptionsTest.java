@@ -10,22 +10,27 @@ import org.offlinecaptions.files.FileSubtitleService.BatchOptions;
 
 public class BatchOptionsTest {
     @Test
-    public void sourceLanguageStillTranslatesExistingSubtitlesWhenTranslationIsOn() {
-        BatchOptions opts = BatchOptions.forInputs(SubtitleLanguages.EXPORT_SOURCE, true, false);
+    public void sourceExportKeepsOriginalOnlyWithoutTranslation() {
+        BatchOptions opts = BatchOptions.forExport(SubtitleLanguages.EXPORT_SOURCE);
         assertTrue(opts.generateOriginal());
         assertFalse(opts.generateTranslated());
-        assertTrue(opts.translateExisting());
+        assertFalse(opts.needsTranslation());
+        assertTrue(opts.hasAction());
+        assertTrue(opts.needsOutputFolder());
     }
 
     @Test
-    public void subtitlesAreNotTranslatedWhenTranslationIsOff() {
-        BatchOptions opts = BatchOptions.forInputs(SubtitleLanguages.EXPORT_SOURCE, false, false);
-        assertFalse(opts.translateExisting());
+    public void targetExportTranslatesAndDropsTemporaryOriginal() {
+        BatchOptions opts = BatchOptions.forExport(SubtitleLanguages.EXPORT_TARGET);
+        assertFalse(opts.generateOriginal());
+        assertTrue(opts.generateTranslated());
+        assertFalse(opts.bilingual());
+        assertTrue(opts.needsTranslation());
     }
 
     @Test
     public void mergedExportWritesOneBilingualFile() {
-        BatchOptions opts = BatchOptions.forInputs(SubtitleLanguages.EXPORT_MERGED, true, false);
+        BatchOptions opts = BatchOptions.forExport(SubtitleLanguages.EXPORT_MERGED);
         assertTrue(opts.bilingual());
         assertFalse(opts.generateOriginal());
         assertTrue(opts.generateTranslated());
@@ -33,36 +38,25 @@ public class BatchOptionsTest {
 
     @Test
     public void bothExportKeepsSourceAndTranslation() {
-        BatchOptions opts = BatchOptions.forInputs(SubtitleLanguages.EXPORT_BOTH, true, false);
+        BatchOptions opts = BatchOptions.forExport(SubtitleLanguages.EXPORT_BOTH);
         assertTrue(opts.generateOriginal());
         assertTrue(opts.generateTranslated());
         assertFalse(opts.bilingual());
     }
 
     @Test
-    public void removingSubtitlesSkipsTranslatingThem() {
-        BatchOptions opts = BatchOptions.forInputs(SubtitleLanguages.EXPORT_TARGET, true, true);
-        assertFalse(opts.translateExisting());
-        assertTrue(opts.removeSubtitles());
-        assertEquals(true, opts.onlyRemove() || opts.hasMediaAction());
-    }
-
-    @Test
-    public void filterActionableSkipsUnconfiguredFileTypes() {
+    public void filterActionableHandlesMediaAndSubtitlesUniformly() {
         var video = new FileSubtitleService.Input(null, "clip.mp4", "clip.mp4");
         var sub = new FileSubtitleService.Input(null, "clip.srt", "clip.srt");
         var mixed = java.util.List.of(video, sub);
 
-        var mediaOnly = BatchOptions.forInputs(SubtitleLanguages.EXPORT_SOURCE, false, false);
-        assertEquals(java.util.List.of(video), FileSubtitleService.filterActionable(mixed, mediaOnly));
+        var sourceOnly = BatchOptions.forExport(SubtitleLanguages.EXPORT_SOURCE);
+        assertEquals(mixed, FileSubtitleService.filterActionable(mixed, sourceOnly));
 
-        var mixedTranslate = BatchOptions.forInputs(SubtitleLanguages.EXPORT_SOURCE, true, false);
-        assertEquals(mixed, FileSubtitleService.filterActionable(mixed, mixedTranslate));
+        var withTranslate = BatchOptions.forExport(SubtitleLanguages.EXPORT_TARGET);
+        assertEquals(mixed, FileSubtitleService.filterActionable(mixed, withTranslate));
 
-        var removeOnly = new BatchOptions(false, false, false, true, false);
-        assertEquals(java.util.List.of(sub), FileSubtitleService.filterActionable(mixed, removeOnly));
-
-        var nothing = new BatchOptions(false, false, false, false, false);
+        var nothing = new BatchOptions(false, false, false);
         assertTrue(FileSubtitleService.filterActionable(mixed, nothing).isEmpty());
     }
 }

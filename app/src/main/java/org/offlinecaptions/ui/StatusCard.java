@@ -129,6 +129,19 @@ final class StatusCard extends MaterialCardView {
         setBadges(badges, "");
     }
 
+    /** Embeds this StatusCard as a borderless row inside a grouped MaterialCardView. */
+    void embedInGroup(int topRadiusDp, int bottomRadiusDp) {
+        setCardBackgroundColor(Color.TRANSPARENT);
+        setRadius(0);
+        setOnTouchListener(null);
+        Views.applyCardRowRipple(this, topRadiusDp, bottomRadiusDp);
+    }
+
+    /** Updates corner ripple mask radii when sibling rows in a grouped card change visibility. */
+    void updateGroupCorners(int topRadiusDp, int bottomRadiusDp) {
+        Views.updateCardRowRipple(this, topRadiusDp, bottomRadiusDp);
+    }
+
     void setBadges(List<Badge> badges, CharSequence fallbackSummary) {
         Context context = getContext();
         boolean hasBadges = badges != null && !badges.isEmpty();
@@ -164,7 +177,7 @@ final class StatusCard extends MaterialCardView {
             TextView pill = new TextView(context);
             pill.setText(item.text());
             pill.setTextSize(12);
-            pill.setTypeface(null, Typeface.BOLD);
+            pill.setTypeface(null, item.active() ? Typeface.BOLD : Typeface.NORMAL);
             pill.setTextColor(item.active() ? activeFg : neutralFg);
             pill.setPadding(dp(context, 10), dp(context, 4), dp(context, 10), dp(context, 4));
             pill.setBackground(Views.rounded(context, item.active() ? activeBg : neutralBg, 8));

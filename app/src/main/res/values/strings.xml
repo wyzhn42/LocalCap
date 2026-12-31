@@ -132,7 +132,7 @@
     <string name="ai_live_correction">Language model polish</string>
     <string name="ai_live_local_notice_title">Use the local model in live captions</string>
     <string name="ai_live_local_notice_message">Uses extra CPU and memory and may add latency.</string>
-    <string name="plugin_qwen_llm_limit">Because the local model is small, correction and translation quality may be limited.</string>
+    <string name="plugin_qwen_llm_limit">Because the local model is small, output quality may be limited.</string>
     <string name="ai_file_correction">Language model correction</string>
     <string name="ai_file_correction_detail">Fixes punctuation and typos.</string>
     <string name="settings_live_captions">Live captions</string>
@@ -199,6 +199,7 @@
     <string name="badge_translate">Translate: %1$s</string>
     <string name="badge_track">Track: %1$s</string>
     <string name="badge_pause_split">Pause split</string>
+    <string name="badge_intro_cue">Opening info</string>
     <string name="badge_experimental">Experimental</string>
     <string name="translate_live_switch">Enable live translation</string>
     <string name="translate_file_switch">Enable subtitle translation</string>

@@ -132,7 +132,7 @@
     <string name="ai_live_correction">大语言模型润色</string>
     <string name="ai_live_local_notice_title">在实时字幕中使用本地模型</string>
     <string name="ai_live_local_notice_message">本地模型会占用额外 CPU 与内存，可能增加延迟。</string>
-    <string name="plugin_qwen_llm_limit">本地模型参数较小，文本纠正效果有限。</string>
+    <string name="plugin_qwen_llm_limit">本地模型参数较小，效果有限。</string>
     <string name="ai_file_correction">大语言模型校正</string>
     <string name="ai_file_correction_detail">修正断句与错字。</string>
     <string name="settings_live_captions">实时字幕</string>
@@ -187,6 +187,7 @@
     <string name="badge_translate">翻译：%1$s</string>
     <string name="badge_track">音轨：%1$s</string>
     <string name="badge_pause_split">按停顿分段</string>
+    <string name="badge_intro_cue">开头信息</string>
     <string name="badge_experimental">实验性</string>
     <string name="translate_live_switch">启用实时翻译</string>
     <string name="translate_file_switch">启用字幕翻译</string>

@@ -3,7 +3,8 @@
     <string name="export_pause_based">Split at speech pauses</string>
     <string name="export_pause_enabled">Split at speech pauses: On</string>
     <string name="export_pause_disabled">Split at speech pauses: Off</string>
-    <string name="export_pause_description">Splits subtitles at pauses in speech.</string>
+    <string name="export_include_intro">Opening info cue</string>
+    <string name="export_include_intro_desc">Show tool, language, and model info at the start of exported subtitles.</string>
     <string name="export_applies_next">Exports already in progress keep their original settings.</string>
     <string name="export_audio_track">Audio track</string>
     <string name="export_track_auto">Auto</string>

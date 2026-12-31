@@ -59,7 +59,6 @@ public final class MainScreen {
                               Consumer<java.util.Set<String>> setCheckedPaths,
                               Consumer<java.util.Set<String>> setCheckedTaskIds,
                               java.util.function.BiConsumer<String, Boolean> toggleTask,
-                              Consumer<FileSubtitleService.BatchOptions> setBatchOptions,
                               Runnable dismissResults,
                               Runnable retryFailed) {}
 
@@ -710,6 +709,8 @@ public final class MainScreen {
         CharSequence track = SettingsPage.audioTrackLabel(context, trackPref);
         boolean pauseBased = settings.getBoolean(CaptionSettings.PAUSE_BASED_EXPORT,
                 CaptionSettings.DEFAULT_PAUSE_BASED_EXPORT);
+        boolean includeIntro = settings.getBoolean(CaptionSettings.EXPORT_INCLUDE_INTRO,
+                CaptionSettings.DEFAULT_EXPORT_INCLUDE_INTRO);
         boolean fileLlmConfigured = org.offlinecaptions.ai.SubtitleCorrectorFactory.isFileLlmConfigured(context, settings);
         boolean fileLlm = org.offlinecaptions.ai.SubtitleCorrectorFactory.isFileCorrectionEnabled(settings)
                 && fileLlmConfigured;
@@ -721,16 +722,19 @@ public final class MainScreen {
             fileBadges.add(new StatusCard.Badge(context.getString(R.string.badge_track, track), false));
         }
         if (pauseBased) {
-            fileBadges.add(new StatusCard.Badge(context.getString(R.string.badge_pause_split), true));
+            fileBadges.add(new StatusCard.Badge(context.getString(R.string.badge_pause_split), false));
+        }
+        if (includeIntro) {
+            fileBadges.add(new StatusCard.Badge(context.getString(R.string.badge_intro_cue), false));
         }
         if (fileLlm) {
-            fileBadges.add(new StatusCard.Badge(context.getString(R.string.badge_llm, modeText), true));
+            fileBadges.add(new StatusCard.Badge(context.getString(R.string.badge_llm, modeText), false));
         }
         if (fileTrans) {
-            fileBadges.add(new StatusCard.Badge(context.getString(R.string.badge_translate, fileTarget), true));
+            fileBadges.add(new StatusCard.Badge(context.getString(R.string.badge_translate, fileTarget), false));
             fileBadges.add(new StatusCard.Badge(context.getString(R.string.badge_export_language,
                     org.offlinecaptions.ai.SubtitleLanguages.exportLabel(context,
-                            org.offlinecaptions.ai.SubtitleCorrectorFactory.resolveExportLanguage(settings))), true));
+                            org.offlinecaptions.ai.SubtitleCorrectorFactory.resolveExportLanguage(settings))), false));
         }
         fileSubtitles.setSettingsBadges(fileBadges, context.getString(R.string.badge_track, track));
         if (notifyHost && onSettingsChanged != null) {
@@ -1162,15 +1166,15 @@ public final class MainScreen {
     public void renderFiles(List<String> inputs, String source, String destination, FileSubtitleService.State batch,
                             boolean canGenerate, boolean liveRunning, int scanMessage,
                             ModelPack selected, CharSequence modelStatusText,
-                            java.util.Set<String> checkedPaths, FileSubtitleService.BatchOptions batchOptions,
-                            boolean canRemoveSubtitles, boolean llmReady, CharSequence targetLangLabel,
+                            java.util.Set<String> checkedPaths,
+                            boolean llmReady, CharSequence targetLangLabel,
                             int blockMessage, boolean hasJobModel, boolean translateEnabled,
                             List<FileSubtitleService.TaskSpec> plannedTasks,
                             java.util.Set<String> checkedTaskIds) {
         settingsContent.setExportAppliesNextVisible(batch.active() || batch.resumable());
         fileSubtitles.render(inputs, source, destination, batch, canGenerate, liveRunning, scanMessage,
-                modelValue(selected, modelStatusText), checkedPaths, batchOptions,
-                canRemoveSubtitles, llmReady, targetLangLabel, blockMessage, hasJobModel, translateEnabled,
+                modelValue(selected, modelStatusText), checkedPaths,
+                llmReady, targetLangLabel, blockMessage, hasJobModel, translateEnabled,
                 plannedTasks, checkedTaskIds);
         if (batch.active()) {
             renderFileExportProgress(batch.percent());

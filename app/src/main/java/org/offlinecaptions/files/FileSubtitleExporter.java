@@ -33,6 +33,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -45,8 +46,9 @@ import java.util.function.LongConsumer;
 final class FileSubtitleExporter {
     static final int SAMPLE_RATE = 16_000;
 
-    record TranscribeResult(Uri documentUri, String fileName, String outputPath, String sourceLangTag,
-                            String executionDevice, long generatedAtMs) {}
+    record SourceExportResult(Uri documentUri, String fileName, String outputPath,
+                              String sourceLangTag, String sourceMediaName,
+                              String speechModel, String executionDevice, long generatedAtMs) {}
 
     private record DirectorySlot(Uri documentUri, String displayPrefix, Set<String> usedNames) {}
 
@@ -117,17 +119,15 @@ final class FileSubtitleExporter {
     }
 
     /**
-     * Task 1 (TRANSCRIBE): decodes media, runs optional proofreading, detects actual source language,
-     * names the output as {@code base.<srcLang>.srt} (or {@code base.srt} if language is unknown),
-     * optionally places it inside a language subfolder when multiple languages are exported,
-     * and writes clean labeled LocalCap metadata including the source video filename.
+     * Stage 1 for media inputs (TRANSCRIBE): decodes audio, runs ASR to checkpoint SRT,
+     * then delegates to {@link #finalizeSourceSrt} for shared proofreading, naming, and export.
      */
-    TranscribeResult exportSourceOnly(Uri media, String name, TimedSpeechRecognizer recognizer,
-                                      ExportCheckpoint checkpoint, boolean pauseBased,
-                                      String modelName, String modelEngine,
-                                      int trackIndex, String trackLanguage, String languageHint,
-                                      SubtitleCorrector proofreader, boolean useLanguageSubfolder,
-                                      LongConsumer progress)
+    SourceExportResult exportSourceOnly(Uri media, String name, TimedSpeechRecognizer recognizer,
+                                        ExportCheckpoint checkpoint, boolean pauseBased,
+                                        String modelName, String modelEngine,
+                                        int trackIndex, String trackLanguage, String languageHint,
+                                        SubtitleCorrector proofreader, boolean useLanguageSubfolder,
+                                        boolean includeIntro, LongConsumer progress)
             throws IOException, InterruptedException {
         checkpoint.restorePrefix();
         if (!checkpoint.decoded) {
@@ -154,59 +154,120 @@ final class FileSubtitleExporter {
         if (checkpoint.cues == 0) {
             return null;
         }
+        String raw = new String(Files.readAllBytes(checkpoint.srt), StandardCharsets.UTF_8);
+        return finalizeSourceSrt(raw, name, false, name, modelName, modelEngine, trackLanguage,
+                checkpoint.executionDevice, null, checkpoint, proofreader, useLanguageSubfolder, includeIntro);
+    }
+
+    /**
+     * Stage 1 for external subtitle inputs (FORMAT): converts to canonical SRT without touching
+     * the original input file, then delegates to {@link #finalizeSourceSrt}.
+     */
+    SourceExportResult exportSubtitleSource(String rawContent, String sourceName,
+                                            ExportCheckpoint checkpoint, SubtitleCorrector proofreader,
+                                            boolean useLanguageSubfolder, boolean includeIntro)
+            throws IOException, InterruptedException {
+        String asSrt = SubtitleFormats.toSrt(rawContent, sourceName);
+        SrtIntro.StripResult stripped = SrtIntro.stripIntro(asSrt);
+        List<SubtitleCorrector.Cue> cues = SrtBatchProcessor.parse(stripped.dialogueSrt());
+        if (cues.isEmpty()) {
+            throw new IOException("Empty subtitle content");
+        }
+        List<String> texts = new ArrayList<>(cues.size());
+        for (SubtitleCorrector.Cue cue : cues) {
+            texts.add(cue.text());
+        }
+        String canonical = SrtBatchProcessor.format(cues, texts);
+        SrtIntro.ParsedIntro prev = stripped.intro();
+        String prevMedia = prev != null ? prev.sourceMediaName() : "";
+        String prevModel = prev != null ? prev.speechModel() : "";
+        String prevDevice = prev != null ? prev.executionDevice() : "";
+        return finalizeSourceSrt(canonical, sourceName, true, prevMedia, prevModel, "", "",
+                prevDevice, prev, checkpoint, proofreader, useLanguageSubfolder, includeIntro);
+    }
+
+    private SourceExportResult finalizeSourceSrt(String canonicalDialogue, String sourceName,
+                                                 boolean externalSubtitle, String sourceMediaName,
+                                                 String speechModel, String modelEngine,
+                                                 String trackLanguage, String executionDevice,
+                                                 SrtIntro.ParsedIntro prevIntro,
+                                                 ExportCheckpoint checkpoint,
+                                                 SubtitleCorrector proofreader,
+                                                 boolean useLanguageSubfolder,
+                                                 boolean includeIntro)
+            throws IOException, InterruptedException {
         if (checkpoint.generatedAtMs == 0) {
-            checkpoint.generatedAtMs = System.currentTimeMillis();
+            long seed = prevIntro != null && !Instant.EPOCH.equals(prevIntro.generatedAt())
+                    ? prevIntro.generatedAt().toEpochMilli() : System.currentTimeMillis();
+            checkpoint.generatedAtMs = seed;
             checkpoint.save();
         }
-        String raw = new String(Files.readAllBytes(checkpoint.srt), StandardCharsets.UTF_8);
-        String body = raw;
+        String body = canonicalDialogue;
         if (proofreader != null) {
-            body = SrtBatchProcessor.correctSrt(raw, proofreader, proofreader.preferredBatchSize(), null);
+            body = SrtBatchProcessor.correctSrt(canonicalDialogue, proofreader, proofreader.preferredBatchSize(), null);
             if (Thread.currentThread().isInterrupted()) throw new InterruptedException();
         }
         String detectedLang = checkpoint.sourceLangTag;
         if (detectedLang == null || detectedLang.isEmpty()) {
-            detectedLang = resolveSourceLanguage(trackLanguage, modelEngine, body);
+            if (externalSubtitle) {
+                if (prevIntro != null && !prevIntro.languageTag().isEmpty()) {
+                    String[] split = prevIntro.languageTag().split("[、,]");
+                    detectedLang = SubtitleLanguages.bcp47Tag(split[0].trim());
+                }
+                if (detectedLang == null || detectedLang.isEmpty()) {
+                    detectedLang = SubtitleLanguages.extractLanguageTagFromFileName(sourceName);
+                }
+                if (detectedLang == null || detectedLang.isEmpty()) {
+                    detectedLang = SubtitleLanguageDetector.detectBcp47(body);
+                }
+            } else {
+                detectedLang = resolveSourceLanguage(trackLanguage, modelEngine, body);
+            }
             checkpoint.sourceLangTag = detectedLang;
             checkpoint.save();
         }
+        String rawBase = externalSubtitle
+                ? SubtitleLanguages.stripKnownLanguageSuffix(sourceName) : baseFileName(sourceName);
         String suffix = detectedLang.isEmpty() ? "" : detectedLang;
         String subfolder = resolveSubfolderName(useLanguageSubfolder, detectedLang);
-        ReservedDocument reserved = reserveNamed(checkpoint, name, suffix, "srt", subfolder);
-        SrtIntro.Metadata meta = new SrtIntro.Metadata(
-                Instant.ofEpochMilli(checkpoint.generatedAtMs),
-                name,
-                detectedLang,
-                modelName,
-                checkpoint.executionDevice,
-                localizedIntroLabels(context));
+        ReservedDocument reserved = reserveDirect(checkpoint, rawBase, suffix, "srt", "application/x-subrip", subfolder);
         try (OutputStream output = resolver.openOutputStream(reserved.uri(), "wt")) {
             if (output == null) throw new IOException("Could not write an SRT document");
-            try (var input = new java.io.BufferedReader(new java.io.StringReader(body));
-                 var text = new OutputStreamWriter(output, StandardCharsets.UTF_8)) {
-                SrtIntro.write(input, text, meta);
+            if (includeIntro) {
+                SrtIntro.Metadata meta = new SrtIntro.Metadata(
+                        Instant.ofEpochMilli(checkpoint.generatedAtMs),
+                        sourceMediaName,
+                        detectedLang,
+                        speechModel,
+                        executionDevice,
+                        localizedIntroLabels(context));
+                try (var input = new java.io.BufferedReader(new java.io.StringReader(body));
+                     var text = new OutputStreamWriter(output, StandardCharsets.UTF_8)) {
+                    SrtIntro.write(input, text, meta);
+                }
+            } else {
+                output.write(body.getBytes(StandardCharsets.UTF_8));
             }
         }
-        String fallback = baseFileName(name) + (suffix.isEmpty() ? ".srt" : "." + suffix + ".srt");
+        String fallback = rawBase + (suffix.isEmpty() ? ".srt" : "." + suffix + ".srt");
         String actualName = displayName(resolver, reserved.uri(), fallback);
         String outputPath = reserved.displayPrefix() + actualName;
-        return new TranscribeResult(reserved.uri(), actualName, outputPath,
-                detectedLang, checkpoint.executionDevice, checkpoint.generatedAtMs);
+        return new SourceExportResult(reserved.uri(), actualName, outputPath,
+                detectedLang, sourceMediaName, speechModel, executionDevice, checkpoint.generatedAtMs);
     }
 
     /**
-     * Task 2 (TRANSLATE): translates either an upstream Task 1 SRT or an external subtitle file.
-     * Supports batch-level checkpoint resume, strict retry/split recovery, BCP 47 single or
-     * underscore-joined bilingual naming, and leaves external non-LocalCap subtitles untouched
-     * (never injecting LocalCap metadata or deleting external inputs).
+     * Stage 2 (TRANSLATE): shared translation/bilingual export for Stage 1 SRT outputs (either
+     * TRANSCRIBE or FORMAT). Deletes Stage 1's temporary exported SRT only when {@code deleteSourceAfter}
+     * and {@code hasDependency} are both true, never touching original input subtitle files.
      */
     String translateSubtitle(String rawContent, Uri sourceUri, String sourceDisplayName,
-                             String sourceMediaName, boolean externalSubtitle,
+                             String sourceMediaName, boolean hasDependency,
                              String knownSourceLang, String speechModel,
                              String executionDevice, long generatedAtMs,
                              ExportCheckpoint checkpoint, SubtitleCorrector translator,
                              String targetLangTag, boolean bilingual, boolean deleteSourceAfter,
-                             boolean useLanguageSubfolder,
+                             boolean useLanguageSubfolder, boolean includeIntro,
                              BiConsumer<Integer, Integer> onCueProgress)
             throws IOException, InterruptedException {
         String asSrt = SubtitleFormats.toSrt(rawContent, sourceDisplayName);
@@ -215,8 +276,7 @@ final class FileSubtitleExporter {
             throw new IOException("Empty subtitle content");
         }
         SrtIntro.StripResult stripped = SrtIntro.stripIntro(asSrt);
-        boolean hasLocalCapIntro = stripped.hadIntro();
-        String dialogueSrt = hasLocalCapIntro ? stripped.dialogueSrt() : asSrt;
+        String dialogueSrt = stripped.hadIntro() ? stripped.dialogueSrt() : asSrt;
         if (SrtBatchProcessor.parse(dialogueSrt).isEmpty()) {
             throw new IOException("Empty subtitle content");
         }
@@ -255,7 +315,7 @@ final class FileSubtitleExporter {
         }
 
         String outputText;
-        if (hasLocalCapIntro && (!externalSubtitle || "srt".equals(SubtitleFormats.outputExtension(sourceDisplayName)))) {
+        if (includeIntro) {
             SrtIntro.Labels labels = localizedIntroLabels(context);
             SrtIntro.ParsedIntro prev = stripped.intro();
             Instant when = generatedAtMs > 0 ? Instant.ofEpochMilli(generatedAtMs)
@@ -270,33 +330,24 @@ final class FileSubtitleExporter {
             String langDisplay = SrtIntro.formatLanguageDisplay(resolvedSourceLang, targetLangTag, bilingual, labels);
             SrtIntro.Metadata meta = new SrtIntro.Metadata(when, media, langDisplay, model, device, labels);
             outputText = SrtIntro.replaceIntro(translatedDialogue, meta);
-        } else if (externalSubtitle) {
-            outputText = SubtitleFormats.fromSrt(translatedDialogue, sourceDisplayName, rawContent);
         } else {
-            SrtIntro.Labels labels = localizedIntroLabels(context);
-            Instant when = generatedAtMs > 0 ? Instant.ofEpochMilli(generatedAtMs) : Instant.now();
-            String langDisplay = SrtIntro.formatLanguageDisplay(resolvedSourceLang, targetLangTag, bilingual, labels);
-            SrtIntro.Metadata meta = new SrtIntro.Metadata(when, sourceMediaName, langDisplay,
-                    speechModel, executionDevice, labels);
-            outputText = SrtIntro.replaceIntro(translatedDialogue, meta);
+            outputText = translatedDialogue;
         }
 
         String nameSeed = (sourceMediaName != null && !sourceMediaName.isBlank())
                 ? sourceMediaName : sourceDisplayName;
         String baseName = SubtitleLanguages.stripKnownLanguageSuffix(nameSeed);
         String suffix = SubtitleLanguages.buildOutputSuffix(resolvedSourceLang, targetLangTag, bilingual);
-        String ext = externalSubtitle ? SubtitleFormats.outputExtension(sourceDisplayName) : "srt";
-        String mime = externalSubtitle ? SubtitleFormats.mimeType(sourceDisplayName) : "application/x-subrip";
         String subfolder = resolveSubfolderName(useLanguageSubfolder, suffix);
-        ReservedDocument reserved = reserveDirect(checkpoint, baseName, suffix, ext, mime, subfolder);
+        ReservedDocument reserved = reserveDirect(checkpoint, baseName, suffix, "srt", "application/x-subrip", subfolder);
         try (OutputStream output = resolver.openOutputStream(reserved.uri(), "wt")) {
             if (output == null) throw new IOException("Could not write a subtitle document");
             output.write(outputText.getBytes(StandardCharsets.UTF_8));
         }
         checkpoint.clearTranslatedPrefix();
 
-        // Only remove the intermediate source SRT generated by Task 1 AFTER the translation wrote cleanly.
-        if (deleteSourceAfter && !externalSubtitle && sourceUri != null && !sourceUri.equals(reserved.uri())) {
+        // Only remove the temporary Stage 1 SRT generated in the output folder AFTER Stage 2 wrote cleanly.
+        if (deleteSourceAfter && hasDependency && sourceUri != null && !sourceUri.equals(reserved.uri())) {
             if (!Thread.currentThread().isInterrupted()) {
                 try {
                     DocumentsContract.deleteDocument(resolver, sourceUri);
@@ -306,7 +357,7 @@ final class FileSubtitleExporter {
             }
         }
         return reserved.displayPrefix()
-                + displayName(resolver, reserved.uri(), baseName + "." + suffix + "." + ext);
+                + displayName(resolver, reserved.uri(), baseName + "." + suffix + ".srt");
     }
 
     static String resolveSourceLanguage(String trackLanguage, String modelEngine, String sampleSrt) {

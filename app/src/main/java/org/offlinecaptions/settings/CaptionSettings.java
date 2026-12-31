@@ -34,6 +34,8 @@ public final class CaptionSettings {
     public static final String AI_FILE_BILINGUAL = "ai_file_bilingual";
     public static final String AI_FILE_DISPLAY_MODE = "ai_file_display_mode";
     public static final String FILE_EXPORT_LANGUAGE = "file_export_language";
+    public static final String EXPORT_INCLUDE_INTRO = "export_include_intro";
+    public static final boolean DEFAULT_EXPORT_INCLUDE_INTRO = true;
     public static final String LAST_UPDATE_CHECK_MS = "last_update_check_ms";
 
     public enum IntSetting {

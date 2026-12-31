@@ -73,7 +73,7 @@ public final class FileSubtitleService extends Service {
 
     public enum Step { WAITING, PROCESSING, EXPORTED, FAILED, CANCELLED }
 
-    public enum TaskKind { TRANSCRIBE, TRANSLATE, DELETE_SUBTITLE }
+    public enum TaskKind { TRANSCRIBE, FORMAT, TRANSLATE }
 
     public record Input(Uri uri, String name, String displayPath) {
         public Input(Uri uri, String name) {
@@ -101,9 +101,16 @@ public final class FileSubtitleService extends Service {
             int checkpointIndex,
             boolean useLanguageSubfolder
     ) {
+        public boolean isSourceStage() {
+            return kind == TaskKind.TRANSCRIBE || kind == TaskKind.FORMAT;
+        }
+
         public TaskSpec withResolvedSource(Uri uri, String displayName, String sourceLang,
-                                           String speechModel, String execDevice, long generatedAtMs) {
-            return new TaskSpec(id, kind, dependsOnId, uri, displayName, displayPath, sourceMediaName,
+                                           String mediaName, String speechModel, String execDevice,
+                                           long generatedAtMs) {
+            String resolvedMedia = (sourceMediaName != null && !sourceMediaName.isBlank())
+                    ? sourceMediaName : (mediaName == null ? "" : mediaName);
+            return new TaskSpec(id, kind, dependsOnId, uri, displayName, displayPath, resolvedMedia,
                     externalSubtitle, bilingual, deleteSourceAfter, targetLangCode, targetLangTag,
                     sourceLang == null ? "" : sourceLang,
                     speechModel == null ? "" : speechModel,
@@ -126,8 +133,11 @@ public final class FileSubtitleService extends Service {
         }
 
         public TaskSpec clearedDependencySource() {
-            return new TaskSpec(id, kind, dependsOnId, null, sourceMediaName, displayPath, sourceMediaName,
-                    false, bilingual, deleteSourceAfter, targetLangCode, targetLangTag,
+            String resetSourceName = externalSubtitle
+                    ? (sourceName == null ? "" : sourceName)
+                    : sourceMediaName;
+            return new TaskSpec(id, kind, dependsOnId, null, resetSourceName, displayPath, sourceMediaName,
+                    externalSubtitle, bilingual, deleteSourceAfter, targetLangCode, targetLangTag,
                     "", "", "", 0L, checkpointIndex, useLanguageSubfolder);
         }
 
@@ -165,59 +175,43 @@ public final class FileSubtitleService extends Service {
     }
 
     /**
+     * Shared export options for both media and subtitle inputs: Stage 1 writes the source SRT
+     * (transcribe or format), and Stage 2 optionally translates/merges it and cleans up Stage 1's
+     * temporary output when {@code generateOriginal} is false.
+     *
      * @param bilingual when translated subtitles are written, merge source and translation into one file
      */
-    public record BatchOptions(boolean generateOriginal, boolean generateTranslated,
-                               boolean translateExisting, boolean removeSubtitles, boolean bilingual) {
-        public static final BatchOptions DEFAULT = new BatchOptions(true, false, false, false, false);
+    public record BatchOptions(boolean generateOriginal, boolean generateTranslated, boolean bilingual) {
+        public static final BatchOptions DEFAULT = new BatchOptions(true, false, false);
 
-        public BatchOptions(boolean generateOriginal, boolean generateTranslated,
-                            boolean translateExisting, boolean removeSubtitles) {
-            this(generateOriginal, generateTranslated, translateExisting, removeSubtitles, false);
-        }
-
-        /** Maps the export language setting to the files that each kind of input produces. */
-        public static BatchOptions forExport(String exportLanguage, boolean removeSubtitles) {
+        /** Maps the export language setting uniformly for media and subtitle inputs. */
+        public static BatchOptions forExport(String exportLanguage) {
             return switch (exportLanguage == null ? "" : exportLanguage) {
                 case SubtitleLanguages.EXPORT_TARGET ->
-                        new BatchOptions(false, true, true, removeSubtitles, false);
+                        new BatchOptions(false, true, false);
                 case SubtitleLanguages.EXPORT_BOTH ->
-                        new BatchOptions(true, true, true, removeSubtitles, false);
+                        new BatchOptions(true, true, false);
                 case SubtitleLanguages.EXPORT_MERGED ->
-                        new BatchOptions(false, true, true, removeSubtitles, true);
-                default -> new BatchOptions(true, false, false, removeSubtitles, false);
+                        new BatchOptions(false, true, true);
+                default -> new BatchOptions(true, false, false);
             };
         }
 
-        /**
-         * Like {@link #forExport}, but existing subtitles are always translated into the target language when
-         * translation is on, so choosing the source language never leaves them with nothing to do.
-         */
-        public static BatchOptions forInputs(String exportLanguage, boolean translateEnabled, boolean removeSubtitles) {
-            BatchOptions plan = forExport(exportLanguage, removeSubtitles);
-            boolean translateSubtitles = !removeSubtitles && (plan.translateExisting() || translateEnabled);
-            return new BatchOptions(plan.generateOriginal(), plan.generateTranslated(), translateSubtitles,
-                    removeSubtitles, plan.bilingual());
-        }
-
-        public BatchOptions withRemoveSubtitles(boolean remove) {
-            return new BatchOptions(generateOriginal, generateTranslated, translateExisting, remove, bilingual);
-        }
-
-        public boolean hasMediaAction() { return generateOriginal || generateTranslated; }
-        public boolean needsTranslation() { return generateTranslated || translateExisting; }
-        public boolean needsOutputFolder() { return hasMediaAction() || translateExisting; }
-        public boolean onlyRemove() { return removeSubtitles && !needsOutputFolder(); }
+        public boolean hasAction() { return generateOriginal || generateTranslated; }
+        public boolean needsTranslation() { return generateTranslated; }
+        public boolean needsOutputFolder() { return hasAction(); }
         public String suffix() { return bilingual ? "bilingual" : "translated"; }
     }
 
     private record Grant(Uri uri, int flags) {}
     private record Request(List<TaskSpec> tasks, Uri inputFolder, Uri directory, String sourceName,
                            String destinationName, String modelId, List<Grant> grants, String id,
-                           List<Result> results, boolean persistent, boolean pauseBased) {}
+                           List<Result> results, boolean persistent, boolean pauseBased,
+                           boolean includeIntro) {}
     private record RetrySnapshot(List<TaskSpec> tasks, Uri inputFolder, Uri directory,
                                  String sourceName, String destinationName, String modelId,
-                                 List<Grant> grants, boolean pauseBased, String jobId) {}
+                                 List<Grant> grants, boolean pauseBased, boolean includeIntro,
+                                 String jobId) {}
     private record CorrectorKey(String targetLangCode, boolean bilingual, boolean allowCorrection) {}
 
     private static final String JOURNAL = "file-export";
@@ -319,23 +313,21 @@ public final class FileSubtitleService extends Service {
 
     /** Keeps only inputs that have a configured action so skipped files are never marked failed. */
     public static List<Input> filterActionable(List<Input> inputs, BatchOptions options) {
-        if (inputs == null || inputs.isEmpty() || options == null) return Collections.emptyList();
-        boolean doMedia = options.hasMediaAction();
-        boolean doSubtitles = options.translateExisting() || options.removeSubtitles();
-        List<Input> result = new ArrayList<>();
-        for (Input input : inputs) {
-            boolean isSub = isSubtitleFile(input.name());
-            if ((isSub && doSubtitles) || (!isSub && doMedia)) {
-                result.add(input);
-            }
+        if (inputs == null || inputs.isEmpty() || options == null || !options.hasAction()) {
+            return Collections.emptyList();
         }
-        return result;
+        return new ArrayList<>(inputs);
     }
 
-    /** Expands selected files and export options into explicit decoupled tasks. */
+    /**
+     * Expands selected media and subtitle files into a unified two-stage task plan:
+     * Stage 1 exports the source SRT ({@link TaskKind#TRANSCRIBE} for media, {@link TaskKind#FORMAT}
+     * for external subtitles); Stage 2 ({@link TaskKind#TRANSLATE}) optionally translates/merges it
+     * and deletes Stage 1's temporary output when {@code generateOriginal} is false.
+     */
     public static List<TaskSpec> buildTaskPlan(List<Input> inputs, BatchOptions options,
                                                String targetLangCode, String targetLangTag) {
-        if (inputs == null || inputs.isEmpty() || options == null) {
+        if (inputs == null || inputs.isEmpty() || options == null || !options.hasAction()) {
             return Collections.emptyList();
         }
         String safeCode = targetLangCode == null ? "" : targetLangCode.trim();
@@ -345,32 +337,18 @@ public final class FileSubtitleService extends Service {
         int cp = 0;
         for (Input input : inputs) {
             boolean isSub = isSubtitleFile(input.name());
-            if (!isSub) {
-                if (!options.hasMediaAction()) continue;
-                String trId = "tr:" + input.displayPath();
-                tasks.add(new TaskSpec(trId, TaskKind.TRANSCRIBE, "", input.uri(), input.name(),
-                        input.displayPath(), input.name(), false, false, false,
-                        "", "", "", "", "", 0L, cp++, false));
-                if (options.generateTranslated()) {
-                    String tlId = "tl:" + input.displayPath();
-                    tasks.add(new TaskSpec(tlId, TaskKind.TRANSLATE, trId, null, input.name(),
-                            input.displayPath(), input.name(), false, options.bilingual(),
-                            !options.generateOriginal(), safeCode, safeTag,
-                            "", "", "", 0L, cp++, false));
-                }
-            } else {
-                if (options.translateExisting()) {
-                    String tlId = "tl:" + input.displayPath();
-                    tasks.add(new TaskSpec(tlId, TaskKind.TRANSLATE, "", input.uri(), input.name(),
-                            input.displayPath(), "", true, options.bilingual(),
-                            false, safeCode, safeTag,
-                            "", "", "", 0L, cp++, false));
-                } else if (options.removeSubtitles()) {
-                    String rmId = "rm:" + input.displayPath();
-                    tasks.add(new TaskSpec(rmId, TaskKind.DELETE_SUBTITLE, "", input.uri(), input.name(),
-                            input.displayPath(), "", true, false, false,
-                            "", "", "", "", "", 0L, cp++, false));
-                }
+            String stage1Id = (isSub ? "fmt:" : "tr:") + input.displayPath();
+            TaskKind stage1Kind = isSub ? TaskKind.FORMAT : TaskKind.TRANSCRIBE;
+            String mediaName = isSub ? "" : input.name();
+            tasks.add(new TaskSpec(stage1Id, stage1Kind, "", input.uri(), input.name(),
+                    input.displayPath(), mediaName, isSub, false, false,
+                    "", "", "", "", "", 0L, cp++, false));
+            if (options.generateTranslated()) {
+                String tlId = "tl:" + input.displayPath();
+                tasks.add(new TaskSpec(tlId, TaskKind.TRANSLATE, stage1Id, null, input.name(),
+                        input.displayPath(), mediaName, isSub, options.bilingual(),
+                        !options.generateOriginal(), safeCode, safeTag,
+                        "", "", "", 0L, cp++, false));
             }
         }
         return assignLanguageSubfolders(tasks);
@@ -395,7 +373,7 @@ public final class FileSubtitleService extends Service {
         boolean hasTranslate = false;
         Set<String> translateOutputs = new HashSet<>();
         for (TaskSpec task : tasks) {
-            if (task.kind() == TaskKind.TRANSCRIBE && !deletedSourceIds.contains(task.id())) {
+            if (task.isSourceStage() && !deletedSourceIds.contains(task.id())) {
                 hasKeptSource = true;
             } else if (task.kind() == TaskKind.TRANSLATE) {
                 hasTranslate = true;
@@ -409,28 +387,35 @@ public final class FileSubtitleService extends Service {
         List<TaskSpec> assigned = new ArrayList<>(tasks.size());
         for (TaskSpec task : tasks) {
             boolean use = multiLanguage
-                    && task.kind() != TaskKind.DELETE_SUBTITLE
-                    && !(task.kind() == TaskKind.TRANSCRIBE && deletedSourceIds.contains(task.id()));
+                    && !(task.isSourceStage() && deletedSourceIds.contains(task.id()));
             assigned.add(task.withLanguageSubfolder(use));
         }
         return assigned;
     }
 
-    /** Computes default checked task IDs, skipping external subtitles already in the target language. */
+    /** Computes default checked task IDs, skipping external subtitles already in the target language when translating. */
     public static Set<String> defaultCheckedTaskIds(List<TaskSpec> plan) {
         Set<String> checked = new LinkedHashSet<>();
         if (plan == null) return checked;
+        Set<String> skippedIds = new HashSet<>();
         for (TaskSpec task : plan) {
             if (task.kind() == TaskKind.TRANSLATE && task.externalSubtitle()
                     && SubtitleLanguages.isAlreadyTargetLanguage(task.sourceName(), task.targetLangTag())) {
-                continue;
+                skippedIds.add(task.id());
+                if (task.hasDependency()) {
+                    skippedIds.add(task.dependsOnId());
+                }
             }
-            checked.add(task.id());
+        }
+        for (TaskSpec task : plan) {
+            if (!skippedIds.contains(task.id())) {
+                checked.add(task.id());
+            }
         }
         return checked;
     }
 
-    /** Dependency-aware toggle: checking TRANSLATE checks upstream TRANSCRIBE; unchecking TRANSCRIBE unchecks dependent TRANSLATE. */
+    /** Dependency-aware toggle: checking TRANSLATE checks upstream Stage 1; unchecking Stage 1 unchecks dependent TRANSLATE. */
     public static Set<String> toggleTaskChecked(List<TaskSpec> plan, Set<String> currentChecked,
                                                 String taskId, boolean checked) {
         Set<String> next = new LinkedHashSet<>(currentChecked == null ? Collections.emptySet() : currentChecked);
@@ -461,8 +446,8 @@ public final class FileSubtitleService extends Service {
 
     /**
      * Builds a targeted retry list from finished tasks:
-     * failed TRANSLATE whose upstream TRANSCRIBE already succeeded retries ONLY TRANSLATE (preserving its
-     * resolved source URI and checkpoint index); failed TRANSCRIBE re-queues its dependent TRANSLATE too.
+     * failed TRANSLATE whose upstream Stage 1 already succeeded retries ONLY TRANSLATE (preserving its
+     * resolved source URI and checkpoint index); failed Stage 1 re-queues its dependent TRANSLATE too.
      */
     public static List<TaskSpec> buildRetryTasks(List<TaskSpec> allTasks, List<Result> results) {
         if (allTasks == null || results == null) return Collections.emptyList();
@@ -480,7 +465,7 @@ public final class FileSubtitleService extends Service {
             if (spec.kind() == TaskKind.TRANSLATE && spec.hasDependency()) {
                 Result upstream = resultById.get(spec.dependsOnId());
                 if (upstream != null && upstream.step() == Step.EXPORTED && spec.sourceUri() != null) {
-                    // Upstream transcription already saved cleanly: retry ONLY translation.
+                    // Upstream Stage 1 already saved cleanly: retry ONLY translation.
                     queued.put(spec.id(), spec);
                 } else {
                     TaskSpec upstreamSpec = byId.get(spec.dependsOnId());
@@ -493,7 +478,7 @@ public final class FileSubtitleService extends Service {
                 queued.put(spec.id(), spec);
             }
         }
-        // Preserve original topological order (upstream TRANSCRIBE before dependent TRANSLATE).
+        // Preserve original topological order (upstream Stage 1 before dependent TRANSLATE).
         List<TaskSpec> ordered = new ArrayList<>();
         for (TaskSpec spec : allTasks) {
             TaskSpec chosen = queued.get(spec.id());
@@ -517,7 +502,11 @@ public final class FileSubtitleService extends Service {
                 JSONArray items = json.getJSONArray("tasks");
                 for (int i = 0; i < items.length(); i++) {
                     JSONObject item = items.getJSONObject(i);
-                    TaskKind kind = parseKind(item.optString("kind", "TRANSCRIBE"));
+                    String rawKind = item.optString("kind", "TRANSCRIBE");
+                    if ("DELETE_SUBTITLE".equals(rawKind)) {
+                        continue;
+                    }
+                    TaskKind kind = parseKind(rawKind);
                     String srcUriText = item.optString("source_uri", "");
                     Uri srcUri = srcUriText.isEmpty() ? null : Uri.parse(srcUriText);
                     TaskSpec spec = new TaskSpec(
@@ -559,8 +548,6 @@ public final class FileSubtitleService extends Service {
                 BatchOptions options = new BatchOptions(
                         json.optBoolean("opt_gen_orig", true),
                         json.optBoolean("opt_gen_trans", false),
-                        json.optBoolean("opt_trans_srt", false),
-                        json.optBoolean("opt_remove_srt", false),
                         json.optBoolean("opt_bilingual", false));
                 tasks = buildTaskPlan(legacyInputs, options, "Simplified Chinese", "zh-CN");
                 for (TaskSpec spec : tasks) {
@@ -594,7 +581,8 @@ public final class FileSubtitleService extends Service {
             request = new Request(Collections.synchronizedList(new ArrayList<>(tasks)),
                     null, directory, sourceName, destinationName, modelId,
                     grants, id, Collections.synchronizedList(new ArrayList<>(results)),
-                    true, json.optBoolean("pause_based", false));
+                    true, json.optBoolean("pause_based", false),
+                    json.optBoolean("include_intro", CaptionSettings.DEFAULT_EXPORT_INCLUDE_INTRO));
             update(new State(false, false, true, List.copyOf(results), -1, -1, R.string.file_resume_ready,
                     request.sourceName(), request.destinationName(), request.modelId()));
         } catch (IllegalArgumentException | JSONException error) {
@@ -606,7 +594,7 @@ public final class FileSubtitleService extends Service {
     private static TaskKind parseKind(String value) {
         return switch (value == null ? "" : value) {
             case "TRANSLATE" -> TaskKind.TRANSLATE;
-            case "DELETE_SUBTITLE" -> TaskKind.DELETE_SUBTITLE;
+            case "FORMAT" -> TaskKind.FORMAT;
             default -> TaskKind.TRANSCRIBE;
         };
     }
@@ -623,12 +611,22 @@ public final class FileSubtitleService extends Service {
         var prefs = CaptionSettings.preferences(context);
         String targetCode = SubtitleCorrectorFactory.resolveTargetLanguage(prefs, true);
         String targetTag = SubtitleLanguages.bcp47Tag(targetCode);
+        boolean includeIntro = prefs.getBoolean(CaptionSettings.EXPORT_INCLUDE_INTRO,
+                CaptionSettings.DEFAULT_EXPORT_INCLUDE_INTRO);
         List<TaskSpec> plan = buildTaskPlan(inputs, options, targetCode, targetTag);
-        startTasks(context, plan, inputFolder, sourceName, folder, destinationName, model, pauseBased);
+        startTasks(context, plan, inputFolder, sourceName, folder, destinationName, model, pauseBased, includeIntro);
     }
 
     public static void startTasks(Context context, List<TaskSpec> tasks, Uri inputFolder, String sourceName,
                                   Uri folder, String destinationName, ModelPack model, boolean pauseBased) {
+        boolean includeIntro = CaptionSettings.preferences(context).getBoolean(
+                CaptionSettings.EXPORT_INCLUDE_INTRO, CaptionSettings.DEFAULT_EXPORT_INCLUDE_INTRO);
+        startTasks(context, tasks, inputFolder, sourceName, folder, destinationName, model, pauseBased, includeIntro);
+    }
+
+    public static void startTasks(Context context, List<TaskSpec> tasks, Uri inputFolder, String sourceName,
+                                  Uri folder, String destinationName, ModelPack model, boolean pauseBased,
+                                  boolean includeIntro) {
         restore(context);
         if (state.active() || request != null || tasks == null || tasks.isEmpty()) return;
         discardLastRetry(context);
@@ -638,7 +636,7 @@ public final class FileSubtitleService extends Service {
             indexed.add(planned.get(i).withCheckpointIndex(i));
         }
         startInternal(context, indexed, inputFolder, sourceName, folder, destinationName,
-                model, pauseBased, Collections.emptyList(), UUID.randomUUID().toString());
+                model, pauseBased, includeIntro, Collections.emptyList(), UUID.randomUUID().toString());
     }
 
     public static boolean retryFailed(Context context, ModelPack fallbackModel) {
@@ -656,13 +654,13 @@ public final class FileSubtitleService extends Service {
         String jobId = (retry.jobId() == null || retry.jobId().isEmpty())
                 ? UUID.randomUUID().toString() : retry.jobId();
         startInternal(context, retry.tasks(), retry.inputFolder(), retry.sourceName(), retry.directory(),
-                retry.destinationName(), model, retry.pauseBased(), retry.grants(), jobId);
+                retry.destinationName(), model, retry.pauseBased(), retry.includeIntro(), retry.grants(), jobId);
         return state.active();
     }
 
     private static void startInternal(Context context, List<TaskSpec> tasks, Uri inputFolder,
                                       String sourceName, Uri folder, String destinationName,
-                                      ModelPack model, boolean pauseBased,
+                                      ModelPack model, boolean pauseBased, boolean includeIntro,
                                       List<Grant> carriedGrants, String jobId) {
         if (tasks == null || tasks.isEmpty()) {
             releaseGrantsList(context.getContentResolver(), carriedGrants);
@@ -670,14 +668,12 @@ public final class FileSubtitleService extends Service {
             return;
         }
         boolean hasTranscribe = tasks.stream().anyMatch(t -> t.kind() == TaskKind.TRANSCRIBE);
-        boolean needsOutput = tasks.stream().anyMatch(t -> t.kind() == TaskKind.TRANSCRIBE || t.kind() == TaskKind.TRANSLATE);
-        boolean hasDelete = tasks.stream().anyMatch(t -> t.kind() == TaskKind.DELETE_SUBTITLE);
         if (hasTranscribe && model == null) {
             releaseGrantsList(context.getContentResolver(), carriedGrants);
             deleteJobDir(context, jobId);
             return;
         }
-        if (needsOutput && folder == null) {
+        if (folder == null) {
             releaseGrantsList(context.getContentResolver(), carriedGrants);
             deleteJobDir(context, jobId);
             return;
@@ -688,7 +684,7 @@ public final class FileSubtitleService extends Service {
         int readWrite = read | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
         boolean persistent = true;
         if (inputFolder != null) {
-            persistent = holdGrant(resolver, inputFolder, hasDelete ? readWrite : read, grants);
+            persistent = holdGrant(resolver, inputFolder, read, grants);
         } else {
             for (TaskSpec task : tasks) {
                 if (task.sourceUri() != null && !task.hasDependency()) {
@@ -696,9 +692,7 @@ public final class FileSubtitleService extends Service {
                 }
             }
         }
-        if (folder != null) {
-            persistent &= holdGrant(resolver, folder, readWrite, grants);
-        }
+        persistent &= holdGrant(resolver, folder, readWrite, grants);
         List<Result> pending = new ArrayList<>(tasks.size());
         for (TaskSpec task : tasks) {
             pending.add(new Result(task.id(), task.kind(), task.displayPath(), Step.WAITING,
@@ -710,7 +704,7 @@ public final class FileSubtitleService extends Service {
         String modelId = model == null ? "" : model.id();
         request = new Request(Collections.synchronizedList(new ArrayList<>(tasks)),
                 inputFolder, folder, safeSource, safeDestination, modelId, grants,
-                jobId, Collections.synchronizedList(pending), persistent, pauseBased);
+                jobId, Collections.synchronizedList(pending), persistent, pauseBased, includeIntro);
         if (persistent && !save(context, request)) {
             releaseGrants(resolver, request);
             deleteJobDir(context, jobId);
@@ -765,7 +759,8 @@ public final class FileSubtitleService extends Service {
                     .put("source_name", job.sourceName())
                     .put("destination_name", job.destinationName())
                     .put("model", job.modelId())
-                    .put("pause_based", job.pauseBased());
+                    .put("pause_based", job.pauseBased())
+                    .put("include_intro", job.includeIntro());
             JSONArray items = new JSONArray();
             synchronized (job.results()) {
                 List<TaskSpec> specs = tasksCopy(job);
@@ -889,9 +884,10 @@ public final class FileSubtitleService extends Service {
         List<Result> initialResults = results(job);
         int size = initialTasks.size();
 
+        List<Integer> formatIndices = new ArrayList<>();
         List<Integer> transcribeIndices = new ArrayList<>();
         List<Integer> translateIndices = new ArrayList<>();
-        List<Integer> deleteIndices = new ArrayList<>();
+        Set<String> deletedSourceIds = new HashSet<>();
         Map<String, List<Integer>> dependentsByUpstream = new HashMap<>();
         Map<String, Integer> indexById = new HashMap<>();
 
@@ -900,12 +896,15 @@ public final class FileSubtitleService extends Service {
             indexById.put(spec.id(), i);
             if (spec.hasDependency()) {
                 dependentsByUpstream.computeIfAbsent(spec.dependsOnId(), k -> new ArrayList<>()).add(i);
+                if (spec.kind() == TaskKind.TRANSLATE && spec.deleteSourceAfter()) {
+                    deletedSourceIds.add(spec.dependsOnId());
+                }
             }
             if (initialResults.get(i).step() == Step.EXPORTED) continue;
             switch (spec.kind()) {
+                case FORMAT -> formatIndices.add(i);
                 case TRANSCRIBE -> transcribeIndices.add(i);
                 case TRANSLATE -> translateIndices.add(i);
-                case DELETE_SUBTITLE -> deleteIndices.add(i);
             }
         }
 
@@ -916,7 +915,7 @@ public final class FileSubtitleService extends Service {
             taskWeights[i] = switch (kind) {
                 case TRANSCRIBE -> 2.0;
                 case TRANSLATE -> 1.0;
-                case DELETE_SUBTITLE -> 0.2;
+                case FORMAT -> 0.25;
             };
             taskFractions[i] = initialResults.get(i).step() == Step.EXPORTED ? 1.0 : 0.0;
         }
@@ -927,20 +926,21 @@ public final class FileSubtitleService extends Service {
         ModelLibrary library = new ModelLibrary(this);
         var prefs = CaptionSettings.preferences(this);
         boolean localLlm = "local".equals(prefs.getString(CaptionSettings.AI_CORRECTION_MODE, "online"));
-        boolean needsExporter = !transcribeIndices.isEmpty() || !translateIndices.isEmpty();
+        boolean hasStage1 = !formatIndices.isEmpty() || !transcribeIndices.isEmpty();
+        boolean needsExporter = hasStage1 || !translateIndices.isEmpty();
 
         try {
             Path directory = jobDir(this, job);
             Files.createDirectories(directory);
             FileSubtitleExporter exporter = needsExporter ? new FileSubtitleExporter(this, job.directory()) : null;
 
-            boolean pipelineOnline = !transcribeIndices.isEmpty() && !translateIndices.isEmpty() && !localLlm;
+            boolean pipelineOnline = hasStage1 && !translateIndices.isEmpty() && !localLlm;
             BlockingQueue<Integer> translateQueue = new LinkedBlockingQueue<>();
             AtomicBoolean translatorStarted = new AtomicBoolean();
             Thread tlThread = null;
 
             if (pipelineOnline && exporter != null) {
-                // Seed independent external translations and already-resolved dependent translations immediately.
+                // Seed independent and already-resolved dependent translations immediately.
                 for (int idx : translateIndices) {
                     TaskSpec spec = initialTasks.get(idx);
                     if (!spec.hasDependency() || spec.sourceUri() != null) {
@@ -948,14 +948,21 @@ public final class FileSubtitleService extends Service {
                     }
                 }
                 tlThread = startTranslatorThread(job, exporter, library, directory, translateQueue,
-                        taskFractions, taskWeights, lastProgressPost, lastEta, true);
+                        taskFractions, taskWeights, lastProgressPost, lastEta);
                 translatorThread = tlThread;
                 translatorStarted.set(true);
             }
 
-            if (!transcribeIndices.isEmpty() && exporter != null) {
+            if (!stopping && !formatIndices.isEmpty() && exporter != null) {
+                runFormatPhase(job, exporter, library, directory, formatIndices, deletedSourceIds,
+                        dependentsByUpstream, pipelineOnline ? translateQueue : null,
+                        taskFractions, taskWeights, lastProgressPost, lastEta);
+            }
+
+            if (!stopping && !transcribeIndices.isEmpty() && exporter != null) {
                 problem = runTranscribePhase(job, exporter, library, directory, transcribeIndices,
-                        dependentsByUpstream, indexById, pipelineOnline ? translateQueue : null,
+                        deletedSourceIds, dependentsByUpstream, indexById,
+                        pipelineOnline ? translateQueue : null,
                         taskFractions, taskWeights, lastProgressPost, lastEta);
             }
 
@@ -994,10 +1001,6 @@ public final class FileSubtitleService extends Service {
                 runTranslatorLoop(job, exporter, library, directory, translateQueue,
                         taskFractions, taskWeights, lastProgressPost, lastEta);
             }
-
-            if (!stopping && !deleteIndices.isEmpty()) {
-                runDeletePhase(job, deleteIndices, taskFractions, taskWeights, lastProgressPost, lastEta);
-            }
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
         } catch (ModelPackStore.ImportException error) {
@@ -1014,11 +1017,83 @@ public final class FileSubtitleService extends Service {
         }
     }
 
+    private void runFormatPhase(Request job, FileSubtitleExporter exporter, ModelLibrary library,
+                                Path directory, List<Integer> formatIndices, Set<String> deletedSourceIds,
+                                Map<String, List<Integer>> dependentsByUpstream,
+                                BlockingQueue<Integer> liveTranslateQueue,
+                                double[] taskFractions, double[] taskWeights,
+                                AtomicLong lastProgressPost, AtomicLong lastEta)
+            throws InterruptedException {
+        var prefs = CaptionSettings.preferences(this);
+        boolean allowCorrection = SubtitleCorrectorFactory.isFileCorrectionEnabled(prefs);
+        boolean localLlm = "local".equals(prefs.getString(CaptionSettings.AI_CORRECTION_MODE, "online"));
+        var trace = InferenceDiagnostics.open(this, "srt", "format", 1);
+        trace.ready("format");
+        String stopReason = "completed";
+        try {
+            for (int taskIdx : formatIndices) {
+                if (stopping || Thread.currentThread().isInterrupted()) {
+                    throw new InterruptedException();
+                }
+                TaskSpec spec = getTask(job, taskIdx);
+                setResult(job, taskIdx, new Result(spec.id(), spec.kind(), spec.displayPath(),
+                        Step.PROCESSING, "", 0, FileFailureClassifier.Kind.NONE, "", "", "", false));
+                AtomicBoolean llmActive = new AtomicBoolean();
+                Result result;
+                SubtitleCorrector rawProofreader = null;
+                try {
+                    String raw = readSubtitle(getContentResolver(), spec.sourceUri());
+                    boolean shouldProofread = allowCorrection && !deletedSourceIds.contains(spec.id());
+                    if (shouldProofread) {
+                        rawProofreader = SubtitleCorrectorFactory.openForFile(this, library, true, false);
+                    }
+                    SubtitleCorrector proofreader = rawProofreader == null ? null
+                            : new PhaseAwareCorrector(rawProofreader, llmActive);
+                    FileSubtitleExporter.SourceExportResult exported = exporter.exportSubtitleSource(
+                            raw, spec.sourceName(), new ExportCheckpoint(directory, spec.checkpointIndex()),
+                            proofreader, spec.useLanguageSubfolder(), job.includeIntro());
+                    result = new Result(spec.id(), spec.kind(), spec.displayPath(), Step.EXPORTED,
+                            exported.outputPath(), 0, FileFailureClassifier.Kind.NONE, "",
+                            exported.sourceLangTag(), exported.sourceLangTag(), false);
+                    resolveDependents(job, spec.id(), exported, dependentsByUpstream, liveTranslateQueue);
+                } catch (InterruptedException error) {
+                    throw error;
+                } catch (IOException | RuntimeException error) {
+                    if (stopping || Thread.currentThread().isInterrupted()) throw new InterruptedException();
+                    Log.w("LocalCapFiles", "Format task failed", error);
+                    FileFailureClassifier.Kind kind = FileFailureClassifier.classify(error, llmActive.get());
+                    String code = FileFailureClassifier.errorCode(error, kind, llmActive.get());
+                    String detail = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
+                    result = new Result(spec.id(), spec.kind(), spec.displayPath(), Step.FAILED, "",
+                            FileFailureClassifier.rowMessageRes(code, kind), kind, code, detail, "", false);
+                    failDependents(job, spec.id(), dependentsByUpstream, taskFractions, taskWeights, lastProgressPost, lastEta);
+                } finally {
+                    if (rawProofreader instanceof Closeable closeable) {
+                        try { closeable.close(); } catch (IOException ignored) {}
+                    }
+                }
+                setResult(job, taskIdx, result);
+                if (result.step() == Step.EXPORTED && !save(this, job)) {
+                    Log.w("LocalCapFiles", "Could not commit completed format task");
+                }
+                synchronized (taskFractions) {
+                    taskFractions[taskIdx] = 1.0;
+                }
+                postUnifiedProgress(job, taskFractions, taskWeights, lastProgressPost, lastEta, true);
+            }
+            if (stopping) stopReason = "cancelled";
+        } catch (InterruptedException error) {
+            stopReason = "cancelled";
+            throw error;
+        } finally {
+            trace.summary("end", 0, localLlm ? "local-llm" : "format", stopReason, true);
+        }
+    }
+
     private Thread startTranslatorThread(Request job, FileSubtitleExporter exporter, ModelLibrary library,
                                          Path directory, BlockingQueue<Integer> queue,
                                          double[] taskFractions, double[] taskWeights,
-                                         AtomicLong lastProgressPost, AtomicLong lastEta,
-                                         boolean waitForPoison) {
+                                         AtomicLong lastProgressPost, AtomicLong lastEta) {
         Thread thread = new Thread(() -> runTranslatorLoop(job, exporter, library, directory, queue,
                 taskFractions, taskWeights, lastProgressPost, lastEta), "file-translations");
         thread.start();
@@ -1027,6 +1102,7 @@ public final class FileSubtitleService extends Service {
 
     private int runTranscribePhase(Request job, FileSubtitleExporter exporter, ModelLibrary library,
                                    Path directory, List<Integer> transcribeIndices,
+                                   Set<String> deletedSourceIds,
                                    Map<String, List<Integer>> dependentsByUpstream,
                                    Map<String, Integer> indexById,
                                    BlockingQueue<Integer> liveTranslateQueue,
@@ -1102,7 +1178,7 @@ public final class FileSubtitleService extends Service {
                                 long startCpu = android.os.Process.getElapsedCpuTime();
                                 FileOutcome outcome = runTranscribeTask(job, exporter, recognizer, directory,
                                         model, library, asrProgress, localIdx, taskIdx, spec, durMs,
-                                        dependentsByUpstream, liveTranslateQueue,
+                                        deletedSourceIds, dependentsByUpstream, liveTranslateQueue,
                                         taskFractions, taskWeights, lastProgressPost, lastEta, trace);
                                 long wallMs = SystemClock.elapsedRealtime() - startWall;
                                 long cpuMs = android.os.Process.getElapsedCpuTime() - startCpu;
@@ -1154,6 +1230,7 @@ public final class FileSubtitleService extends Service {
                                           ModelPack model, ModelLibrary library,
                                           BatchProgress asrProgress, int localIdx, int taskIdx,
                                           TaskSpec spec, long mediaDurMs,
+                                          Set<String> deletedSourceIds,
                                           Map<String, List<Integer>> dependentsByUpstream,
                                           BlockingQueue<Integer> liveTranslateQueue,
                                           double[] taskFractions, double[] taskWeights,
@@ -1175,16 +1252,17 @@ public final class FileSubtitleService extends Service {
             String trackLang = track == null ? "" : track.language();
             String languageHint = track == null ? null : FileAudioDecoder.qwenLanguageHint(track.language());
             boolean allowCorrection = SubtitleCorrectorFactory.isFileCorrectionEnabled(prefs);
-            SubtitleCorrector rawProofreader = SubtitleCorrectorFactory.openForFile(
-                    this, library, allowCorrection, false);
+            boolean shouldProofread = allowCorrection && !deletedSourceIds.contains(spec.id());
+            SubtitleCorrector rawProofreader = shouldProofread
+                    ? SubtitleCorrectorFactory.openForFile(this, library, true, false) : null;
             SubtitleCorrector proofreader = rawProofreader == null ? null
                     : new PhaseAwareCorrector(rawProofreader, llmActive);
-            FileSubtitleExporter.TranscribeResult exported;
+            FileSubtitleExporter.SourceExportResult exported;
             try {
                 exported = exporter.exportSourceOnly(spec.sourceUri(), spec.sourceName(), recognizer,
                         new ExportCheckpoint(directory, spec.checkpointIndex()), job.pauseBased(),
                         model.name(), model.engine(), trackIndex, trackLang, languageHint, proofreader,
-                        spec.useLanguageSubfolder(),
+                        spec.useLanguageSubfolder(), job.includeIntro(),
                         mediaUs -> {
                             asrProgress.update(localIdx, mediaUs);
                             synchronized (taskFractions) {
@@ -1213,7 +1291,7 @@ public final class FileSubtitleService extends Service {
                         exported.outputPath(), 0, FileFailureClassifier.Kind.NONE, "",
                         exported.sourceLangTag(), exported.sourceLangTag(), false);
                 outcome = new FileOutcome("exported", FileFailureClassifier.Kind.NONE, "", "none");
-                resolveDependents(job, spec.id(), exported, model.name(), dependentsByUpstream, liveTranslateQueue);
+                resolveDependents(job, spec.id(), exported, dependentsByUpstream, liveTranslateQueue);
             }
         } catch (IOException | RuntimeException error) {
             if (stopping || Thread.currentThread().isInterrupted()) throw new InterruptedException();
@@ -1239,8 +1317,7 @@ public final class FileSubtitleService extends Service {
     }
 
     private void resolveDependents(Request job, String upstreamId,
-                                   FileSubtitleExporter.TranscribeResult exported,
-                                   String speechModelName,
+                                   FileSubtitleExporter.SourceExportResult exported,
                                    Map<String, List<Integer>> dependentsByUpstream,
                                    BlockingQueue<Integer> liveTranslateQueue) {
         List<Integer> deps = dependentsByUpstream.get(upstreamId);
@@ -1249,7 +1326,8 @@ public final class FileSubtitleService extends Service {
             TaskSpec dep = getTask(job, depIdx);
             TaskSpec resolved = dep.withResolvedSource(
                     exported.documentUri(), exported.fileName(), exported.sourceLangTag(),
-                    speechModelName, exported.executionDevice(), exported.generatedAtMs());
+                    exported.sourceMediaName(), exported.speechModel(),
+                    exported.executionDevice(), exported.generatedAtMs());
             setTask(job, depIdx, resolved);
             if (!save(this, job)) {
                 Log.w("LocalCapFiles", "Could not persist resolved translation dependency");
@@ -1342,7 +1420,7 @@ public final class FileSubtitleService extends Service {
                             spec.sourceUri(),
                             spec.sourceName(),
                             spec.sourceMediaName(),
-                            spec.externalSubtitle(),
+                            spec.hasDependency(),
                             spec.resolvedSourceLang(),
                             spec.resolvedSpeechModel(),
                             spec.resolvedExecDevice(),
@@ -1353,6 +1431,7 @@ public final class FileSubtitleService extends Service {
                             spec.bilingual(),
                             spec.deleteSourceAfter(),
                             spec.useLanguageSubfolder(),
+                            job.includeIntro(),
                             (doneCues, totalCues) -> {
                                 double frac = totalCues <= 0 ? 0.0 : doneCues / (double) totalCues;
                                 synchronized (taskFractions) {
@@ -1410,43 +1489,6 @@ public final class FileSubtitleService extends Service {
         } finally {
             closeCorrectors(cache);
             trace.summary("end", 0, localLlm ? "local-llm" : "online-llm", stopReason, true);
-        }
-    }
-
-    private void runDeletePhase(Request job, List<Integer> deleteIndices,
-                                double[] taskFractions, double[] taskWeights,
-                                AtomicLong lastProgressPost, AtomicLong lastEta) throws InterruptedException {
-        for (int taskIdx : deleteIndices) {
-            if (stopping || Thread.currentThread().isInterrupted()) {
-                throw new InterruptedException();
-            }
-            TaskSpec spec = getTask(job, taskIdx);
-            setResult(job, taskIdx, new Result(spec.id(), spec.kind(), spec.displayPath(),
-                    Step.PROCESSING, "", 0, FileFailureClassifier.Kind.NONE, "", "", "", false));
-            try {
-                boolean deleted = android.provider.DocumentsContract.deleteDocument(
-                        getContentResolver(), spec.sourceUri());
-                if (deleted) {
-                    setResult(job, taskIdx, new Result(spec.id(), spec.kind(), spec.displayPath(),
-                            Step.EXPORTED, getString(R.string.file_removed_ok), 0,
-                            FileFailureClassifier.Kind.NONE, "", "", "", false));
-                    save(this, job);
-                } else {
-                    setResult(job, taskIdx, new Result(spec.id(), spec.kind(), spec.displayPath(),
-                            Step.FAILED, "", R.string.file_remove_failed,
-                            FileFailureClassifier.Kind.REMOVE, ErrorCode.DEL_01.code(), "", "", false));
-                }
-            } catch (java.io.FileNotFoundException | RuntimeException error) {
-                setResult(job, taskIdx, new Result(spec.id(), spec.kind(), spec.displayPath(),
-                        Step.FAILED, "", R.string.file_remove_failed,
-                        FileFailureClassifier.Kind.REMOVE, ErrorCode.DEL_01.code(),
-                        error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage(),
-                        "", false));
-            }
-            synchronized (taskFractions) {
-                taskFractions[taskIdx] = 1.0;
-            }
-            postUnifiedProgress(job, taskFractions, taskWeights, lastProgressPost, lastEta, true);
         }
     }
 
@@ -1647,8 +1689,9 @@ public final class FileSubtitleService extends Service {
             List<TaskSpec> retryTasks = buildRetryTasks(specs, finished);
             if (!retryTasks.isEmpty()) {
                 lastRetry = new RetrySnapshot(List.copyOf(retryTasks), job.inputFolder(), job.directory(),
-                        source, destination, modelId, List.copyOf(job.grants()), job.pauseBased(), job.id());
-                // Preserve jobDir so Task 2 translation checkpoints survive into retryFailed.
+                        source, destination, modelId, List.copyOf(job.grants()), job.pauseBased(),
+                        job.includeIntro(), job.id());
+                // Preserve jobDir so Stage 2 translation checkpoints survive into retryFailed.
                 cleanup(this, job, false, false);
             } else {
                 discardLastRetry(this);
