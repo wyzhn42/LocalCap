@@ -124,10 +124,10 @@ final class AiCorrectionSheet extends LinearLayout {
         add(this, advancedBody, 0);
 
         advancedHeader.setOnClickListener(v -> {
-            UiMotion.beginExpand(this);
-            boolean expanding = advancedBody.getVisibility() != View.VISIBLE;
-            advancedBody.setVisibility(expanding ? View.VISIBLE : View.GONE);
-            advancedChevron.animate().rotation(expanding ? 270f : 90f).setDuration(180L).start();
+            boolean expanding = !AppExpandable.isExpandedOrExpanding(advancedBody);
+            AppExpandable.setExpanded(advancedBody, expanding, advancedChevron,
+                    AppExpandable.CHEVRON_ACCORDION_CLOSED, AppExpandable.CHEVRON_ACCORDION_OPEN,
+                    true, null);
         });
 
         LinearLayout actions = new LinearLayout(context);

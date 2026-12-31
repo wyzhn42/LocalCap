@@ -59,7 +59,6 @@ import java.util.Set;
 @SuppressLint("ViewConstructor") // Created with the file actions in code.
 final class FileSubtitlePage extends LinearLayout {
     private static final int PREVIEW_ROWS = 6;
-    private static final int MAX_INLINE_TREE_ROWS = 10;
 
     private final MainScreen.FileActions actions;
     private final Runnable onModel;
@@ -125,6 +124,7 @@ final class FileSubtitlePage extends LinearLayout {
     private final TextView chipTranscribeOnly;
     private final TextView chipClearSelect;
     private final LinearLayout selectionList;
+    private final View selectionMoreDivider;
     private final TextView selectionMore;
 
     // Queue / Results card (Active / Resumable / Completed)
@@ -162,6 +162,8 @@ final class FileSubtitlePage extends LinearLayout {
     private boolean outputPathExpanded;
     private final Set<String> collapsedFolders = new HashSet<>();
     private String lastFolderTreeKey = "";
+    private SelectionTreeView inlineTreeView;
+    private String inlineTreeSignature = "";
 
     FileSubtitlePage(Context context, MainScreen.FileActions actions, Runnable onModel, Runnable onOptions) {
         super(context);
@@ -460,6 +462,10 @@ final class FileSubtitlePage extends LinearLayout {
         selectionList.setOrientation(VERTICAL);
         selWrap.addView(selectionList, matchWrap());
 
+        selectionMoreDivider = divider(16);
+        selectionMoreDivider.setVisibility(View.GONE);
+        selWrap.addView(selectionMoreDivider, matchWrap());
+
         selectionMore = label(13, colorPrimary());
         selectionMore.setGravity(Gravity.CENTER);
         selectionMore.setTypeface(null, Typeface.BOLD);
@@ -682,8 +688,40 @@ final class FileSubtitlePage extends LinearLayout {
             }
         }
 
-        Runnable[] refreshRef = new Runnable[1];
-        refreshRef[0] = () -> {
+        TextView emptyView = label(14, colorOnSurfaceVariant());
+        emptyView.setText(R.string.file_filter_empty);
+        emptyView.setGravity(Gravity.CENTER);
+        emptyView.setPadding(0, dp(context, 28), 0, dp(context, 28));
+        emptyView.setVisibility(View.GONE);
+
+        SelectionTreeView[] treeHolder = new SelectionTreeView[1];
+        Runnable updateSelectionUi = () -> {
+            if (treeHolder[0] != null) {
+                treeHolder[0].syncCheckedState(draft);
+            }
+            doneBtn.setText(context.getString(R.string.file_picker_tasks_done, draft.size()));
+        };
+        SelectionTreeView treeView = new SelectionTreeView(
+                context, snapshotTree, sheetCollapsed, false, false,
+                Integer.MAX_VALUE, Integer.MAX_VALUE, scroll,
+                (task, checked) -> {
+                    Set<String> updated = FileSubtitleService.toggleTaskChecked(snapshot, draft, task.id(), checked);
+                    draft.clear();
+                    draft.addAll(updated);
+                    updateSelectionUi.run();
+                },
+                (targetTasks, checkAll) -> {
+                    Set<String> updated = TaskFolderTree.toggleTasksChecked(snapshot, draft, targetTasks, checkAll);
+                    draft.clear();
+                    draft.addAll(updated);
+                    updateSelectionUi.run();
+                },
+                null);
+        treeHolder[0] = treeView;
+        list.addView(treeView.root(), matchWrap());
+        list.addView(emptyView, matchWrap());
+
+        java.util.function.Consumer<Boolean> applyFilter = animate -> {
             styleChip(fAll, "all".equals(filter[0]));
             styleChip(fMedia, "media".equals(filter[0]));
             styleChip(fExtSub, "subtitles".equals(filter[0]));
@@ -694,62 +732,50 @@ final class FileSubtitlePage extends LinearLayout {
             styleChip(fClear, false);
             doneBtn.setText(context.getString(R.string.file_picker_tasks_done, draft.size()));
 
-            list.removeAllViews();
             String q = query[0].toLowerCase(Locale.ROOT).trim();
-            List<TaskSpec> visible = new ArrayList<>();
-            for (TaskSpec task : snapshot) {
-                if (!matchesSelectionFilter(task, filter[0])) continue;
-                if (!q.isEmpty() && !task.displayPath().toLowerCase(Locale.ROOT).contains(q)) continue;
-                visible.add(task);
-            }
-            if (visible.isEmpty()) {
-                TextView empty = label(14, colorOnSurfaceVariant());
-                empty.setText(R.string.file_filter_empty);
-                empty.setGravity(Gravity.CENTER);
-                empty.setPadding(0, dp(context, 28), 0, dp(context, 28));
-                list.addView(empty, matchWrap());
-                return;
-            }
-            TaskFolderTree.FolderNode visibleTree = TaskFolderTree.build(visible);
-            List<TaskFolderTree.DisplayRow> rows = TaskFolderTree.flatten(visibleTree, sheetCollapsed, !q.isEmpty());
-            for (int i = 0; i < rows.size(); i++) {
-                TaskFolderTree.DisplayRow row = rows.get(i);
-                if (row instanceof TaskFolderTree.FolderRow fr) {
-                    if (i > 0) list.addView(divider(folderDividerInset(fr.depth())));
-                    list.addView(buildFolderRow(context, fr.node(), fr.depth(), fr.expanded(), draft,
-                            checkAll -> {
-                                Set<String> updated = TaskFolderTree.toggleTasksChecked(
-                                        snapshot, draft, fr.node().allTasks(), checkAll);
-                                draft.clear();
-                                draft.addAll(updated);
-                                refreshRef[0].run();
-                            },
-                            () -> {
-                                toggleCollapsed(sheetCollapsed, fr.node().path());
-                                refreshRef[0].run();
-                            }), matchWrap());
-                } else if (row instanceof TaskFolderTree.TaskRow tr) {
-                    if (i > 0) list.addView(divider(taskDividerInset(tr.depth())));
-                    TaskSpec task = tr.task();
-                    list.addView(buildCheckableTaskRow(context, task,
-                            TaskFolderTree.fileName(task.displayPath()), tr.depth(),
-                            draft.contains(task.id()),
-                            checked -> {
-                                Set<String> updated = FileSubtitleService.toggleTaskChecked(snapshot, draft, task.id(), checked);
-                                draft.clear();
-                                draft.addAll(updated);
-                                refreshRef[0].run();
-                            }), matchWrap());
-                }
+            boolean forceExpand = !"all".equals(filter[0]) || !q.isEmpty();
+            int matchedCount = treeView.applyFilter(
+                    task -> matchesSelectionFilter(task, filter[0])
+                            && (q.isEmpty() || task.displayPath().toLowerCase(Locale.ROOT).contains(q)),
+                    forceExpand, animate);
+            treeView.syncCheckedState(draft);
+            if (animate) {
+                AppExpandable.setExpanded(emptyView, matchedCount == 0, true);
+            } else {
+                AppExpandable.setImmediate(emptyView, matchedCount == 0, null, 0f, 0f);
             }
         };
 
-        fAll.setOnClickListener(v -> { filter[0] = "all"; refreshRef[0].run(); });
-        fMedia.setOnClickListener(v -> { filter[0] = "media"; refreshRef[0].run(); });
-        fExtSub.setOnClickListener(v -> { filter[0] = "subtitles"; refreshRef[0].run(); });
-        fTr.setOnClickListener(v -> { filter[0] = "transcribe"; refreshRef[0].run(); });
-        fFmt.setOnClickListener(v -> { filter[0] = "format"; refreshRef[0].run(); });
-        fTl.setOnClickListener(v -> { filter[0] = "translate"; refreshRef[0].run(); });
+        fAll.setOnClickListener(v -> {
+            if ("all".equals(filter[0])) return;
+            filter[0] = "all";
+            applyFilter.accept(true);
+        });
+        fMedia.setOnClickListener(v -> {
+            if ("media".equals(filter[0])) return;
+            filter[0] = "media";
+            applyFilter.accept(true);
+        });
+        fExtSub.setOnClickListener(v -> {
+            if ("subtitles".equals(filter[0])) return;
+            filter[0] = "subtitles";
+            applyFilter.accept(true);
+        });
+        fTr.setOnClickListener(v -> {
+            if ("transcribe".equals(filter[0])) return;
+            filter[0] = "transcribe";
+            applyFilter.accept(true);
+        });
+        fFmt.setOnClickListener(v -> {
+            if ("format".equals(filter[0])) return;
+            filter[0] = "format";
+            applyFilter.accept(true);
+        });
+        fTl.setOnClickListener(v -> {
+            if ("translate".equals(filter[0])) return;
+            filter[0] = "translate";
+            applyFilter.accept(true);
+        });
         fSelectAll.setOnClickListener(v -> {
             for (TaskSpec task : snapshot) {
                 if (!matchesSelectionFilter(task, filter[0])) continue;
@@ -757,7 +783,7 @@ final class FileSubtitlePage extends LinearLayout {
                 draft.clear();
                 draft.addAll(updated);
             }
-            refreshRef[0].run();
+            updateSelectionUi.run();
         });
         fClear.setOnClickListener(v -> {
             if ("all".equals(filter[0])) {
@@ -771,18 +797,18 @@ final class FileSubtitlePage extends LinearLayout {
                     }
                 }
             }
-            refreshRef[0].run();
+            updateSelectionUi.run();
         });
         searchInput.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int st, int c, int a) {}
             @Override public void onTextChanged(CharSequence s, int st, int b, int c) {}
             @Override public void afterTextChanged(Editable s) {
                 query[0] = s == null ? "" : s.toString();
-                refreshRef[0].run();
+                applyFilter.accept(true);
             }
         });
 
-        refreshRef[0].run();
+        applyFilter.accept(false);
         sheet.setContentView(root);
         Views.configureBottomSheet(sheet, context);
         sheet.show();
@@ -837,17 +863,38 @@ final class FileSubtitlePage extends LinearLayout {
         int maxH = Math.round(context.getResources().getDisplayMetrics().heightPixels * 0.62f);
         root.addView(scroll, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, maxH));
 
+        int count = snapshot.size();
+        LinearLayout[] rowWrappers = new LinearLayout[count];
+        View[] rowDividers = new View[count];
+        for (int i = 0; i < count; i++) {
+            LinearLayout wrapper = new LinearLayout(context);
+            wrapper.setOrientation(VERTICAL);
+            wrapper.setClipChildren(true);
+            View topDivider = divider(48);
+            topDivider.setVisibility(i > 0 ? View.VISIBLE : View.GONE);
+            wrapper.addView(topDivider, matchWrap());
+            wrapper.addView(buildResultRow(snapshot.get(i), activeNow, resumableNow, i + 1), matchWrap());
+            list.addView(wrapper, matchWrap());
+            rowWrappers[i] = wrapper;
+            rowDividers[i] = topDivider;
+        }
+        TextView emptyView = label(14, colorOnSurfaceVariant());
+        emptyView.setText(R.string.file_filter_empty);
+        emptyView.setGravity(Gravity.CENTER);
+        emptyView.setPadding(dp(context, 24), dp(context, 36), dp(context, 24), dp(context, 36));
+        emptyView.setVisibility(View.GONE);
+        list.addView(emptyView, matchWrap());
+
         final int[] selectedFilter = {0}; // 0=All, 1=Done, 2=Failed, 3=Waiting
         final int[] selectedType = {0}; // 0=All, 1=Transcribe, 2=Format, 3=Translate
         List<TextView> chips = new java.util.ArrayList<>();
         List<TextView> typeChips = new java.util.ArrayList<>();
-        Runnable populate = () -> {
-            UiMotion.beginTransition(list);
-            list.removeAllViews();
+        java.util.function.Consumer<Boolean> populate = animate -> {
             int filter = selectedFilter[0];
             int kindFilter = selectedType[0];
-            int shown = 0;
-            for (int i = 0; i < snapshot.size(); i++) {
+            boolean[] matches = new boolean[count];
+            int changeCount = 0;
+            for (int i = 0; i < count; i++) {
                 Result r = snapshot.get(i);
                 boolean matchStatus = filter == 0
                         || (filter == 1 && r.step() == Step.EXPORTED)
@@ -857,19 +904,45 @@ final class FileSubtitlePage extends LinearLayout {
                         || (kindFilter == 1 && r.kind() == TaskKind.TRANSCRIBE)
                         || (kindFilter == 2 && r.kind() == TaskKind.FORMAT)
                         || (kindFilter == 3 && r.kind() == TaskKind.TRANSLATE);
-                if (!matchStatus || !matchType) continue;
-                if (shown > 0) list.addView(divider(48));
-                list.addView(buildResultRow(r, activeNow, resumableNow, i + 1), matchWrap());
-                shown++;
+                matches[i] = matchStatus && matchType;
+                if (matches[i] != AppExpandable.isExpandedOrExpanding(rowWrappers[i])) {
+                    changeCount++;
+                }
             }
-            if (shown == 0) {
-                TextView empty = label(14, colorOnSurfaceVariant());
-                empty.setText(R.string.file_filter_empty);
-                empty.setGravity(Gravity.CENTER);
-                empty.setPadding(dp(context, 24), dp(context, 36), dp(context, 24), dp(context, 36));
-                list.addView(empty, matchWrap());
+            boolean limitToViewport = animate && changeCount > 24;
+            int viewTop = Math.max(0, scroll.getScrollY() - 200);
+            int viewBottom = scroll.getScrollY() + scroll.getHeight() + 200;
+            int appearBudget = 24;
+            int shown = 0;
+            for (int i = 0; i < count; i++) {
+                if (matches[i]) {
+                    rowDividers[i].setVisibility(shown > 0 ? View.VISIBLE : View.GONE);
+                    shown++;
+                }
+                boolean shouldAnimate;
+                if (!animate) {
+                    shouldAnimate = false;
+                } else if (!limitToViewport) {
+                    shouldAnimate = true;
+                } else if (rowWrappers[i].getVisibility() == View.VISIBLE) {
+                    shouldAnimate = isViewNearViewport(rowWrappers[i], list, viewTop, viewBottom);
+                } else if (appearBudget > 0) {
+                    appearBudget--;
+                    shouldAnimate = true;
+                } else {
+                    shouldAnimate = false;
+                }
+                if (shouldAnimate) {
+                    AppExpandable.setExpanded(rowWrappers[i], matches[i], true);
+                } else {
+                    AppExpandable.setImmediate(rowWrappers[i], matches[i], null, 0f, 0f);
+                }
             }
-            scroll.scrollTo(0, 0);
+            if (animate) {
+                AppExpandable.setExpanded(emptyView, shown == 0, true);
+            } else {
+                AppExpandable.setImmediate(emptyView, shown == 0, null, 0f, 0f);
+            }
         };
 
         Runnable refreshChipStyles = () -> {
@@ -888,8 +961,7 @@ final class FileSubtitlePage extends LinearLayout {
                 int bg = selected ? (tag == 2 ? error : primary) : surfaceHigh;
                 int fg = selected ? (tag == 2 ? onError : onPrimary)
                         : (tag == 2 ? error : onSurfaceVar);
-                Views.applyRoundedRipple(c, bg, 16);
-                c.setTextColor(fg);
+                AppExpandable.animateChipColors(c, bg, fg, 16);
                 c.setTypeface(null, selected ? Typeface.BOLD : Typeface.NORMAL);
             }
             for (TextView c : typeChips) {
@@ -918,7 +990,7 @@ final class FileSubtitlePage extends LinearLayout {
                 if (selectedFilter[0] == def[0]) return;
                 selectedFilter[0] = def[0];
                 refreshChipStyles.run();
-                populate.run();
+                populate.accept(true);
             });
             LayoutParams lp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -942,7 +1014,7 @@ final class FileSubtitlePage extends LinearLayout {
                     if (selectedType[0] == def[0]) return;
                     selectedType[0] = def[0];
                     refreshChipStyles.run();
-                    populate.run();
+                    populate.accept(true);
                 });
                 LayoutParams lp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -952,7 +1024,7 @@ final class FileSubtitlePage extends LinearLayout {
             }
         }
         refreshChipStyles.run();
-        populate.run();
+        populate.accept(false);
         sheet.setContentView(root);
         Views.configureBottomSheet(sheet, context);
         sheet.show();
@@ -1042,11 +1114,11 @@ final class FileSubtitlePage extends LinearLayout {
         int uniqueSubCount = countUniqueSubtitlePaths(plannedTasks);
         boolean hasMixedSources = uniqueMediaCount > 0 && uniqueSubCount > 0;
         boolean hasMixedKinds = totalTrTasks > 0 && totalTlTasks > 0;
-        boolean hasMediaWork = checkedTrTasks > 0;
+        boolean hasMediaInput = plannedTasks.isEmpty() || totalTrTasks > 0;
 
         boolean hasSource = !files.isEmpty();
         boolean showFolder = true;
-        boolean showModel = files.isEmpty() || hasMediaWork;
+        boolean showModel = files.isEmpty() || hasMediaInput;
         boolean showScan = !active && !resumable && !completed && scanMessage != 0;
         int activeScanRes = showScan ? scanMessage : 0;
 
@@ -1503,63 +1575,67 @@ final class FileSubtitlePage extends LinearLayout {
 
     private void renderSelectionRows() {
         Context context = getContext();
-        selectionList.removeAllViews();
         TaskFolderTree.FolderNode tree = TaskFolderTree.build(plannedTasks);
-        if (tree.subfolders().isEmpty()) {
-            int shown = Math.min(plannedTasks.size(), PREVIEW_ROWS);
-            boolean hasMore = plannedTasks.size() > shown;
-            for (int i = 0; i < shown; i++) {
-                if (i > 0) selectionList.addView(divider(taskDividerInset(0)));
-                TaskSpec task = plannedTasks.get(i);
-                String labelText = shortName(task.displayPath());
-                View row = buildCheckableTaskRow(context, task, labelText, 0,
-                        checkedTaskIds.contains(task.id()),
-                        checked -> actions.toggleTask().accept(task.id(), checked));
-                Views.applyCardRowRipple(row, 0, (!hasMore && i == shown - 1) ? 20 : 0);
-                selectionList.addView(row, matchWrap());
-            }
-            selectionMore.setVisibility(hasMore ? View.VISIBLE : View.GONE);
-            if (hasMore) {
-                selectionList.addView(divider(16));
-                selectionMore.setText(context.getString(R.string.file_expand_all_tasks, plannedTasks.size()));
-            }
-            return;
+        boolean hasSubfolders = !tree.subfolders().isEmpty();
+        boolean hasMore = plannedTasks.size() > PREVIEW_ROWS;
+        String signature = taskPlanSignature(plannedTasks);
+        if (hasSubfolders) {
+            syncFolderCollapseDefaults(tree, plannedTasks);
         }
 
-        syncFolderCollapseDefaults(tree, plannedTasks);
-        List<TaskFolderTree.DisplayRow> rows = TaskFolderTree.flatten(tree, collapsedFolders, false);
-        int shown = Math.min(rows.size(), MAX_INLINE_TREE_ROWS);
-        boolean hasMore = rows.size() > shown || !collapsedFolders.isEmpty() || plannedTasks.size() > PREVIEW_ROWS;
-        for (int i = 0; i < shown; i++) {
-            TaskFolderTree.DisplayRow displayRow = rows.get(i);
-            boolean roundBottom = !hasMore && i == shown - 1;
-            if (displayRow instanceof TaskFolderTree.FolderRow fr) {
-                if (i > 0) selectionList.addView(divider(folderDividerInset(fr.depth())));
-                View row = buildFolderRow(context, fr.node(), fr.depth(), fr.expanded(), checkedTaskIds,
-                        roundBottom,
-                        checkAll -> actions.setCheckedTaskIds().accept(
-                                TaskFolderTree.toggleTasksChecked(plannedTasks, checkedTaskIds,
-                                        fr.node().allTasks(), checkAll)),
-                        () -> {
-                            toggleCollapsed(collapsedFolders, fr.node().path());
-                            renderSelectionRows();
-                        });
-                selectionList.addView(row, matchWrap());
-            } else if (displayRow instanceof TaskFolderTree.TaskRow tr) {
-                if (i > 0) selectionList.addView(divider(taskDividerInset(tr.depth())));
-                TaskSpec task = tr.task();
-                View row = buildCheckableTaskRow(context, task, TaskFolderTree.fileName(task.displayPath()),
-                        tr.depth(), checkedTaskIds.contains(task.id()),
-                        checked -> actions.toggleTask().accept(task.id(), checked));
-                Views.applyCardRowRipple(row, 0, roundBottom ? 20 : 0);
-                selectionList.addView(row, matchWrap());
-            }
+        if (inlineTreeView == null || !signature.equals(inlineTreeSignature)) {
+            inlineTreeSignature = signature;
+            selectionList.removeAllViews();
+            selectionList.setPadding(0, hasSubfolders ? dp(context, 4) : 0,
+                    0, (hasSubfolders && !hasMore) ? dp(context, 4) : 0);
+            int maxTopFolders = hasSubfolders && plannedTasks.size() > 30 ? 6 : Integer.MAX_VALUE;
+            int maxChildTasks = hasSubfolders
+                    ? (plannedTasks.size() > 30 ? 24 : Integer.MAX_VALUE)
+                    : PREVIEW_ROWS;
+            inlineTreeView = new SelectionTreeView(
+                    context, tree, collapsedFolders, true, hasMore,
+                    maxTopFolders, maxChildTasks, null,
+                    (task, checked) -> actions.toggleTask().accept(task.id(), checked),
+                    (targetTasks, checkAll) -> actions.setCheckedTaskIds().accept(
+                            TaskFolderTree.toggleTasksChecked(plannedTasks, checkedTaskIds,
+                                    targetTasks, checkAll)),
+                    this::showSelection);
+            selectionList.addView(inlineTreeView.root(), matchWrap());
         }
+        inlineTreeView.syncCheckedState(checkedTaskIds);
+
+        selectionMoreDivider.setVisibility(hasMore ? View.VISIBLE : View.GONE);
         selectionMore.setVisibility(hasMore ? View.VISIBLE : View.GONE);
         if (hasMore) {
-            selectionList.addView(divider(16));
             selectionMore.setText(context.getString(R.string.file_expand_all_tasks, plannedTasks.size()));
         }
+    }
+
+    private static String taskPlanSignature(List<TaskSpec> tasks) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(tasks.size()).append(';');
+        for (TaskSpec task : tasks) {
+            sb.append(task.id()).append(',')
+                    .append(task.displayPath()).append(',')
+                    .append(task.kind().name()).append(',')
+                    .append(task.bilingual() ? '1' : '0').append(';');
+        }
+        return sb.toString();
+    }
+
+    private static boolean isViewNearViewport(View target, View listRoot, int viewTop, int viewBottom) {
+        int top = 0;
+        View current = target;
+        while (current != null && current != listRoot) {
+            top += current.getTop();
+            if (current.getParent() instanceof View parentView) {
+                current = parentView;
+            } else {
+                break;
+            }
+        }
+        int bottom = top + target.getHeight();
+        return bottom >= viewTop && top <= viewBottom;
     }
 
     private void syncFolderCollapseDefaults(TaskFolderTree.FolderNode tree, List<TaskSpec> tasks) {
@@ -1584,21 +1660,6 @@ final class FileSubtitlePage extends LinearLayout {
         }
     }
 
-    private static void toggleCollapsed(Set<String> collapsed, String path) {
-        if (!collapsed.add(path)) {
-            collapsed.remove(path);
-        }
-    }
-
-    private static int folderDividerInset(int depth) {
-        int visDepth = Math.min(Math.max(depth, 0), 2);
-        return switch (visDepth) {
-            case 1 -> 36;
-            case 2 -> 60;
-            default -> 16;
-        };
-    }
-
     private static int taskDividerInset(int depth) {
         int visDepth = Math.min(Math.max(depth, 0), 2);
         return switch (visDepth) {
@@ -1608,85 +1669,548 @@ final class FileSubtitlePage extends LinearLayout {
         };
     }
 
-    private View buildFolderRow(Context context, TaskFolderTree.FolderNode node, int depth, boolean expanded,
-                                Set<String> currentChecked, java.util.function.Consumer<Boolean> onToggleFolder,
-                                Runnable onToggleExpand) {
-        return buildFolderRow(context, node, depth, expanded, currentChecked, false, onToggleFolder, onToggleExpand);
+    private final class SelectionTreeView {
+        private final Context context;
+        private final Set<String> collapsedPaths;
+        private final boolean inlineCard;
+        private final boolean hasMoreInline;
+        private final boolean hasSubfolders;
+        private final NestedScrollView scrollView;
+        private final java.util.function.BiConsumer<TaskSpec, Boolean> onToggleTask;
+        private final java.util.function.BiConsumer<List<TaskSpec>, Boolean> onToggleFolder;
+        private final Runnable onOpenAll;
+
+        private final LinearLayout rootContainer;
+        private final List<TaskRowHolder> rootDirectTasks = new ArrayList<>();
+        private final List<FolderGroupHolder> rootFolders = new ArrayList<>();
+        private final List<TaskRowHolder> allTasks = new ArrayList<>();
+        private final List<FolderGroupHolder> allFolders = new ArrayList<>();
+
+        private boolean binding;
+        private boolean forceExpanded;
+
+        SelectionTreeView(
+                Context context,
+                TaskFolderTree.FolderNode rootNode,
+                Set<String> collapsedPaths,
+                boolean inlineCard,
+                boolean hasMoreInline,
+                int maxTopFolders,
+                int maxChildTasks,
+                NestedScrollView scrollView,
+                java.util.function.BiConsumer<TaskSpec, Boolean> onToggleTask,
+                java.util.function.BiConsumer<List<TaskSpec>, Boolean> onToggleFolder,
+                Runnable onOpenAll) {
+            this.context = context;
+            this.collapsedPaths = collapsedPaths;
+            this.inlineCard = inlineCard;
+            this.hasMoreInline = hasMoreInline;
+            this.hasSubfolders = !rootNode.subfolders().isEmpty();
+            this.scrollView = scrollView;
+            this.onToggleTask = onToggleTask;
+            this.onToggleFolder = onToggleFolder;
+            this.onOpenAll = onOpenAll;
+
+            rootContainer = new LinearLayout(context);
+            rootContainer.setOrientation(VERTICAL);
+            rootContainer.setClipChildren(true);
+
+            int[] remainingTasks = {maxChildTasks};
+            int directLimit = Math.min(rootNode.directTasks().size(), remainingTasks[0]);
+            for (int i = 0; i < directLimit; i++) {
+                TaskSpec task = rootNode.directTasks().get(i);
+                boolean roundBottom = inlineCard && !hasSubfolders && !hasMoreInline && i == directLimit - 1;
+                String labelText = hasSubfolders ? TaskFolderTree.fileName(task.displayPath()) : shortName(task.displayPath());
+                TaskRowHolder holder = buildTaskRowHolder(task, labelText, 0, roundBottom);
+                holder.topDivider.setVisibility(i > 0 ? View.VISIBLE : View.GONE);
+                rootDirectTasks.add(holder);
+                allTasks.add(holder);
+                rootContainer.addView(holder.wrapper, matchWrap());
+                remainingTasks[0]--;
+            }
+
+            int folderLimit = Math.min(rootNode.subfolders().size(), maxTopFolders);
+            for (int i = 0; i < folderLimit; i++) {
+                FolderGroupHolder fg = buildFolderGroupHolder(rootNode.subfolders().get(i), 0, remainingTasks);
+                rootFolders.add(fg);
+                rootContainer.addView(fg.rootView, matchWrap());
+            }
+        }
+
+        View root() {
+            return rootContainer;
+        }
+
+        private FolderGroupHolder buildFolderGroupHolder(TaskFolderTree.FolderNode node, int depth,
+                                                         int[] remainingTasks) {
+            int visDepth = Math.min(Math.max(depth, 0), 2);
+            LinearLayout groupRoot = new LinearLayout(context);
+            groupRoot.setOrientation(VERTICAL);
+            groupRoot.setClipChildren(true);
+
+            android.widget.FrameLayout headerFrame = new android.widget.FrameLayout(context);
+            LinearLayout pill = new LinearLayout(context);
+            pill.setOrientation(HORIZONTAL);
+            pill.setGravity(Gravity.CENTER_VERTICAL);
+            pill.setMinimumHeight(dp(context, 48));
+
+            int bgColor = MaterialColors.getColor(context,
+                    com.google.android.material.R.attr.colorSurfaceContainerHigh, 0xFFECE6F0);
+            int highlight = MaterialColors.getColor(context,
+                    androidx.appcompat.R.attr.colorControlHighlight, 0x1F000000);
+            float radius = dp(context, AppCards.RADIUS_CALLOUT);
+            android.graphics.drawable.GradientDrawable bgShape = new android.graphics.drawable.GradientDrawable();
+            bgShape.setColor(bgColor);
+            bgShape.setCornerRadius(radius);
+            android.graphics.drawable.GradientDrawable mask = new android.graphics.drawable.GradientDrawable();
+            mask.setColor(Color.WHITE);
+            mask.setCornerRadius(radius);
+            pill.setBackground(new android.graphics.drawable.RippleDrawable(
+                    ColorStateList.valueOf(highlight), bgShape, mask));
+
+            int padStartDp = visDepth == 0 ? (inlineCard ? 4 : 12) : 0;
+            pill.setPaddingRelative(dp(context, padStartDp), dp(context, 6),
+                    dp(context, 12), dp(context, 6));
+
+            MaterialCheckBox cb = createActionCheckbox(context, colorPrimary());
+            cb.setContentDescription(context.getString(R.string.file_folder_select_desc, node.displayName()));
+            pill.addView(cb);
+
+            ImageView icon = AppIcons.create(context, AppIcons.FOLDER, colorOnSurfaceVariant());
+            LayoutParams iconLp = new LayoutParams(dp(context, 18), dp(context, 18));
+            iconLp.setMarginStart(dp(context, 4));
+            iconLp.setMarginEnd(dp(context, 8));
+            pill.addView(icon, iconLp);
+
+            TextView title = label(14, colorOnSurfaceVariant());
+            title.setText(node.displayName());
+            title.setTypeface(null, Typeface.BOLD);
+            title.setSingleLine(true);
+            title.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+            pill.addView(title, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView ratio = label(12, colorOnSurfaceVariant());
+            ratio.setFontFeatureSettings("tnum");
+            LayoutParams rLp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            rLp.setMarginStart(dp(context, 8));
+            pill.addView(ratio, rLp);
+
+            ImageView chevron = AppIcons.chevron(context);
+            LayoutParams cLp = new LayoutParams(dp(context, 18), dp(context, 18));
+            cLp.setMarginStart(dp(context, 4));
+            pill.addView(chevron, cLp);
+
+            android.widget.FrameLayout.LayoutParams pillLp = new android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            int marginStartDp = visDepth == 0 ? (inlineCard ? 8 : 0) : (12 + visDepth * 24);
+            int marginEndDp = inlineCard ? 8 : 0;
+            pillLp.setMarginStart(dp(context, marginStartDp));
+            pillLp.setMarginEnd(dp(context, marginEndDp));
+            pillLp.topMargin = dp(context, 4);
+            pillLp.bottomMargin = dp(context, 4);
+            headerFrame.addView(pill, pillLp);
+            addTreeGuides(context, headerFrame, visDepth);
+            groupRoot.addView(headerFrame, matchWrap());
+
+            LinearLayout childrenContainer = new LinearLayout(context);
+            childrenContainer.setOrientation(VERTICAL);
+            childrenContainer.setClipChildren(true);
+            groupRoot.addView(childrenContainer, matchWrap());
+
+            FolderGroupHolder holder = new FolderGroupHolder(
+                    node, groupRoot, cb, icon, title, ratio, chevron, childrenContainer);
+            allFolders.add(holder);
+
+            int directCount = Math.min(node.directTasks().size(), Math.max(0, remainingTasks[0]));
+            for (int i = 0; i < directCount; i++) {
+                TaskSpec task = node.directTasks().get(i);
+                TaskRowHolder th = buildTaskRowHolder(
+                        task, TaskFolderTree.fileName(task.displayPath()), depth + 1, false);
+                th.topDivider.setVisibility(i > 0 ? View.VISIBLE : View.GONE);
+                holder.directTasks.add(th);
+                allTasks.add(th);
+                childrenContainer.addView(th.wrapper, matchWrap());
+                remainingTasks[0]--;
+            }
+
+            if (remainingTasks[0] > 0) {
+                for (TaskFolderTree.FolderNode sub : node.subfolders()) {
+                    if (remainingTasks[0] <= 0) break;
+                    FolderGroupHolder subHolder = buildFolderGroupHolder(sub, depth + 1, remainingTasks);
+                    holder.subfolders.add(subHolder);
+                    childrenContainer.addView(subHolder.rootView, matchWrap());
+                }
+            }
+
+            boolean hasMountedChildren = !holder.directTasks.isEmpty() || !holder.subfolders.isEmpty();
+            boolean expanded = hasMountedChildren && !collapsedPaths.contains(node.path());
+            AppExpandable.setImmediate(childrenContainer, expanded, chevron,
+                    AppExpandable.CHEVRON_TREE_CLOSED, AppExpandable.CHEVRON_TREE_OPEN);
+
+            cb.addOnCheckedStateChangedListener((box, newState) -> {
+                if (binding) return;
+                onToggleFolder.accept(holder.effectiveTasks(), newState == MaterialCheckBox.STATE_CHECKED);
+            });
+            pill.setClickable(true);
+            pill.setFocusable(true);
+            pill.setOnClickListener(v -> {
+                if (!hasMountedChildren) {
+                    if (onOpenAll != null) onOpenAll.run();
+                    return;
+                }
+                boolean nextExpanded = !AppExpandable.isExpandedOrExpanding(childrenContainer);
+                if (!forceExpanded) {
+                    if (nextExpanded) {
+                        collapsedPaths.remove(node.path());
+                    } else {
+                        collapsedPaths.add(node.path());
+                    }
+                }
+                AppExpandable.setExpanded(childrenContainer, nextExpanded, chevron,
+                        AppExpandable.CHEVRON_TREE_CLOSED, AppExpandable.CHEVRON_TREE_OPEN,
+                        true, null);
+            });
+            return holder;
+        }
+
+        private TaskRowHolder buildTaskRowHolder(TaskSpec task, String labelText, int depth,
+                                                 boolean roundBottom) {
+            int visDepth = Math.min(Math.max(depth, 0), 2);
+            LinearLayout wrapper = new LinearLayout(context);
+            wrapper.setOrientation(VERTICAL);
+            wrapper.setClipChildren(true);
+
+            View topDivider = divider(taskDividerInset(depth));
+            wrapper.addView(topDivider, matchWrap());
+
+            android.widget.FrameLayout rowContainer = new android.widget.FrameLayout(context);
+            if (inlineCard && !hasSubfolders) {
+                Views.applyCardRowRipple(rowContainer, 0, roundBottom ? 20 : 0);
+            } else {
+                Views.applyPillRipple(rowContainer, 10);
+            }
+
+            LinearLayout content = new LinearLayout(context);
+            content.setOrientation(HORIZONTAL);
+            content.setGravity(Gravity.CENTER_VERTICAL);
+            content.setMinimumHeight(dp(context, 48));
+            content.setPaddingRelative(dp(context, 12 + visDepth * 24), dp(context, 6),
+                    dp(context, 16), dp(context, 6));
+
+            MaterialCheckBox cb = createActionCheckbox(context, colorPrimary());
+            cb.setContentDescription(labelText);
+            content.addView(cb);
+
+            TextView name = label(14, colorOnSurfaceVariant());
+            name.setText(labelText);
+            name.setSingleLine(true);
+            name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+            LayoutParams nameLp = new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            nameLp.setMarginStart(dp(context, 4));
+            content.addView(name, nameLp);
+
+            TextView badge = taskTypeBadge(context, task.kind(), task.bilingual());
+            LayoutParams bLp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            bLp.setMarginStart(dp(context, 8));
+            content.addView(badge, bLp);
+
+            rowContainer.addView(content, new android.widget.FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            addTreeGuides(context, rowContainer, visDepth);
+            wrapper.addView(rowContainer, matchWrap());
+
+            TaskRowHolder holder = new TaskRowHolder(task, wrapper, topDivider, cb, name);
+            cb.setOnCheckedChangeListener((button, isChecked) -> {
+                if (binding) return;
+                name.setTextColor(isChecked ? colorOnSurface() : colorOnSurfaceVariant());
+                onToggleTask.accept(task, isChecked);
+            });
+            rowContainer.setClickable(true);
+            rowContainer.setFocusable(true);
+            rowContainer.setOnClickListener(v -> cb.toggle());
+            return holder;
+        }
+
+        void syncCheckedState(Set<String> checkedIds) {
+            binding = true;
+            try {
+                int onSurface = colorOnSurface();
+                int onVariant = colorOnSurfaceVariant();
+                int primary = colorPrimary();
+                for (TaskRowHolder th : allTasks) {
+                    boolean isChecked = checkedIds.contains(th.task.id());
+                    if (th.checkbox.isChecked() != isChecked) {
+                        th.checkbox.setChecked(isChecked);
+                    }
+                    th.nameView.setTextColor(isChecked ? onSurface : onVariant);
+                }
+                for (FolderGroupHolder fg : allFolders) {
+                    List<TaskSpec> scope = fg.effectiveTasks();
+                    int checkedCount = 0;
+                    for (TaskSpec task : scope) {
+                        if (checkedIds.contains(task.id())) checkedCount++;
+                    }
+                    int desiredState = checkedCount == 0
+                            ? MaterialCheckBox.STATE_UNCHECKED
+                            : (!scope.isEmpty() && checkedCount == scope.size())
+                            ? MaterialCheckBox.STATE_CHECKED
+                            : MaterialCheckBox.STATE_INDETERMINATE;
+                    if (fg.checkbox.getCheckedState() != desiredState) {
+                        fg.checkbox.setCheckedState(desiredState);
+                    }
+                    boolean active = desiredState != MaterialCheckBox.STATE_UNCHECKED;
+                    fg.folderIcon.setColorFilter(active ? primary : onVariant);
+                    fg.titleView.setTextColor(active ? onSurface : onVariant);
+                    fg.ratioView.setText(context.getString(R.string.file_folder_ratio,
+                            checkedCount, scope.size()));
+                }
+            } finally {
+                binding = false;
+            }
+        }
+
+        int applyFilter(java.util.function.Predicate<TaskSpec> predicate, boolean forceExpand, boolean animate) {
+            this.forceExpanded = forceExpand;
+            int totalMatches = 0;
+            for (TaskRowHolder th : rootDirectTasks) {
+                th.matches = predicate.test(th.task);
+                if (th.matches) totalMatches++;
+            }
+            for (FolderGroupHolder fg : rootFolders) {
+                computeFolderMatches(fg, predicate);
+                totalMatches += fg.visibleTasks.size();
+            }
+
+            int changeCount = 0;
+            if (animate) {
+                for (TaskRowHolder th : rootDirectTasks) {
+                    if (th.matches != AppExpandable.isExpandedOrExpanding(th.wrapper)) changeCount++;
+                }
+                for (FolderGroupHolder fg : rootFolders) {
+                    changeCount += countFolderChanges(fg);
+                }
+            }
+            boolean limitToViewport = animate && scrollView != null && changeCount > 24;
+            int viewTop = scrollView != null ? Math.max(0, scrollView.getScrollY() - 200) : 0;
+            int viewBottom = scrollView != null ? scrollView.getScrollY() + scrollView.getHeight() + 200 : Integer.MAX_VALUE;
+            int[] appearBudget = {24};
+
+            updateTaskDividers(rootDirectTasks);
+            for (TaskRowHolder th : rootDirectTasks) {
+                applyAnimatedVisibility(th.wrapper, th.matches, animate, limitToViewport,
+                        viewTop, viewBottom, appearBudget);
+            }
+            for (FolderGroupHolder fg : rootFolders) {
+                applyFolderFilter(fg, animate, limitToViewport, viewTop, viewBottom, appearBudget);
+            }
+            return totalMatches;
+        }
+
+        private void computeFolderMatches(FolderGroupHolder fg,
+                                          java.util.function.Predicate<TaskSpec> predicate) {
+            fg.visibleTasks.clear();
+            for (TaskRowHolder th : fg.directTasks) {
+                th.matches = predicate.test(th.task);
+                if (th.matches) {
+                    fg.visibleTasks.add(th.task);
+                }
+            }
+            for (FolderGroupHolder sub : fg.subfolders) {
+                computeFolderMatches(sub, predicate);
+                fg.visibleTasks.addAll(sub.visibleTasks);
+            }
+            fg.visible = !fg.visibleTasks.isEmpty();
+        }
+
+        private int countFolderChanges(FolderGroupHolder fg) {
+            int changes = 0;
+            boolean wasVisible = AppExpandable.isExpandedOrExpanding(fg.rootView);
+            if (fg.visible != wasVisible) {
+                changes++;
+                return changes;
+            }
+            if (!fg.visible) return 0;
+            boolean targetExpanded = forceExpanded || !collapsedPaths.contains(fg.node.path());
+            boolean wasExpanded = AppExpandable.isExpandedOrExpanding(fg.childrenContainer);
+            if (targetExpanded != wasExpanded) {
+                changes++;
+                return changes;
+            }
+            if (!targetExpanded) return 0;
+            for (TaskRowHolder th : fg.directTasks) {
+                if (th.matches != AppExpandable.isExpandedOrExpanding(th.wrapper)) changes++;
+            }
+            for (FolderGroupHolder sub : fg.subfolders) {
+                changes += countFolderChanges(sub);
+            }
+            return changes;
+        }
+
+        private void applyFolderFilter(FolderGroupHolder fg, boolean animate, boolean limitToViewport,
+                                       int viewTop, int viewBottom, int[] appearBudget) {
+            boolean nowVisible = fg.visible;
+            boolean targetExpanded = nowVisible && (forceExpanded || !collapsedPaths.contains(fg.node.path()));
+            boolean wasVisible = AppExpandable.isExpandedOrExpanding(fg.rootView);
+            boolean shouldAnimRoot = shouldAnimateView(fg.rootView, animate, limitToViewport,
+                    viewTop, viewBottom, appearBudget);
+
+            if (!nowVisible) {
+                if (shouldAnimRoot) {
+                    AppExpandable.setExpanded(fg.rootView, false, true);
+                } else {
+                    AppExpandable.setImmediate(fg.rootView, false, null, 0f, 0f);
+                }
+                return;
+            }
+
+            if (!wasVisible) {
+                snapFolderSubtree(fg, targetExpanded);
+                if (shouldAnimRoot) {
+                    AppExpandable.setExpanded(fg.rootView, true, true);
+                } else {
+                    AppExpandable.setImmediate(fg.rootView, true, null, 0f, 0f);
+                }
+                return;
+            }
+
+            boolean wasExpanded = AppExpandable.isExpandedOrExpanding(fg.childrenContainer);
+            if (targetExpanded && wasExpanded) {
+                updateTaskDividers(fg.directTasks);
+                for (TaskRowHolder th : fg.directTasks) {
+                    applyAnimatedVisibility(th.wrapper, th.matches, animate, limitToViewport,
+                            viewTop, viewBottom, appearBudget);
+                }
+                for (FolderGroupHolder sub : fg.subfolders) {
+                    applyFolderFilter(sub, animate, limitToViewport, viewTop, viewBottom, appearBudget);
+                }
+            } else if (targetExpanded) {
+                snapFolderChildren(fg);
+                boolean shouldAnimChildren = shouldAnimateView(fg.childrenContainer, animate,
+                        limitToViewport, viewTop, viewBottom, appearBudget);
+                AppExpandable.setExpanded(fg.childrenContainer, true, fg.chevron,
+                        AppExpandable.CHEVRON_TREE_CLOSED, AppExpandable.CHEVRON_TREE_OPEN,
+                        shouldAnimChildren, null);
+            } else if (wasExpanded) {
+                boolean shouldAnimChildren = shouldAnimateView(fg.childrenContainer, animate,
+                        limitToViewport, viewTop, viewBottom, appearBudget);
+                AppExpandable.setExpanded(fg.childrenContainer, false, fg.chevron,
+                        AppExpandable.CHEVRON_TREE_CLOSED, AppExpandable.CHEVRON_TREE_OPEN,
+                        shouldAnimChildren,
+                        () -> {
+                            if (!AppExpandable.isExpandedOrExpanding(fg.childrenContainer)) {
+                                snapFolderChildren(fg);
+                            }
+                        });
+            } else {
+                snapFolderChildren(fg);
+            }
+        }
+
+        private void snapFolderSubtree(FolderGroupHolder fg, boolean expanded) {
+            snapFolderChildren(fg);
+            AppExpandable.setImmediate(fg.childrenContainer, expanded, fg.chevron,
+                    AppExpandable.CHEVRON_TREE_CLOSED, AppExpandable.CHEVRON_TREE_OPEN);
+        }
+
+        private void snapFolderChildren(FolderGroupHolder fg) {
+            updateTaskDividers(fg.directTasks);
+            for (TaskRowHolder th : fg.directTasks) {
+                AppExpandable.setImmediate(th.wrapper, th.matches, null, 0f, 0f);
+            }
+            for (FolderGroupHolder sub : fg.subfolders) {
+                boolean subExpanded = sub.visible && (forceExpanded || !collapsedPaths.contains(sub.node.path()));
+                if (sub.visible) {
+                    snapFolderSubtree(sub, subExpanded);
+                }
+                AppExpandable.setImmediate(sub.rootView, sub.visible, null, 0f, 0f);
+            }
+        }
+
+        private void updateTaskDividers(List<TaskRowHolder> tasks) {
+            int shown = 0;
+            for (TaskRowHolder th : tasks) {
+                if (th.matches) {
+                    th.topDivider.setVisibility(shown > 0 ? View.VISIBLE : View.GONE);
+                    shown++;
+                }
+            }
+        }
+
+        private void applyAnimatedVisibility(View target, boolean visible, boolean animate,
+                                             boolean limitToViewport, int viewTop, int viewBottom,
+                                             int[] appearBudget) {
+            if (shouldAnimateView(target, animate, limitToViewport, viewTop, viewBottom, appearBudget)) {
+                AppExpandable.setExpanded(target, visible, true);
+            } else {
+                AppExpandable.setImmediate(target, visible, null, 0f, 0f);
+            }
+        }
+
+        private boolean shouldAnimateView(View target, boolean animate, boolean limitToViewport,
+                                          int viewTop, int viewBottom, int[] appearBudget) {
+            if (!animate) return false;
+            if (!limitToViewport) return true;
+            if (target.getVisibility() == View.VISIBLE) {
+                return isViewNearViewport(target, rootContainer, viewTop, viewBottom);
+            }
+            if (appearBudget[0] > 0) {
+                appearBudget[0]--;
+                return true;
+            }
+            return false;
+        }
     }
 
-    private View buildFolderRow(Context context, TaskFolderTree.FolderNode node, int depth, boolean expanded,
-                                Set<String> currentChecked, boolean roundBottom,
-                                java.util.function.Consumer<Boolean> onToggleFolder, Runnable onToggleExpand) {
-        int visDepth = Math.min(Math.max(depth, 0), 2);
-        android.widget.FrameLayout container = new android.widget.FrameLayout(context);
-        int bgColor = MaterialColors.getColor(context,
-                com.google.android.material.R.attr.colorSurfaceContainerHigh, 0xFFECE6F0);
-        int highlight = MaterialColors.getColor(context,
-                androidx.appcompat.R.attr.colorControlHighlight, 0x1F000000);
-        float bottomR = dp(context, roundBottom ? 20 : 0);
-        android.graphics.drawable.GradientDrawable bgShape = new android.graphics.drawable.GradientDrawable();
-        bgShape.setColor(bgColor);
-        bgShape.setCornerRadii(new float[] {0f, 0f, 0f, 0f, bottomR, bottomR, bottomR, bottomR});
-        android.graphics.drawable.GradientDrawable mask = new android.graphics.drawable.GradientDrawable();
-        mask.setColor(Color.WHITE);
-        mask.setCornerRadii(new float[] {0f, 0f, 0f, 0f, bottomR, bottomR, bottomR, bottomR});
-        container.setBackground(new android.graphics.drawable.RippleDrawable(
-                ColorStateList.valueOf(highlight), bgShape, mask));
+    private static final class TaskRowHolder {
+        final TaskSpec task;
+        final LinearLayout wrapper;
+        final View topDivider;
+        final MaterialCheckBox checkbox;
+        final TextView nameView;
+        boolean matches = true;
 
-        LinearLayout content = new LinearLayout(context);
-        content.setOrientation(HORIZONTAL);
-        content.setGravity(Gravity.CENTER_VERTICAL);
-        content.setMinimumHeight(dp(context, 48));
-        content.setPaddingRelative(dp(context, 12 + visDepth * 24), dp(context, 6), dp(context, 16), dp(context, 6));
+        TaskRowHolder(TaskSpec task, LinearLayout wrapper, View topDivider,
+                      MaterialCheckBox checkbox, TextView nameView) {
+            this.task = task;
+            this.wrapper = wrapper;
+            this.topDivider = topDivider;
+            this.checkbox = checkbox;
+            this.nameView = nameView;
+        }
+    }
 
-        TaskFolderTree.CheckState state = node.checkState(currentChecked);
-        int checkedCount = node.checkedCount(currentChecked);
-        boolean active = state != TaskFolderTree.CheckState.UNCHECKED;
+    private static final class FolderGroupHolder {
+        final TaskFolderTree.FolderNode node;
+        final LinearLayout rootView;
+        final MaterialCheckBox checkbox;
+        final ImageView folderIcon;
+        final TextView titleView;
+        final TextView ratioView;
+        final ImageView chevron;
+        final LinearLayout childrenContainer;
+        final List<TaskRowHolder> directTasks = new ArrayList<>();
+        final List<FolderGroupHolder> subfolders = new ArrayList<>();
+        final List<TaskSpec> visibleTasks = new ArrayList<>();
+        boolean visible = true;
 
-        MaterialCheckBox cb = createActionCheckbox(context, colorPrimary());
-        cb.setCheckedState(switch (state) {
-            case CHECKED -> MaterialCheckBox.STATE_CHECKED;
-            case PARTIAL -> MaterialCheckBox.STATE_INDETERMINATE;
-            default -> MaterialCheckBox.STATE_UNCHECKED;
-        });
-        cb.setContentDescription(context.getString(R.string.file_folder_select_desc, node.displayName()));
-        cb.addOnCheckedStateChangedListener((box, newState) ->
-                onToggleFolder.accept(newState == MaterialCheckBox.STATE_CHECKED));
-        content.addView(cb);
+        FolderGroupHolder(TaskFolderTree.FolderNode node, LinearLayout rootView,
+                          MaterialCheckBox checkbox, ImageView folderIcon,
+                          TextView titleView, TextView ratioView, ImageView chevron,
+                          LinearLayout childrenContainer) {
+            this.node = node;
+            this.rootView = rootView;
+            this.checkbox = checkbox;
+            this.folderIcon = folderIcon;
+            this.titleView = titleView;
+            this.ratioView = ratioView;
+            this.chevron = chevron;
+            this.childrenContainer = childrenContainer;
+            this.visibleTasks.addAll(node.allTasks());
+        }
 
-        ImageView icon = AppIcons.create(context, AppIcons.FOLDER, active ? colorPrimary() : colorOnSurfaceVariant());
-        LayoutParams iconLp = new LayoutParams(dp(context, 18), dp(context, 18));
-        iconLp.setMarginStart(dp(context, 4));
-        iconLp.setMarginEnd(dp(context, 8));
-        content.addView(icon, iconLp);
-
-        TextView title = label(14, active ? colorOnSurface() : colorOnSurfaceVariant());
-        title.setText(node.displayName());
-        title.setTypeface(null, Typeface.BOLD);
-        title.setSingleLine(true);
-        title.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-        content.addView(title, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        TextView ratio = label(12, colorOnSurfaceVariant());
-        ratio.setFontFeatureSettings("tnum");
-        ratio.setText(context.getString(R.string.file_folder_ratio, checkedCount, node.allTasks().size()));
-        LayoutParams rLp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        rLp.setMarginStart(dp(context, 8));
-        content.addView(ratio, rLp);
-
-        ImageView chevron = AppIcons.chevron(context);
-        chevron.setRotation(expanded ? 90f : 0f);
-        LayoutParams cLp = new LayoutParams(dp(context, 18), dp(context, 18));
-        cLp.setMarginStart(dp(context, 4));
-        content.addView(chevron, cLp);
-
-        container.addView(content, new android.widget.FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        addTreeGuides(context, container, visDepth);
-        container.setClickable(true);
-        container.setFocusable(true);
-        container.setOnClickListener(v -> onToggleExpand.run());
-        return container;
+        List<TaskSpec> effectiveTasks() {
+            return visibleTasks.size() == node.allTasks().size() ? node.allTasks() : visibleTasks;
+        }
     }
 
     private void addTreeGuides(Context context, android.widget.FrameLayout container, int visDepth) {
@@ -1703,48 +2227,6 @@ final class FileSubtitlePage extends LinearLayout {
             glp.setMarginStart(dp(context, 31 + lvl * 24));
             container.addView(guide, glp);
         }
-    }
-
-    private View buildCheckableTaskRow(Context context, TaskSpec task, String labelText, int depth,
-                                       boolean checked, java.util.function.Consumer<Boolean> onToggle) {
-        int visDepth = Math.min(Math.max(depth, 0), 2);
-        android.widget.FrameLayout container = new android.widget.FrameLayout(context);
-
-        LinearLayout content = new LinearLayout(context);
-        content.setOrientation(HORIZONTAL);
-        content.setGravity(Gravity.CENTER_VERTICAL);
-        content.setMinimumHeight(dp(context, 48));
-        content.setPaddingRelative(dp(context, 12 + visDepth * 24), dp(context, 6), dp(context, 16), dp(context, 6));
-
-        MaterialCheckBox cb = createActionCheckbox(context, colorPrimary());
-        cb.setChecked(checked);
-        cb.setContentDescription(labelText);
-        content.addView(cb);
-
-        TextView name = label(14, checked ? colorOnSurface() : colorOnSurfaceVariant());
-        name.setText(labelText);
-        name.setSingleLine(true);
-        name.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-        LayoutParams nameLp = new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        nameLp.setMarginStart(dp(context, 4));
-        content.addView(name, nameLp);
-
-        TextView badge = taskTypeBadge(context, task.kind(), task.bilingual());
-        LayoutParams bLp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        bLp.setMarginStart(dp(context, 8));
-        content.addView(badge, bLp);
-
-        cb.setOnCheckedChangeListener((button, isChecked) -> {
-            name.setTextColor(isChecked ? colorOnSurface() : colorOnSurfaceVariant());
-            onToggle.accept(isChecked);
-        });
-        container.addView(content, new android.widget.FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        addTreeGuides(context, container, visDepth);
-        container.setClickable(true);
-        container.setFocusable(true);
-        container.setOnClickListener(v -> cb.toggle());
-        return container;
     }
 
     private TextView taskTypeBadge(Context context, TaskKind kind, boolean bilingual) {
@@ -1796,8 +2278,7 @@ final class FileSubtitlePage extends LinearLayout {
         int fg = MaterialColors.getColor(context, selected
                 ? com.google.android.material.R.attr.colorOnSecondaryContainer
                 : com.google.android.material.R.attr.colorOnSurfaceVariant, colorOnSurfaceVariant());
-        chip.setTextColor(fg);
-        Views.applyRoundedRipple(chip, bg, 16);
+        AppExpandable.animateChipColors(chip, bg, fg, 16);
     }
 
     private MaterialCheckBox createActionCheckbox(Context context, int checkedColor) {
@@ -2387,24 +2868,26 @@ final class FileSubtitlePage extends LinearLayout {
         chevron.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         header.addView(chevron, new LayoutParams(dp(context, 22), dp(context, 22)));
 
-        final boolean[] expanded = { false };
         header.setOnClickListener(view -> {
-            expanded[0] = !expanded[0];
-            boolean expanding = expanded[0];
+            boolean expanding = !AppExpandable.isExpandedOrExpanding(answers);
             if (expanding) {
                 Views.updateCardRowRipple(header, 20, 0);
             }
-            UiMotion.animateExpandCollapse(answers, expanding, chevron,
-                    () -> Views.updateCardRowRipple(header, 20, 20));
+            AppExpandable.setExpanded(answers, expanding, chevron,
+                    AppExpandable.CHEVRON_ACCORDION_CLOSED, AppExpandable.CHEVRON_ACCORDION_OPEN,
+                    true,
+                    expanding ? () -> AppExpandable.keepVisibleInScrollView(card) : null,
+                    expanding
+                            ? () -> {
+                                if (!UiMotion.animationsEnabled(context)) {
+                                    card.post(() -> scrollFaqIntoView(card));
+                                }
+                            }
+                            : () -> Views.updateCardRowRipple(header, 20, 20));
             header.setContentDescription(context.getString(
                     expanding ? R.string.file_faq_hide : R.string.file_faq_show));
             ViewCompat.setStateDescription(header, context.getString(
                     expanding ? R.string.file_faq_hide : R.string.file_faq_show));
-            if (expanding) {
-                card.postDelayed(() -> {
-                    if (expanded[0]) scrollFaqIntoView(card);
-                }, 260L);
-            }
         });
 
         container.addView(header, matchWrap());
@@ -2472,7 +2955,6 @@ final class FileSubtitlePage extends LinearLayout {
         row.addView(chevron, chevLp);
 
         row.setOnClickListener(view -> {
-            UiMotion.beginExpand(pathSummaryCard);
             boolean expanded;
             if (isInput) {
                 inputPathExpanded = !inputPathExpanded;
@@ -2481,9 +2963,10 @@ final class FileSubtitlePage extends LinearLayout {
                 outputPathExpanded = !outputPathExpanded;
                 expanded = outputPathExpanded;
             }
-            valueView.setSingleLine(!expanded);
-            valueView.setEllipsize(expanded ? null : TextUtils.TruncateAt.MIDDLE);
-            chevron.animate().rotation(expanded ? 270f : 90f).setDuration(180L).start();
+            AppExpandable.animateTextExpand(pathSummaryCard, chevron, expanded, () -> {
+                valueView.setSingleLine(!expanded);
+                valueView.setEllipsize(expanded ? null : TextUtils.TruncateAt.MIDDLE);
+            });
         });
         return row;
     }

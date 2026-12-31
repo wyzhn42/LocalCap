@@ -339,10 +339,14 @@ final class PluginsPage extends LinearLayout {
                 footerRow.setFocusable(true);
                 Views.applyCardRowRipple(footerRow, 0, AppCards.RADIUS_STANDARD);
                 footerRow.setOnClickListener(view -> {
-                    UiMotion.beginExpand(modelList);
-                    boolean expand = finalBody.getVisibility() != View.VISIBLE;
-                    finalBody.setVisibility(expand ? View.VISIBLE : View.GONE);
-                    chevron.animate().rotation(expand ? 270f : 90f).setDuration(180L).start();
+                    boolean expand = !AppExpandable.isExpandedOrExpanding(finalBody);
+                    if (expand) {
+                        Views.updateCardRowRipple(footerRow, 0, 0);
+                    }
+                    AppExpandable.setExpanded(finalBody, expand, chevron,
+                            AppExpandable.CHEVRON_ACCORDION_CLOSED, AppExpandable.CHEVRON_ACCORDION_OPEN,
+                            true, expand ? null
+                                    : () -> Views.updateCardRowRipple(footerRow, 0, AppCards.RADIUS_STANDARD));
                 });
             } else if (!available) {
                 TextView sizeView = new TextView(context);
@@ -496,10 +500,14 @@ final class PluginsPage extends LinearLayout {
         wrapper.addView(optionsBody, matchWrap());
 
         header.setOnClickListener(view -> {
-            UiMotion.beginExpand(modelList);
-            boolean expand = optionsBody.getVisibility() != View.VISIBLE;
-            optionsBody.setVisibility(expand ? View.VISIBLE : View.GONE);
-            chevron.animate().rotation(expand ? 270f : 90f).setDuration(180L).start();
+            boolean expand = !AppExpandable.isExpandedOrExpanding(optionsBody);
+            if (expand) {
+                Views.updateCardRowRipple(header, 0, 0);
+            }
+            AppExpandable.setExpanded(optionsBody, expand, chevron,
+                    AppExpandable.CHEVRON_ACCORDION_CLOSED, AppExpandable.CHEVRON_ACCORDION_OPEN,
+                    true, expand ? null
+                            : () -> Views.updateCardRowRipple(header, 0, AppCards.RADIUS_STANDARD));
         });
     }
 

@@ -9,7 +9,7 @@
 
 ## 开发规范
 
-- **【强制】任何修改 UI 的操作（包括布局、样式、图标、动效、弹窗、悬浮窗或界面文案）必须先完整阅读根目录 [DESIGN.md](DESIGN.md) 并严格遵循其中的全部设计规范；未经用户明确批准，禁止擅自删改既有动效、图标样式或破坏跨页面规则统一性。**界面组件统一通过 `AppCards`、`AppIcons` 与 `UiMotion` 调度，同步维护 `values/`（英文默认）与 `values-zh/`（中文）资源。
+- **【强制】任何修改 UI 的操作（包括布局、样式、图标、动效、弹窗、悬浮窗或界面文案）必须先完整阅读根目录 [DESIGN.md](DESIGN.md) 并严格遵循其中的全部设计规范；未经用户明确批准，禁止擅自删改既有动效、图标样式或破坏跨页面规则统一性。**界面组件统一通过 `AppCards`、`AppIcons`、`AppExpandable` 与 `UiMotion` 调度，同步维护 `values/`（英文默认）与 `values-zh/`（中文）资源。
 - 使用 JDK 17、Gradle Wrapper 和 `gradle/libs.versions.toml` 指定的 Android SDK。最低 Android 10，应用标识 `com.wz.tscaptions`。兼容已有偏好键、导入模型和正式签名。
 - `:app` 管界面、设置、权限、前台服务和通知。主导航与实时页在 `MainScreen`、插件页在 `PluginsPage`、设置与关于页在 `SettingsPage`、浮窗样式预览在 `OverlayStyleSheet`、文件字幕页在 `FileSubtitlePage`、悬浮窗渲染在 `CaptionOverlay`、偏好与默认项在 `CaptionSettings`。实时会话在 `CaptionService`、`CaptionWorker`。批量导出在 `:app` 的 `files/` 包，后台通过 SAF 遍历授权目录，结果交给现有导出服务。
 - `:caption-core` 保持 JVM 独立，负责字幕更新、PCM 重采样和 SRT。播放采集在 `:playback-capture`，模型及原生资源在 `:speech-recognition`（引擎配置在 `SherpaEngineConfigs`）。两条识别路径共用 16 kHz 单声道 PCM，原生实例由 `RecognitionSlot` 串行管理。
